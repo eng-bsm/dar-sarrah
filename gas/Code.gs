@@ -1,7 +1,31 @@
 const SPREADSHEET_ID = '1Xishmx-IyakBvLRK6UWt858xBtgpCrSDSo_21bi6FKw';
 const LOGO_FOLDER_NAME = 'دار سرة - الشعارات والإيصالات';
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_MODEL = 'gemini-2.5-flash';
 const DEFAULT_CORE_MEMBERS = ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'];
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const PUBLIC_SETTING_KEYS = [
+  'عنوان_المنصة',
+  'الوصف_الفرعي',
+  'نص_الترحيب',
+  'الدعاء',
+  'رابط_اللوقو'
+];
+
+const WRITE_ACTIONS = new Set([
+  'register',
+  'saveSettings',
+  'uploadLogo',
+  'deleteLogo',
+  'uploadPayment',
+  'reviewPayment',
+  'manualMarkPaid',
+  'createQatta',
+  'toggleQattaStatus',
+  'deleteQatta',
+  'saveGameScore',
+  'saveDarChallengeState',
+  'submitDarChallengeAnswer'
+]);
 
 function testGeminiPermission() {
   const res = UrlFetchApp.fetch('https://www.google.com', { muteHttpExceptions: true });
@@ -37,63 +61,235 @@ function parseBody(e) {
   return Object.assign({}, p, body);
 }
 
+// ================= Session & RBAC Helpers =================
+
+function sanitizeMember(memberObj) {
+  if (!memberObj) return null;
+  return {
+    ID: memberObj.ID || '',
+    'الاسم': String(memberObj['الاسم'] || '').trim(),
+    'الدور': String(memberObj['الدور'] || 'عضو').trim(),
+    'الفئة': String(memberObj['الفئة'] || 'أساسي').trim()
+  };
+}
+
+function isMemberAdmin(memberObj) {
+  if (!memberObj) return false;
+  const name = String(memberObj['الاسم'] || memberObj.name || '').trim();
+  const role = String(memberObj['الدور'] || memberObj.role || '').trim();
+  return name === 'بسام' || role === 'أدمن';
+}
+
+function loadSessionsMap() {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty('DAR_SESSIONS_V1');
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    const now = Date.now();
+    const cleaned = {};
+    Object.keys(parsed).forEach(tok => {
+      if (parsed[tok] && Number(parsed[tok].expiresAt || 0) > now) {
+        cleaned[tok] = parsed[tok];
+      }
+    });
+    return cleaned;
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveSessionsMap(map) {
+  const props = PropertiesService.getScriptProperties();
+  // Keep at most 80 most recent sessions to stay well within ScriptProperties size limits
+  const entries = Object.entries(map)
+    .sort((a, b) => Number(b[1].expiresAt || 0) - Number(a[1].expiresAt || 0))
+    .slice(0, 80);
+  const compact = {};
+  entries.forEach(([k, v]) => { compact[k] = v; });
+  props.setProperty('DAR_SESSIONS_V1', JSON.stringify(compact));
+}
+
+function createSessionForMember(memberObj) {
+  const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  const sessionData = {
+    name: String(memberObj['الاسم'] || '').trim(),
+    role: String(memberObj['الدور'] || 'عضو').trim(),
+    category: String(memberObj['الفئة'] || 'أساسي').trim(),
+    expiresAt: Date.now() + SESSION_TTL_MS
+  };
+  const map = loadSessionsMap();
+  map[token] = sessionData;
+  saveSessionsMap(map);
+  try {
+    CacheService.getScriptCache().put('sess_' + token, JSON.stringify(sessionData), 21600);
+  } catch (e) {}
+  return token;
+}
+
+function verifySession(token) {
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) return null;
+  try {
+    const cached = CacheService.getScriptCache().get('sess_' + cleanToken);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed && Number(parsed.expiresAt || 0) > Date.now()) return parsed;
+    }
+  } catch (e) {}
+  const map = loadSessionsMap();
+  const sess = map[cleanToken];
+  if (!sess || Number(sess.expiresAt || 0) <= Date.now()) return null;
+  try {
+    CacheService.getScriptCache().put('sess_' + cleanToken, JSON.stringify(sess), 21600);
+  } catch (e) {}
+  return sess;
+}
+
+function revokeSession(token) {
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) return { loggedOut: true };
+  try { CacheService.getScriptCache().remove('sess_' + cleanToken); } catch (e) {}
+  const map = loadSessionsMap();
+  if (map[cleanToken]) {
+    delete map[cleanToken];
+    saveSessionsMap(map);
+  }
+  return { loggedOut: true };
+}
+
+function requireSession(body) {
+  const sess = verifySession(body.sessionToken || body.token);
+  if (!sess) {
+    const err = new Error('انتهت الجلسة أو يلزم تسجيل الدخول أولاً');
+    err.authRequired = true;
+    throw err;
+  }
+  return sess;
+}
+
+function requireAdmin(body) {
+  const sess = requireSession(body);
+  if (!isMemberAdmin(sess)) {
+    throw new Error('هذه العملية مخصصة للأدمن فقط');
+  }
+  return sess;
+}
+
+function requireChallengeCoordinator(ss, body) {
+  const sess = requireSession(body);
+  if (isMemberAdmin(sess)) return sess;
+  const settings = readSettingsMap(ss);
+  const coordName = String(settings['منسق_الالعاب'] || 'بسام').trim();
+  if (sess.name !== coordName) {
+    throw new Error('إدارة «تحدي الدار» مخصصة للأدمن أو المنسق المعتمد (' + coordName + ') فقط');
+  }
+  return sess;
+}
+
+// ================= Request Router =================
+
 function handleRequest(e) {
+  let lock = null;
   try {
     const body = parseBody(e);
     const action = String(body.action || 'getData').trim();
-    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
 
+    if (WRITE_ACTIONS.has(action)) {
+      lock = LockService.getScriptLock();
+      if (!lock.tryLock(15000)) {
+        return jsonResponse({
+          ok: false,
+          status: 'error',
+          error: 'النظام مشغول بعملية أخرى، حاول مرة أخرى بعد لحظة',
+          message: 'النظام مشغول بعملية أخرى، حاول مرة أخرى بعد لحظة'
+        });
+      }
+    }
+
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
     let result = {};
+
     switch (action) {
-      case 'getData':
-        result = getScopedData(ss, body.viewerName || '');
+      case 'getData': {
+        const sess = verifySession(body.sessionToken || body.token);
+        result = getScopedData(ss, sess);
         break;
+      }
       case 'login':
       case 'authenticate':
         result = loginMember(ss, body);
+        break;
+      case 'logout':
+        result = revokeSession(body.sessionToken || body.token);
         break;
       case 'register':
         result = registerMember(ss, body);
         break;
       case 'saveSettings':
+        requireAdmin(body);
         result = saveSettings(ss, body.settings || {});
         break;
       case 'uploadLogo':
+        requireAdmin(body);
         result = uploadLogo(ss, body);
         break;
       case 'deleteLogo':
+        requireAdmin(body);
         result = deleteLogo(ss);
         break;
-      case 'uploadPayment':
-        result = uploadPayment(ss, body);
+      case 'uploadPayment': {
+        const sess = requireSession(body);
+        result = uploadPayment(ss, body, sess);
         break;
+      }
       case 'reviewPayment':
+        requireAdmin(body);
         result = reviewPayment(ss, body);
         break;
       case 'manualMarkPaid':
+        requireAdmin(body);
         result = manualMarkPaid(ss, body);
         break;
       case 'createQatta':
+        requireAdmin(body);
         result = createQatta(ss, body);
         break;
       case 'toggleQattaStatus':
+        requireAdmin(body);
         result = toggleQattaStatus(ss, body);
         break;
       case 'deleteQatta':
+        requireAdmin(body);
         result = deleteQattaWithPayments(ss, body);
         break;
-      case 'saveGameScore':
-        result = saveGameScore(ss, body);
+      case 'saveGameScore': {
+        const sess = requireSession(body);
+        result = saveGameScore(ss, body, sess);
         break;
+      }
       case 'saveDarChallengeState':
+        requireChallengeCoordinator(ss, body);
         result = saveDarChallengeState(ss, body);
         break;
-      case 'submitDarChallengeAnswer':
-        result = submitDarChallengeAnswer(ss, body);
+      case 'submitDarChallengeAnswer': {
+        const sess = requireSession(body);
+        result = submitDarChallengeAnswer(ss, body, sess);
         break;
-      case 'geminiAssist':
-        result = geminiAssist(ss, body);
+      }
+      case 'geminiAssist': {
+        const mode = String(body.mode || 'parseQatta').trim();
+        let sess;
+        if (mode === 'parseQatta') {
+          sess = requireAdmin(body);
+        } else if (mode === 'quizGen') {
+          sess = requireChallengeCoordinator(ss, body);
+        } else {
+          sess = requireSession(body);
+        }
+        result = geminiAssist(ss, body, sess);
         break;
+      }
       default:
         return jsonResponse({
           ok: false,
@@ -106,7 +302,17 @@ function handleRequest(e) {
     return jsonResponse({ ok: true, status: 'ok', ...result });
   } catch (err) {
     const msg = err.message || String(err);
-    return jsonResponse({ ok: false, status: 'error', error: msg, message: msg });
+    return jsonResponse({
+      ok: false,
+      status: 'error',
+      authRequired: Boolean(err.authRequired),
+      error: msg,
+      message: msg
+    });
+  } finally {
+    if (lock) {
+      try { lock.releaseLock(); } catch (e) {}
+    }
   }
 }
 
@@ -114,6 +320,21 @@ function jsonResponse(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function readSettingsMap(ss) {
+  const settingsSheet = ss.getSheetByName('الإعدادات');
+  const settings = {};
+  if (settingsSheet && settingsSheet.getLastRow() > 1) {
+    const rows = settingsSheet.getRange(2, 1, settingsSheet.getLastRow() - 1, 2).getValues();
+    rows.forEach(r => {
+      const key = String(r[0] || '').trim();
+      if (key) {
+        settings[key] = r[1] !== undefined && r[1] !== null ? String(r[1]) : '';
+      }
+    });
+  }
+  return settings;
 }
 
 function getNextNumericId(sheet) {
@@ -167,42 +388,52 @@ function isParticipantInQatta(q, memberName, memberCategory) {
   return names.includes(memberName);
 }
 
-function getScopedData(ss, viewerName) {
+function getScopedData(ss, sessionObj) {
+  const settings = readSettingsMap(ss);
+
+  // Unauthenticated callers receive ONLY public branding settings (no IBANs, no members, no financial data)
+  if (!sessionObj || !sessionObj.name) {
+    const publicSettings = {};
+    PUBLIC_SETTING_KEYS.forEach(k => {
+      if (settings[k] !== undefined) publicSettings[k] = settings[k];
+    });
+    return {
+      authenticated: false,
+      members: [],
+      qattat: [],
+      payments: [],
+      games: [],
+      settings: publicSettings
+    };
+  }
+
   const membersAll = sheetToObjects(ss.getSheetByName('الأعضاء'));
+  const cleanViewer = String(sessionObj.name || '').trim();
+  const viewerObj = membersAll.find(m => String(m['الاسم'] || '').trim() === cleanViewer);
+  if (!viewerObj) {
+    const err = new Error('الحساب غير موجود، يرجى إعادة تسجيل الدخول');
+    err.authRequired = true;
+    throw err;
+  }
+
   const qattatAll = sheetToObjects(ss.getSheetByName('القطات'));
   const paymentsAll = sheetToObjects(ss.getSheetByName('المدفوعات'));
   const gamesSheet = ss.getSheetByName('الألعاب_والفعاليات');
   const games = gamesSheet ? deduplicateGamesRows(sheetToObjects(gamesSheet)) : [];
-  const settingsSheet = ss.getSheetByName('الإعدادات');
+  const isAdmin = isMemberAdmin(viewerObj);
 
-  const settings = {};
-  if (settingsSheet && settingsSheet.getLastRow() > 1) {
-    const rows = settingsSheet.getRange(2, 1, settingsSheet.getLastRow() - 1, 2).getValues();
-    rows.forEach(r => {
-      const key = String(r[0] || '').trim();
-      if (key) {
-        settings[key] = r[1] !== undefined && r[1] !== null ? String(r[1]) : '';
-      }
-    });
-  }
-
-  const cleanViewer = String(viewerName || '').trim();
-  const viewerObj = membersAll.find(m => String(m['الاسم'] || '').trim() === cleanViewer);
-  const isAdmin = cleanViewer === 'بسام' || (viewerObj && String(viewerObj['الدور'] || '').trim() === 'أدمن');
-
-  if (!cleanViewer || !viewerObj) {
-    return {
-      members: membersAll.map(m => ({ 'الاسم': m['الاسم'], 'الفئة': m['الفئة'] })),
-      qattat: [],
-      payments: [],
-      games: [],
-      settings
-    };
-  }
+  const safeMembers = membersAll.map(m => ({
+    ID: m.ID,
+    'الاسم': m['الاسم'],
+    'الدور': m['الدور'],
+    'الفئة': m['الفئة'],
+    ...(isAdmin ? { 'رقم_الجوال': m['رقم_الجوال'] || '' } : {})
+  }));
 
   if (isAdmin) {
     return {
-      members: membersAll,
+      authenticated: true,
+      members: safeMembers,
       qattat: qattatAll,
       payments: paymentsAll,
       games,
@@ -219,14 +450,8 @@ function getScopedData(ss, viewerName) {
     allowedIds.has(String(p['رقم_القطة'] || '').trim())
   );
 
-  const safeMembers = membersAll.map(m => ({
-    ID: m.ID,
-    'الاسم': m['الاسم'],
-    'الدور': m['الدور'],
-    'الفئة': m['الفئة']
-  }));
-
   return {
+    authenticated: true,
     members: safeMembers,
     qattat: allowedQattat,
     payments: scopedPayments,
@@ -271,7 +496,9 @@ function loginMember(ss, body) {
   );
 
   if (!found) throw new Error('الاسم أو الرمز السري غير صحيح');
-  return { member: found, user: found };
+  const sessionToken = createSessionForMember(found);
+  const safeUser = sanitizeMember(found);
+  return { member: safeUser, user: safeUser, sessionToken };
 }
 
 function registerMember(ss, body) {
@@ -292,17 +519,18 @@ function registerMember(ss, body) {
   const category = DEFAULT_CORE_MEMBERS.includes(name) ? 'أساسي' : 'مشارك';
   const nextId = getNextNumericId(sheet);
 
-  sheet.appendRow([nextId, name, pin, role, phone, category]);
+  // Prefix phone with single quote so Sheets preserves leading zero
+  const phoneCell = phone ? "'" + phone : '';
+  sheet.appendRow([nextId, name, "'" + pin, role, phoneCell, category]);
 
   const memberObj = {
     ID: String(nextId),
     'الاسم': name,
-    'الرمز_السري': pin,
     'الدور': role,
-    'رقم_الجوال': phone,
     'الفئة': category
   };
-  return { member: memberObj, user: memberObj };
+  const sessionToken = createSessionForMember(memberObj);
+  return { member: memberObj, user: memberObj, sessionToken };
 }
 
 function saveSettings(ss, settingsObj) {
@@ -329,7 +557,7 @@ function saveSettings(ss, settingsObj) {
     }
   });
 
-  return { settings: getScopedData(ss, 'بسام').settings };
+  return { settings: readSettingsMap(ss) };
 }
 
 function getOrCreateFolder(folderName) {
@@ -354,24 +582,46 @@ function uploadLogo(ss, body) {
   const directUrl = 'https://lh3.googleusercontent.com/d/' + file.getId() + '?v=' + Date.now();
   saveSettings(ss, { 'رابط_اللوقو': directUrl });
 
-  return { logoUrl: directUrl, settings: getScopedData(ss, 'بسام').settings };
+  return { logoUrl: directUrl, settings: readSettingsMap(ss) };
 }
 
 function deleteLogo(ss) {
   saveSettings(ss, { 'رابط_اللوقو': '' });
-  return { logoUrl: '', settings: getScopedData(ss, 'بسام').settings };
+  return { logoUrl: '', settings: readSettingsMap(ss) };
 }
 
-function uploadPayment(ss, body) {
+function findActivePaymentForMember(pSheet, qattaId, memberName) {
+  const payments = sheetToObjects(pSheet);
+  return payments.find(p =>
+    String(p['رقم_القطة'] || '').trim() === String(qattaId).trim() &&
+    String(p['اسم_العضو'] || '').trim() === String(memberName).trim() &&
+    String(p['الحالة'] || '').trim() !== 'مرفوض'
+  ) || null;
+}
+
+function uploadPayment(ss, body, sess) {
   const qattaId = String(body.qattaId || '').trim();
-  const memberName = String(body.memberName || '').trim();
-  const amount = body.amount || 0;
+  // Always trust the authenticated session member name (admins may specify another member if needed)
+  const memberName = isMemberAdmin(sess) && body.memberName
+    ? String(body.memberName).trim()
+    : String(sess.name || '').trim();
+  const amount = Number(body.amount || 0);
   const channel = String(body.channel || '').trim();
   const receiptBase64 = String(body.receiptBase64 || '').trim();
   const receiptMime = String(body.receiptMime || 'image/jpeg').trim();
   const receiptName = String(body.receiptName || 'receipt.jpg').trim();
 
   if (!qattaId || !memberName) throw new Error('بيانات القطة أو العضو غير مكتملة');
+
+  const sheet = ss.getSheetByName('المدفوعات');
+  const existing = findActivePaymentForMember(sheet, qattaId, memberName);
+  if (existing) {
+    const st = String(existing['الحالة'] || '').trim();
+    if (st === 'معتمد') {
+      throw new Error('تم اعتماد سدادك مسبقاً في هذه القطة');
+    }
+    throw new Error('لديك إيصال قيد المراجعة بالفعل لهذه القطة');
+  }
 
   let receiptUrl = '';
   if (receiptBase64) {
@@ -383,7 +633,6 @@ function uploadPayment(ss, body) {
     receiptUrl = 'https://lh3.googleusercontent.com/d/' + file.getId();
   }
 
-  const sheet = ss.getSheetByName('المدفوعات');
   const nextId = getNextNumericId(sheet);
   const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
   sheet.appendRow([nextId, qattaId, memberName, amount, channel, receiptUrl, 'قيد المراجعة', nowStr]);
@@ -463,6 +712,16 @@ function manualMarkPaid(ss, body) {
   if (!qattaId || !memberName) throw new Error('بيانات القطة أو العضو غير مكتملة');
 
   const sheet = ss.getSheetByName('المدفوعات');
+  const existing = findActivePaymentForMember(sheet, qattaId, memberName);
+  if (existing && String(existing['الحالة'] || '').trim() === 'معتمد') {
+    throw new Error('تم اعتماد سداد ' + memberName + ' مسبقاً في هذه القطة');
+  }
+
+  // If there was a pending payment for the same member & qatta, approve it in-place instead of creating a duplicate
+  if (existing && String(existing['الحالة'] || '').trim() === 'قيد المراجعة') {
+    return reviewPayment(ss, { paymentId: existing.ID, status: 'معتمد' });
+  }
+
   const nextId = getNextNumericId(sheet);
   const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
   sheet.appendRow([nextId, qattaId, memberName, amount, channel, '', 'معتمد', nowStr]);
@@ -551,9 +810,9 @@ function deleteQattaWithPayments(ss, body) {
   return { qattaId, deletedPaymentsCount };
 }
 
-function saveGameScore(ss, body) {
+function saveGameScore(ss, body, sess) {
   const gameName = String(body.game || '').trim();
-  const memberName = String(body.memberName || '').trim();
+  const memberName = String(sess.name || '').trim();
   const score = Number(body.score || 0);
   const details = String(body.details || '').trim();
 
@@ -601,11 +860,20 @@ function saveDarChallengeState(ss, body) {
   return { sessionState };
 }
 
-function submitDarChallengeAnswer(ss, body) {
-  const memberName = String(body.memberName || '').trim();
-  const pointsEarned = Number(body.points || 0);
+function submitDarChallengeAnswer(ss, body, sess) {
+  const memberName = String(sess.name || '').trim();
+  const pointsEarned = Math.max(0, Math.min(200, Number(body.points || 0)));
   const questionIndex = Number(body.questionIndex || 0);
+  const questionKey = String(body.questionKey || ('q_' + questionIndex)).trim();
   if (!memberName) throw new Error('اسم العضو مطلوب');
+
+  // Prevent duplicate point submission for the same question key
+  const dedupKey = 'ch_ans_' + memberName + '_' + questionKey;
+  const cache = CacheService.getScriptCache();
+  if (cache.get(dedupKey)) {
+    return { memberName, duplicate: true };
+  }
+  cache.put(dedupKey, '1', 3600);
 
   const sheet = getOrCreateGamesSheet(ss);
   const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
@@ -630,7 +898,7 @@ function submitDarChallengeAnswer(ss, body) {
   return { memberName, totalScore: newTotal };
 }
 
-function geminiAssist(ss, body) {
+function geminiAssist(ss, body, sess) {
   const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (!apiKey) {
     throw new Error('لم يتم ضبط GEMINI_API_KEY في خصائص السكريبت (Script Properties)');
@@ -638,7 +906,7 @@ function geminiAssist(ss, body) {
 
   const mode = String(body.mode || 'parseQatta').trim();
   const promptText = String(body.prompt || '').trim();
-  const allData = getScopedData(ss, body.memberName || 'بسام');
+  const allData = getScopedData(ss, sess);
   const todayStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
   const qattaMap = {};
@@ -678,9 +946,8 @@ function geminiAssist(ss, body) {
       'حيث answerIndex هو رقم الخيار الصحيح من 0 إلى 3. اجعل الأسئلة واضحة ومناسبة للعائلة.'
     ].join('\n');
   } else if (mode === 'memberChat') {
-    const memberName = String(body.memberName || '').trim();
-    const memberObj = allData.members.find(m => String(m['الاسم'] || '').trim() === memberName);
-    const isAdmin = memberName === 'بسام' || (memberObj && String(memberObj['الدور'] || '').trim() === 'أدمن');
+    const memberName = String(sess.name || '').trim();
+    const isAdmin = isMemberAdmin(sess);
 
     const enrichedPayments = allData.payments.map(p => {
       const qId = String(p['رقم_القطة'] || '').trim();
@@ -755,7 +1022,7 @@ function geminiAssist(ss, body) {
     instruction = 'أنت مساعد منصة «دار سَرَّة» العائلية. أجب باختصار ولطف: ' + promptText;
   }
 
-  const modelsToTry = [GEMINI_MODEL, 'gemini-2.5-flash-lite', 'gemini-3-flash'];
+  const modelsToTry = [GEMINI_MODEL, 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
   let parsed = null;
   let lastErrorMsg = '';
 
@@ -777,7 +1044,7 @@ function geminiAssist(ss, body) {
       break;
     }
     lastErrorMsg = data.error.message || 'خطأ من Gemini API';
-    if (!/high demand|overloaded|503|429/i.test(lastErrorMsg)) {
+    if (!/high demand|overloaded|not found|503|429|404/i.test(lastErrorMsg)) {
       throw new Error(lastErrorMsg);
     }
   }

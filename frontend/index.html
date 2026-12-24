@@ -722,22 +722,44 @@
       else if (kind === 'challengeStart') { playTone(523, 0.12, 'triangle', 0.1); setTimeout(() => playTone(784, 0.2, 'triangle', 0.1), 110); }
     }
 
+    const actionInFlight = {};
+
+    function handleAuthExpiryIfNeeded(parsed) {
+      if (parsed && parsed.authRequired && currentUser) {
+        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+        deleteCookie(SESSION_COOKIE);
+        currentUser = null;
+        document.getElementById('appView').classList.add('hidden');
+        document.getElementById('authView').classList.remove('hidden');
+        showToast('انتهت الجلسة، يرجى تسجيل الدخول مجدداً');
+      }
+      return parsed;
+    }
+
     async function callGasGet(paramsObj) {
-      const qs = new URLSearchParams(paramsObj).toString();
+      const payload = Object.assign({}, paramsObj || {});
+      if (currentUser && currentUser.token && !payload.sessionToken) {
+        payload.sessionToken = currentUser.token;
+      }
+      const qs = new URLSearchParams(payload).toString();
       const res = await fetch(API_URL + '?' + qs, { method: 'GET', redirect: 'follow' });
       const text = await res.text();
-      return JSON.parse(text);
+      return handleAuthExpiryIfNeeded(JSON.parse(text));
     }
 
     async function callGasPost(payloadObj) {
+      const payload = Object.assign({}, payloadObj || {});
+      if (currentUser && currentUser.token && !payload.sessionToken) {
+        payload.sessionToken = currentUser.token;
+      }
       const res = await fetch(API_URL, {
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payloadObj)
+        body: JSON.stringify(payload)
       });
       const text = await res.text();
-      return JSON.parse(text);
+      return handleAuthExpiryIfNeeded(JSON.parse(text));
     }
 
     function isSuccessResponse(res) {
@@ -840,7 +862,7 @@
       showToast('جاري التحقق...');
 
       try {
-        const res = await callGasGet({ action: authMode, name, pin, phone });
+        const res = await callGasPost({ action: authMode, name, pin, phone });
         if (!isSuccessResponse(res)) {
           showToast(res.error || res.message || 'تأكد من الاسم والرمز السري');
           btn.disabled = false;
@@ -850,7 +872,8 @@
         currentUser = {
           name: member['الاسم'] || name,
           role: member['الدور'] || (name === 'بسام' ? 'أدمن' : 'عضو'),
-          category: member['الفئة'] || 'أساسي'
+          category: member['الفئة'] || 'أساسي',
+          token: res.sessionToken || ''
         };
         saveSession(currentUser);
         enterApp();
@@ -900,9 +923,13 @@
     }
 
     function logout() {
+      const oldToken = currentUser && currentUser.token ? currentUser.token : '';
       try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
       deleteCookie(SESSION_COOKIE);
       currentUser = null;
+      if (oldToken) {
+        callGasPost({ action: 'logout', sessionToken: oldToken }).catch(() => {});
+      }
       document.getElementById('appView').classList.add('hidden');
       document.getElementById('authView').classList.remove('hidden');
     }
@@ -910,6 +937,10 @@
     async function loadDashboardData(notify) {
       try {
         const res = await callGasGet({ action: 'getData', viewerName: currentUser ? currentUser.name : '' });
+        if (res && res.authenticated === false && currentUser) {
+          handleAuthExpiryIfNeeded({ authRequired: true });
+          return;
+        }
         if (isSuccessResponse(res)) {
           appData = {
             members: res.members || [],
@@ -1255,25 +1286,33 @@
     }
 
     async function submitDirectManualPaid() {
+      if (actionInFlight.manualPaid) return;
       const qattaId = document.getElementById('directPayQattaSelect').value;
       const memberName = document.getElementById('directPayMemberSelect').value;
       if (!qattaId || !memberName) { showToast('اختر القطة والمشارك'); return; }
       const qObj = appData.qattat.find(q => String(q.ID).trim() === String(qattaId).trim());
       const amount = qObj ? (parseFloat(String(qObj['المبلغ']).replace(/[^\d.]/g, '')) || 0) : 0;
 
+      actionInFlight.manualPaid = true;
       showToast('جاري تسجيل السداد...');
-      const res = await callGasPost({
-        action: 'manualMarkPaid',
-        qattaId,
-        memberName,
-        amount,
-        channel: 'اعتماد مباشر (أدمن)'
-      });
-      if (isSuccessResponse(res)) {
-        showToast(res.autoClosed ? `تم اعتماد ${memberName} وإغلاق القطة لاكتمال السداد` : `تم اعتماد سداد ${memberName} بنجاح`);
-        await loadDashboardData(false);
-      } else {
-        showToast(res.error || 'تعذر تسجيل السداد');
+      try {
+        const res = await callGasPost({
+          action: 'manualMarkPaid',
+          qattaId,
+          memberName,
+          amount,
+          channel: 'اعتماد مباشر (أدمن)'
+        });
+        if (isSuccessResponse(res)) {
+          showToast(res.autoClosed ? `تم اعتماد ${memberName} وإغلاق القطة لاكتمال السداد` : `تم اعتماد سداد ${memberName} بنجاح`);
+          await loadDashboardData(false);
+        } else {
+          showToast(res.error || 'تعذر تسجيل السداد');
+        }
+      } catch (e) {
+        showToast('تعذر الاتصال بالسيرفر');
+      } finally {
+        actionInFlight.manualPaid = false;
       }
     }
 
@@ -1849,7 +1888,8 @@
           action: 'submitDarChallengeAnswer',
           memberName: currentUser.name,
           points: earned,
-          questionIndex: qIdx
+          questionIndex: qIdx,
+          questionKey: qKey
         });
       }
     }
@@ -2065,6 +2105,7 @@
     }
 
     async function submitNewQatta() {
+      if (actionInFlight.createQatta) return;
       const title = document.getElementById('newQattaTitle').value.trim();
       const type = document.getElementById('newQattaType').value;
       const participants = getSelectedParticipants();
@@ -2074,25 +2115,39 @@
       if (participants.length === 0) { showToast('اختر مشاركاً واحداً على الأقل'); return; }
       if (computedPerPersonAmount <= 0) { showToast('أدخل مبلغاً صحيحاً'); return; }
 
+      actionInFlight.createQatta = true;
       showToast('جاري نشر القطة...');
-      const res = await callGasPost({
-        action: 'createQatta',
-        title,
-        amount: computedPerPersonAmount,
-        type,
-        participants
-      });
-      if (isSuccessResponse(res)) {
-        closeNewQattaModal();
-        showToast('تم إنشاء القطة وحفظ المشاركين');
-        await loadDashboardData(false);
-      } else {
-        showToast(res.error || 'تعذر إنشاء القطة');
+      try {
+        const res = await callGasPost({
+          action: 'createQatta',
+          title,
+          amount: computedPerPersonAmount,
+          type,
+          participants
+        });
+        if (isSuccessResponse(res)) {
+          closeNewQattaModal();
+          showToast('تم إنشاء القطة وحفظ المشاركين');
+          await loadDashboardData(false);
+        } else {
+          showToast(res.error || 'تعذر إنشاء القطة');
+        }
+      } catch (e) {
+        showToast('تعذر الاتصال بالسيرفر');
+      } finally {
+        actionInFlight.createQatta = false;
       }
     }
 
     function openReceiptModal(id, title, amount) {
       activeReceiptQatta = { id, title, amount };
+      pickedReceiptBase64 = '';
+      pickedReceiptMime = '';
+      pickedReceiptName = '';
+      const fileInput = document.getElementById('receiptFileInput');
+      if (fileInput) fileInput.value = '';
+      const labelEl = document.getElementById('receiptFileLabel');
+      if (labelEl) labelEl.textContent = 'اضغط لإرفاق صورة الإيصال';
       document.getElementById('receiptModalTitle').textContent = `${title} • ${amount} ريال`;
       document.getElementById('receiptModal').classList.remove('hidden');
     }
@@ -2113,25 +2168,32 @@
     }
 
     async function submitReceipt() {
-      if (!activeReceiptQatta) return;
+      if (!activeReceiptQatta || actionInFlight.submitReceipt) return;
       const channel = document.getElementById('receiptChannelSelect').value;
+      actionInFlight.submitReceipt = true;
       showToast('جاري رفع الإيصال...');
-      const res = await callGasPost({
-        action: 'uploadPayment',
-        qattaId: activeReceiptQatta.id,
-        memberName: currentUser.name,
-        amount: activeReceiptQatta.amount,
-        channel,
-        receiptBase64: pickedReceiptBase64,
-        receiptMime: pickedReceiptMime,
-        receiptName: pickedReceiptName
-      });
-      if (isSuccessResponse(res)) {
-        closeReceiptModal();
-        showToast('تم إرسال الإيصال بنجاح');
-        await loadDashboardData(false);
-      } else {
-        showToast(res.error || 'تعذر إرسال الإيصال');
+      try {
+        const res = await callGasPost({
+          action: 'uploadPayment',
+          qattaId: activeReceiptQatta.id,
+          memberName: currentUser.name,
+          amount: activeReceiptQatta.amount,
+          channel,
+          receiptBase64: pickedReceiptBase64,
+          receiptMime: pickedReceiptMime,
+          receiptName: pickedReceiptName
+        });
+        if (isSuccessResponse(res)) {
+          closeReceiptModal();
+          showToast('تم إرسال الإيصال بنجاح');
+          await loadDashboardData(false);
+        } else {
+          showToast(res.error || 'تعذر إرسال الإيصال');
+        }
+      } catch (e) {
+        showToast('تعذر الاتصال بالسيرفر');
+      } finally {
+        actionInFlight.submitReceipt = false;
       }
     }
 
