@@ -26,23 +26,23 @@
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--brand-800) 0%, var(--brand-600) 100%);
+  background: var(--se-grad-btn);
   color: #FFFFFF;
-  box-shadow: 0 8px 20px -8px rgba(15, 118, 110, 0.55);
+  box-shadow: 0 8px 20px -8px rgba(0, 31, 94, 0.52);
 }
 
 .btn-primary:hover {
-  filter: brightness(1.04);
+  filter: brightness(1.06);
 }
 
 .btn-gold {
-  background: var(--brand-50);
-  color: var(--brand-800);
+  background: var(--se-blue-50);
+  color: var(--se-navy-900);
   border: 1px solid var(--border-gold);
 }
 
 .btn-gold:hover {
-  background: var(--brand-100);
+  background: var(--se-blue-100);
 }
 
 .btn-soft {
@@ -371,14 +371,14 @@
   width: 100%;
 }
 
-/* ================= Hero Wallet Card ================= */
+/* ================= Hero Wallet Card (Saudi Energy Signature Navy + Wave) ================= */
 .hero-wallet {
   position: relative;
   border-radius: var(--radius-xl);
-  padding: 22px 20px 20px;
+  padding: 20px 20px 22px;
   color: #FFFFFF;
-  background: linear-gradient(145deg, var(--brand-900) 0%, var(--brand-700) 60%, var(--brand-600) 100%);
-  box-shadow: 0 18px 36px -14px rgba(15, 118, 110, 0.45);
+  background: var(--se-grad-hero);
+  box-shadow: 0 16px 34px -12px rgba(0, 31, 94, 0.45);
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
@@ -386,12 +386,12 @@
 .hero-wallet::before {
   content: "";
   position: absolute;
-  top: -36px;
-  left: -30px;
-  width: 170px;
-  height: 170px;
+  top: -40px;
+  left: -35px;
+  width: 180px;
+  height: 180px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.16), transparent 68%);
+  background: radial-gradient(circle, rgba(0, 255, 134, 0.22), transparent 68%);
   pointer-events: none;
 }
 
@@ -400,14 +400,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  position: relative;
+  z-index: 2;
 }
 
 .hero-blessing {
   font-size: 12px;
-  color: #CCFBF1;
-  font-weight: 600;
+  color: #B3F5FF;
+  font-weight: 500;
   margin: 0 0 6px;
+  position: relative;
+  z-index: 2;
 }
 
 .hero-status-row {

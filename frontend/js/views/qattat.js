@@ -25,23 +25,23 @@ window.DarViews.Qattat = (function () {
     el.innerHTML = `
       <div class="row-between">
         <div>
-          <h2 style="margin:0;font-size:19px;font-weight:800;">قطات دار سَرَّة</h2>
+          <h2 style="margin:0;font-size:19px;font-weight:700;">قطات دار سَرَّة</h2>
           <p class="text-xs text-muted" style="margin:2px 0 0;">
-            ${isAdmin && DarState.state.adminShowAllQattat ? 'عرض الأدمن الشامل لكل قطات المنصة' : 'القطات التي تشملك أو أنشأتها فقط (بخصوصية تامة)'}
+            ${isAdmin ? 'إدارة القطات المفتوحة وأرشيف 2026' : 'قطاتك المفتوحة وسجل مدفوعاتك في 2026'}
           </p>
         </div>
-        <button class="btn btn-primary btn-sm" onclick="DarViews.Qattat.openWizard()">
-          ${DarIcons.get('plus', 16)}
-          <span>قطة جديدة</span>
-        </button>
+        ${isAdmin ? `
+          <button class="btn btn-primary btn-sm" onclick="DarViews.Qattat.openWizard()">
+            ${DarIcons.get('plus', 16)}
+            <span>قطة جديدة</span>
+          </button>
+        ` : `
+          <button class="btn btn-soft btn-sm" onclick="DarViews.Qattat.openTransferSheet()">
+            ${DarIcons.get('bank', 15)}
+            <span>الآيبان</span>
+          </button>
+        `}
       </div>
-
-      ${isAdmin ? `
-        <div class="segmented">
-          <button class="segmented-btn ${!DarState.state.adminShowAllQattat ? 'active' : ''}" onclick="DarViews.Qattat.setAdminScope(false)">قطاتي فقط</button>
-          <button class="segmented-btn ${DarState.state.adminShowAllQattat ? 'active' : ''}" onclick="DarViews.Qattat.setAdminScope(true)">كل قطات المنصة (${(DarState.state.data.qattat || []).length})</button>
-        </div>
-      ` : ''}
 
       <div class="template-strip no-scrollbar">
         <button class="btn btn-xs ${activeFilter === 'all' ? 'btn-primary' : 'btn-soft'}" onclick="DarViews.Qattat.setFilter('all')">الكل (${allVisible.length})</button>
@@ -51,10 +51,9 @@ window.DarViews.Qattat = (function () {
       </div>
 
       ${filtered.length === 0
-        ? `<div class="card" style="text-align:center;padding:32px 18px;">
+        ? `<div class="card" style="text-align:center;padding:30px 18px;">
              <p class="font-bold" style="margin:0 0 6px;">لا توجد قطات في هذا القسم حالياً</p>
-             <p class="text-xs text-muted" style="margin:0 0 14px;">يمكن لأي فرد في العائلة إنشاء قطة خاصة لمجموعته بسهولة</p>
-             <button class="btn btn-primary btn-sm" onclick="DarViews.Qattat.openWizard()">+ إنشاء قطة جديدة</button>
+             ${isAdmin ? `<button class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="DarViews.Qattat.openWizard()">+ إنشاء قطة جديدة</button>` : ''}
            </div>`
         : `<div class="stack-sm">${filtered.map(q => renderQattaCardHtml(q)).join('')}</div>`}
     `;
@@ -222,8 +221,12 @@ window.DarViews.Qattat = (function () {
     });
   }
 
-  // ================= 3-Step Qatta Creation Wizard (ANY Member!) =================
+  // ================= 3-Step Qatta Creation Wizard (Admin Only) =================
   function openWizard(prefill = {}) {
+    if (!DarState.isAdmin()) {
+      DarUI.toast('إنشاء القطات مخصص للأدمن فقط حالياً');
+      return;
+    }
     const allMembers = (DarState.state.data.members || []).map(m => m.name);
     const defaultList = prefill.participants || window.DAR_CONFIG.CORE_MEMBERS.filter(n => !allMembers.length || allMembers.includes(n));
     wizardState = {

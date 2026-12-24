@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0F766E" />
-  <meta name="description" content="دار سَرَّة — بيت العائلة الرقمي للقطات، طلبات الوالدة، الذكريات، الجمعات، والألعاب الجماعية الحية مع BSM Ai." />
+  <meta name="theme-color" content="#001F5E" />
+  <meta name="description" content="دار سَرَّة — بيت العائلة الرقمي للقطات، طلبات الوالدة، الذكريات، والألعاب العائلية مع BSM Ai." />
   <title>دار سَرَّة | بيت العائلة الرقمي</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='14' fill='%230F766E'/%3E%3Cpath d='M11 37V22c0-7 5.8-12.5 13-14.5 7.2 2 13 7.5 13 14.5v15' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M18 37V26c0-3.3 2.7-6 6-6s6 2.7 6 6v11' fill='none' stroke='%2399F6E4' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="../assets/dar-sarrah-mark-se.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/tokens.css" />
   <link rel="stylesheet" href="css/layout.css" />
   <link rel="stylesheet" href="css/components.css" />
@@ -17,26 +17,32 @@
 </head>
 <body>
 
-  <!-- ================= شاشة تسجيل الدخول الاحترافية ================= -->
+  <!-- العلامة المائية الخفيفة بشعار دار سَرَّة -->
+  <div class="dar-watermark" aria-hidden="true"></div>
+
+  <!-- ================= شاشة تسجيل الدخول بهوية السعودية للطاقة ================= -->
   <section id="authView" class="auth-shell">
     <div>
-      <!-- الهيدر العلوي الإبداعي بهوية دار سَرَّة -->
       <div class="auth-hero-band">
-        <div id="authLogoWrap" class="auth-emblem-box">
-          <!-- شعار SVG عصري إبداعي لدار سَرَّة (يتبدل تلقائياً إذا رفع الأدمن شعاراً مخصصاً) -->
-          <svg id="authDefaultSvg" width="44" height="44" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-            <path d="M9 40V22C9 14 15.8 7.5 24 5C32.2 7.5 39 14 39 22V40" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M16.5 40V26.5C16.5 22.3 19.9 19 24 19C28.1 19 31.5 22.3 31.5 26.5V40" stroke="#99F6E4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="24" cy="12.5" r="2.2" fill="#FFFFFF"/>
-            <path d="M6 40H42" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
-          </svg>
-          <img id="authLogoImg" src="" alt="دار سَرَّة" class="hidden" style="width:100%;height:100%;object-fit:contain;background:#FFFFFF;border-radius:18px;padding:4px;" />
-        </div>
-        <h1 id="authMainTitle" class="auth-brand-title">دار سَرَّة</h1>
+        <img id="authLogoImg" src="../assets/dar-sarrah-logo-light.png" alt="شعار دار سَرَّة" class="auth-logo-display" />
+        <h1 id="authMainTitle" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;">دار سَرَّة</h1>
         <p id="authMainSub" class="auth-brand-sub">بيت العائلة الرقمي للقطات، التواصل، وصناعة الذكريات</p>
+
+        <!-- موجة السعودية للطاقة المميزة -->
+        <svg class="se-wave-svg" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="seWaveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#0066CC" />
+              <stop offset="52%" stop-color="#00B5E2" />
+              <stop offset="100%" stop-color="#00FF86" />
+            </linearGradient>
+          </defs>
+          <path d="M0,62 C260,118 520,10 860,64 C1120,104 1300,48 1440,30 L1440,120 L0,120 Z" fill="url(#seWaveGrad)" opacity="0.32" />
+          <path d="M0,78 C320,24 640,118 1020,62 C1220,34 1350,64 1440,54 L1440,120 L0,120 Z" fill="#F0F2F5" />
+          <path d="M0,78 C320,24 640,118 1020,62 C1220,34 1350,64 1440,54" fill="none" stroke="url(#seWaveGrad)" stroke-width="5" />
+        </svg>
       </div>
 
-      <!-- بطاقة الدخول النظيفة -->
       <div class="auth-card-wrap">
         <div class="auth-card stack-md">
           <div class="segmented">
@@ -87,21 +93,17 @@
     </div>
   </section>
 
-  <!-- ================= واجهة التطبيق الرئيسية ================= -->
+  <!-- ================= واجهة التطبيق الرئيسية (بسيطة وواضحة بدون تشتيت) ================= -->
   <section id="appView" class="app-shell hidden">
     <header class="app-header">
       <div class="header-brand" onclick="DarApp.switchTab('home')" style="cursor:pointer;">
         <div id="headerLogoSlot" class="header-logo">
-          <svg width="24" height="24" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-            <path d="M9 40V22C9 14 15.8 7.5 24 5C32.2 7.5 39 14 39 22V40" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M16.5 40V26.5C16.5 22.3 19.9 19 24 19C28.1 19 31.5 22.3 31.5 26.5V40" stroke="#99F6E4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M6 40H42" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-          </svg>
+          <img src="../assets/dar-sarrah-mark-se.png" alt="دار سَرَّة" />
         </div>
         <div class="header-meta">
           <p id="headerTitle" class="header-title">دار سَرَّة</p>
           <p class="header-sub">
-            <span>حياك، <strong id="headerUserName" style="color:var(--ink-900);"></strong></span>
+            <span>حياك، <strong id="headerUserName" style="color:var(--se-navy-900);"></strong></span>
             <span id="headerRoleBadge" class="badge badge-gold hidden" style="padding:2px 7px;font-size:10px;">أدمن</span>
           </p>
         </div>
@@ -153,13 +155,13 @@
       </button>
       <button class="nav-item" data-tab="more" onclick="DarApp.switchTab('more')">
         <span class="nav-icon-wrap" data-nav-icon="grid"></span>
-        <span id="navMoreLabel">المزيد</span>
+        <span id="navMoreLabel">ملفي</span>
         <span id="navBadgeAdmin" class="nav-badge hidden">0</span>
       </button>
     </nav>
   </section>
 
-  <!-- ================= نظام النوافذ المنزلقة من الأسفل ================= -->
+  <!-- ================= النوافذ المنزلقة من الأسفل ================= -->
   <div id="bottomSheetBackdrop" class="sheet-backdrop" onclick="DarUI.onBackdropClick(event)">
     <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
       <div class="sheet-handle"></div>
@@ -180,7 +182,6 @@
     <span id="toastMsg"></span>
   </div>
 
-  <!-- Modular Scripts -->
   <script src="js/config.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/state.js"></script>

@@ -41,6 +41,7 @@ window.DarViews.BsmAi = (function () {
 
     // 1. Specific game mentioned by name
     const gameMatchMap = [
+      { key: 'snake', re: /ثعبان|الثعبان|snake/i },
       { key: 'wordle', re: /الكلمة|كلمة|ووردل|wordle|حروف/i },
       { key: 'salfa', re: /برا السالفة|السالفة|سالفه/i },
       { key: 'insan', re: /انسان|إنسان|حيوان|نبات/i },

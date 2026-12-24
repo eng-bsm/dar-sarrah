@@ -123,13 +123,10 @@ window.DarApp = (function () {
     setTxt('authMainSub', sub);
     setTxt('authBlessing', blessing);
 
-    // Use the new crisp SVG emblem cleanly everywhere (avoids old mismatched square logo box)
-    const authSvg = document.getElementById('authDefaultSvg');
     const authImg = document.getElementById('authLogoImg');
-    if (authSvg) authSvg.classList.remove('hidden');
-    if (authImg) authImg.classList.add('hidden');
+    if (authImg) authImg.src = '../assets/dar-sarrah-logo-light.png';
     const hdrLogo = document.getElementById('headerLogoSlot');
-    if (hdrLogo) hdrLogo.innerHTML = DEFAULT_HEADER_SVG;
+    if (hdrLogo) hdrLogo.innerHTML = '<img src="../assets/dar-sarrah-mark-se.png" alt="دار سَرَّة" />';
 
     DarViews.BsmAi.syncFabBranding();
   }

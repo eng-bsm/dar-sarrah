@@ -335,8 +335,11 @@ window.DarAPI = (function () {
     return dataUrl; // Stored locally / forwarded to GAS for logo & receipts
   }
 
-  // ================= Qattat CRUD (Supports Any Member Creating Private Qattat!) =================
+  // ================= Qattat CRUD (Admin Only) =================
   async function createQatta({ title, amount, type, participants, customShares, ownerPaymentInfo, momRequestId }) {
+    if (!DarState.isAdmin()) {
+      throw new Error('إنشاء القطات مخصص للأدمن فقط حالياً');
+    }
     const creator = DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام';
     if (isSupabase()) {
       const existing = DarState.state.data.qattat || [];

@@ -45,24 +45,20 @@ window.DarViews.DarHub = (function () {
     const isAdmin = DarState.isAdmin();
 
     return `
-      <div class="card" style="background:linear-gradient(135deg, var(--navy-900), var(--navy-800));color:#FFFFFF;border-color:var(--border-gold);">
-        <div class="row-between">
-          <div>
-            <p style="margin:0 0 4px;font-size:11.5px;color:var(--gold-400);font-weight:700;">ركن البرّ وخدمة الوالدة</p>
-            <h2 style="margin:0 0 4px;font-size:18px;font-weight:800;">طلبات الوالدة (سَرَّة) حفظها الله</h2>
-            <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.75);">تظهر للجميع — وعند فتح قطة لأي طلب يظهر تلميح التكفّل فقط دون كشف المشمولين بالقطة</p>
-          </div>
-        </div>
-        <button class="btn btn-gold btn-sm" style="margin-top:14px;" onclick="DarViews.DarHub.openNewMomRequestSheet()">
-          ${DarIcons.get('plus', 15)}
-          <span>إضافة طلب جديد للوالدة</span>
+      <div class="hero-wallet" style="padding:18px 18px 20px;">
+        <p style="margin:0 0 4px;font-size:11.5px;color:#B3F5FF;font-weight:600;">ركن البرّ وخدمة الوالدة</p>
+        <h2 style="margin:0 0 5px;font-size:18px;font-weight:700;">طلبات الوالدة (سَرَّة) حفظها الله</h2>
+        <p style="margin:0 0 14px;font-size:12px;color:rgba(255,255,255,0.82);">تظهر للجميع — تقدر الوالدة أو أي عضو يسجّل الطلب بالصوت أو الكتابة</p>
+        <button class="btn btn-block" style="background:#FFFFFF;color:var(--se-navy-900);padding:13px;" onclick="DarViews.DarHub.openNewMomRequestSheet(true)">
+          ${DarIcons.get('mic', 18)}
+          <span>سجّل طلب للوالدة بالصوت أو الكتابة</span>
         </button>
       </div>
 
       ${reqs.length === 0
         ? `<div class="card" style="text-align:center;padding:28px 16px;">
              <p class="font-bold" style="margin:0 0 4px;">لا توجد طلبات مسجلة حالياً</p>
-             <p class="text-xs text-muted" style="margin:0;">أضف أي احتياج أو موعد للوالدة ليراه الجميع</p>
+             <p class="text-xs text-muted" style="margin:0;">أضف أي احتياج أو موعد للوالدة بالصوت أو الكتابة ليراه الجميع</p>
            </div>`
         : `<div class="stack-sm">
              ${reqs.map(r => {
@@ -83,13 +79,13 @@ window.DarViews.DarHub = (function () {
                    </div>
 
                    <div>
-                     <h3 style="margin:0 0 3px;font-size:15px;font-weight:800;${isDone ? 'text-decoration:line-through;opacity:0.65;' : ''}">${DarState.esc(r.title)}</h3>
+                     <h3 style="margin:0 0 3px;font-size:15.5px;font-weight:700;${isDone ? 'text-decoration:line-through;opacity:0.65;' : ''}">${DarState.esc(r.title)}</h3>
                      ${r.details ? `<p class="text-xs text-muted" style="margin:0;">${DarState.esc(r.details)}</p>` : ''}
                    </div>
 
                    ${r.hasQatta ? `
-                     <div class="hosp-row" style="background:var(--gold-100);border-color:var(--border-gold);">
-                       <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--gold-600);">
+                     <div class="hosp-row" style="background:var(--se-blue-50);border-color:var(--border-gold);">
+                       <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--se-blue-600);">
                          ${DarIcons.get('shield', 15)}
                          <span>تم فتح قطة للتكفّل بهذا الطلب ✓</span>
                        </div>
@@ -129,14 +125,21 @@ window.DarViews.DarHub = (function () {
 
   function openNewMomRequestSheet() {
     DarUI.openSheet({
-      title: 'إضافة طلب للوالدة حفظها الله',
-      subtitle: 'يظهر لجميع أفراد العائلة فور نشره',
+      title: 'تسجيل طلب للوالدة حفظها الله',
+      subtitle: 'اضغطي زر المايك وتكلمي بصوتك، أو اكتبي الطلب مباشرة',
       html: `
         <form onsubmit="DarViews.DarHub.submitMomRequest(event)" class="stack-md">
+          <button type="button" id="momVoiceHeroBtn" onclick="DarUI.toggleSpeech('momReqTitle','momVoiceHeroBtn')"
+            class="btn btn-primary btn-block" style="padding:18px;font-size:15px;border-radius:18px;">
+            ${DarIcons.get('mic', 22)}
+            <span>اضغط هنا وتكلم بالطلب بصوتك</span>
+          </button>
+
           <div class="field">
-            <label class="field-label">الطلب أو الحاجة</label>
-            <input id="momReqTitle" class="input" required placeholder="مثال: موعد مستشفى الثلاثاء / صيانة مكيف..." />
+            <label class="field-label">نص الطلب (يتعبّأ تلقائياً بالصوت أو اكتبه هنا)</label>
+            <textarea id="momReqTitle" class="textarea" required style="font-size:16px;min-height:84px;" placeholder="مثال: نحتاج نغير فلتر الماء أو موعد مستشفى يوم الثلاثاء..."></textarea>
           </div>
+
           <div class="grid-2">
             <div class="field">
               <label class="field-label">التصنيف</label>
@@ -155,11 +158,13 @@ window.DarViews.DarHub = (function () {
               </select>
             </div>
           </div>
+
           <div class="field">
-            <label class="field-label">تفاصيل إضافية (اختياري)</label>
-            <textarea id="momReqDetails" class="textarea" placeholder="أي ملاحظة تساعد في التنفيذ..."></textarea>
+            <label class="field-label">ملاحظة إضافية (اختياري)</label>
+            <input id="momReqDetails" class="input" placeholder="أي تفاصيل إضافية..." />
           </div>
-          <button type="submit" class="btn btn-primary btn-block">نشر الطلب للجميع</button>
+
+          <button type="submit" class="btn btn-success btn-block" style="padding:14px;font-size:15px;">إرسال الطلب ليراه الجميع ✓</button>
         </form>
       `
     });
@@ -395,12 +400,44 @@ window.DarViews.DarHub = (function () {
     render();
   }
 
-  // ================= 3. الجمعات العائلية والضيافة =================
+  // ================= 3. الجمعات العائلية والضيافة والتصويت =================
   function renderGatherings() {
     const list = DarState.state.data.gatherings || [];
     const me = DarState.state.currentUser.name;
+    const activePoll = (DarState.state.data.polls || []).find(p => p.isActive) || (DarState.state.data.polls || [])[0];
+
+    const pollHtml = activePoll ? (() => {
+      const votes = activePoll.votes || {};
+      const myVote = votes[me] || '';
+      const total = Object.keys(votes).length;
+      return `
+        <section class="card stack-sm">
+          <div class="row-between">
+            <span class="badge badge-gold">تصويت عائلي سريع</span>
+            <button class="section-action" onclick="DarViews.Home.openNewPollSheet()">+ تصويت جديد</button>
+          </div>
+          <h3 style="margin:2px 0 4px;font-size:15px;font-weight:700;">${DarState.esc(activePoll.question)}</h3>
+          <div class="stack-sm">
+            ${(activePoll.options || []).map(opt => {
+              const cnt = Object.values(votes).filter(v => v === opt.id).length;
+              const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
+              const isMine = myVote === opt.id;
+              return `
+                <button class="poll-option ${isMine ? 'voted' : ''}" onclick="DarViews.Home.vote('${activePoll.id}','${DarState.esc(opt.id)}')">
+                  <div class="poll-fill" style="width:${total > 0 ? pct : 0}%;"></div>
+                  <div class="poll-option-inner">
+                    <span>${isMine ? '✓ ' : ''}${DarState.esc(opt.label)}</span>
+                    <span class="text-xs text-muted">${total > 0 ? `${pct}% (${cnt})` : ''}</span>
+                  </div>
+                </button>`;
+            }).join('')}
+          </div>
+          <p class="text-xs text-muted" style="margin:0;">إجمالي الأصوات: ${total}</p>
+        </section>`;
+    })() : '';
 
     return `
+      ${pollHtml}
       <div class="row-between">
         <div>
           <h2 style="margin:0;font-size:18px;font-weight:800;">الجمعات والضيافة</h2>
