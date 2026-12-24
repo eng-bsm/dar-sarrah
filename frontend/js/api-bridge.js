@@ -950,64 +950,216 @@ window.DarAPI = (function () {
     throw new Error('إعادة تعيين الرمز السري تتفعل فور ربط Supabase');
   }
 
-  // ================= BSM Ai (Supabase Edge Function -> GAS Gemini -> Smart Local Fallback) =================
-  async function askBsmAi({ mode, prompt, topic, count }) {
+  // ================= BSM Ai (Live Gemini smartChat Grounded in Supabase -> Smart Local Fallback) =================
+  function buildLiveSmartPrompt({ prompt, chatHistory, activeGameGuide }) {
     const user = DarState.state.currentUser;
-    const context = {
-      viewerName: user ? user.name : '',
-      isAdmin: DarState.isAdmin(),
-      members: (DarState.state.data.members || []).map(m => m.name),
-      qattat: DarState.getVisibleQattat().map(q => ({
-        code: q.code, title: q.title, amount: q.amount, type: q.type, status: q.status, date: q.date, participants: q.participants
-      })),
-      payments: (DarState.state.data.payments || []).filter(p =>
-        DarState.isAdmin() || p.memberName === (user && user.name)
-      ).map(p => ({ qattaCode: p.qattaCode, member: p.memberName, amount: p.amount, status: p.status, paidAt: p.paidAt })),
-      momRequests: (DarState.state.data.momRequests || []).map(r => ({ title: r.title, status: r.status, hasQatta: r.hasQatta })),
-      games: DarState.state.data.games || []
-    };
+    const isAdmin = DarState.isAdmin();
+    const isMom = DarState.isMomAccount();
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const members = DarState.state.data.members || [];
+    const visibleQattat = DarState.getVisibleQattat(isAdmin);
+    const allPayments = DarState.state.data.payments || [];
+    const approvedPays = allPayments.filter(p => p.status === 'معتمد');
+    const momReqs = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest);
+    const games = (DarState.state.data.games || []).filter(g => DarState.num(g.score) > 0);
+    const memories = DarState.state.data.memories || [];
+    const gatherings = DarState.state.data.gatherings || [];
+    const polls = DarState.state.data.polls || [];
 
-    // 1. Try Supabase Edge Function if Supabase is active
-    if (isSupabase()) {
-      try {
-        const { data, error } = await sbClient.functions.invoke('bsm-ai', {
-          body: { mode, prompt, topic, count, context }
+    const fmt = n => DarState.formatMoney(n);
+    const qExpected = q => DarState.getQattaParticipants(q).reduce((s, n) => s + DarState.getMemberShare(q, n), 0);
+    const qApproved = q => DarState.getQattaPayments(q.code).filter(p => p.status === 'معتمد').reduce((s, p) => s + DarState.num(p.amount), 0);
+
+    // 1. Detailed Visible Qattat Ledger
+    const qLines = visibleQattat.map(q => {
+      const parts = DarState.getQattaParticipants(q);
+      const exp = qExpected(q);
+      const app = qApproved(q);
+      const paid = [];
+      const pending = [];
+      const unpaid = [];
+      parts.forEach(name => {
+        const st = DarState.getMemberPaymentStatus(q.code, name);
+        if (st.status === 'معتمد') paid.push(name);
+        else if (st.status === 'قيد المراجعة') pending.push(name);
+        else unpaid.push(name);
+      });
+      const statusDetail = q.status === 'مفتوحة'
+        ? `سددوا(${paid.length}): ${paid.join('، ') || 'لا أحد'} | قيد المراجعة(${pending.length}): ${pending.join('، ') || 'لا أحد'} | لم يسددوا(${unpaid.length}): ${unpaid.join('، ') || 'لا أحد'}`
+        : `المشاركون(${parts.length}): ${parts.join('، ')} | المحصّل المعتمد: ${fmt(app)} ريال`;
+      return `- [${q.code}] ${q.title} | الحالة: ${q.status} | التاريخ: ${q.date || '-'} | إجمالي القطة: ${fmt(exp)} ريال | نصيب الفرد: ${fmt(q.amount)} ريال | ${statusDetail}`;
+    });
+
+    // 2. Pre-computed Exact Topic & Member Summaries (prevents arithmetic mistakes!)
+    const topicGroups = [
+      { label: 'تأهيل حمّام الوالدة (كل الدفعات)', re: /حمام|تأهيل|تاهيل/ },
+      { label: 'رواتب خادمة أمي (كل الأشهر)', re: /راتب.*خادم/ }
+    ];
+    const topicSummaries = topicGroups.map(tg => {
+      const list = visibleQattat.filter(q => tg.re.test(q.title || ''));
+      if (!list.length) return '';
+      const sumTot = list.reduce((s, q) => s + qExpected(q), 0);
+      const sumApp = list.reduce((s, q) => s + qApproved(q), 0);
+      const sumPer = list.reduce((s, q) => s + DarState.num(q.amount), 0);
+      return `- ${tg.label}: عددها ${list.length} | الإجمالي الكلي: ${fmt(sumTot)} ريال (المعتمد: ${fmt(sumApp)} ريال) | مجموع نصيب الفرد الواحد: ${fmt(sumPer)} ريال`;
+    }).filter(Boolean);
+
+    const myPays = approvedPays.filter(p => user && p.memberName === user.name);
+    const myTotal = myPays.reduce((s, p) => s + DarState.num(p.amount), 0);
+    const grandApproved = approvedPays.reduce((s, p) => s + DarState.num(p.amount), 0);
+
+    let memberTotalsBlock = `- مدفوعات المستخدم الحالي (${user ? user.name : ''}) المعتمدة: ${fmt(myTotal)} ريال (${myPays.length} دفعة).`;
+    if (isAdmin) {
+      const byMember = {};
+      members.forEach(m => { byMember[m.name] = { paid: 0, count: 0, openDue: 0, openQattat: [] }; });
+      approvedPays.forEach(p => {
+        if (!byMember[p.memberName]) byMember[p.memberName] = { paid: 0, count: 0, openDue: 0, openQattat: [] };
+        byMember[p.memberName].paid += DarState.num(p.amount);
+        byMember[p.memberName].count += 1;
+      });
+      visibleQattat.filter(q => q.status === 'مفتوحة').forEach(q => {
+        DarState.getQattaParticipants(q).forEach(n => {
+          if (!byMember[n]) byMember[n] = { paid: 0, count: 0, openDue: 0, openQattat: [] };
+          const st = DarState.getMemberPaymentStatus(q.code, n);
+          const share = DarState.getMemberShare(q, n);
+          byMember[n].openQattat.push(`${q.title}(${fmt(share)} ر.س - ${st.status})`);
+          if (st.status === 'لم يُسدد بعد') byMember[n].openDue += share;
         });
-        if (!error && data && data.ok) return data;
-      } catch (e) {}
+      });
+      memberTotalsBlock =
+        `- إجمالي مدفوعات دار سَرَّة المعتمدة في 2026: ${fmt(grandApproved)} ريال (${approvedPays.length} دفعة).\n` +
+        Object.entries(byMember).map(([name, info]) =>
+          `  * ${name}: مدفوع معتمد ${fmt(info.paid)} ريال (${info.count} دفعة)` +
+          (info.openQattat.length ? ` | قطات مفتوحة: ${info.openQattat.join('، ')}` : '') +
+          (info.openDue > 0 ? ` | متبقي عليه: ${fmt(info.openDue)} ريال` : '')
+        ).join('\n');
     }
 
-    // 2. Try GAS Gemini Proxy (inject full live Supabase ledger so Gemini answers accurately from fresh data!)
+    // 3. Mom's Requests & Birr Leaderboard
+    const activeMom = momReqs.filter(r => r.status !== 'تم التنفيذ');
+    const doneMom = momReqs.filter(r => r.status === 'تم التنفيذ');
+    const birrCounts = {};
+    doneMom.forEach(r => { if (r.claimedByName) birrCounts[r.claimedByName] = (birrCounts[r.claimedByName] || 0) + 1; });
+    const birrRank = Object.entries(birrCounts).sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n}(${c})`).join('، ') || 'لا يوجد بعد';
+    const momLines = activeMom.map(r => {
+      if (r.hasQatta) return `- [قطة] ${r.title} — تم فتح قطة للتكفّل به ✓`;
+      const who = r.claimedByName ? `تكفّل بها ${r.claimedByName}${r.expiresAt ? ' (متبقي: ' + DarState.formatRemainingTimeAr(r.expiresAt) + ')' : ''}` : 'مفتوح (من سبق لبق)';
+      const notes = (r.comments || []).slice(-2).map(c => `${c.author}: ${c.text}`).join('؛ ');
+      return `- [${r.kind || 'طلب خفيف'}] ${r.title} — ${who}${notes ? ' | تعليقات: ' + notes : ''}`;
+    });
+
+    // 4. Games Top Scores + Latest Plays
+    const gameKeys = ['الثعبان', 'لعبة 2048', 'تحدي الدار', 'الكلمة اليومية'];
+    const gameLines = gameKeys.map(gk => {
+      const top = games.filter(g => g.game === gk).sort((a, b) => DarState.num(b.score) - DarState.num(a.score)).slice(0, 5);
+      return top.length ? `- ${gk}: ${top.map((e, i) => `${i + 1}.${e.memberName}(${DarState.num(e.score)})`).join('، ')}` : '';
+    }).filter(Boolean);
+    const recentPlays = games.filter(g => g.date).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3)
+      .map(g => `${g.memberName} في ${g.game} (${DarState.num(g.score)} نقطة)`).join('، ') || 'لا يوجد';
+
+    // 5. Memories, Gatherings, Polls, IBANs
+    const memLines = memories.slice(0, 6).map(m => `- [${m.kind}] ${m.title} (${m.authorName} - ${m.eventDate || ''})`);
+    const activeGath = gatherings.find(g => g.isActive) || gatherings[0];
+    const gathText = activeGath
+      ? `${activeGath.title} في ${activeGath.location} (${activeGath.eventDatetime}) | المؤكدين: ${Object.entries(activeGath.rsvps || {}).filter(([, v]) => v === 'yes').map(([k]) => k).join('، ') || 'لا أحد'} | الضيافة: ${(activeGath.hospitality || []).map(h => `${h.item}:${h.claimedBy ? 'تكفّل بها ' + h.claimedBy : 'متاح'}`).join('، ')}`
+      : 'لا توجد جمعة مجدولة حالياً';
+    const activePoll = polls.find(p => p.isActive) || polls[0];
+    const pollText = activePoll
+      ? `${activePoll.question} -> ${(activePoll.options || []).map(o => `${o.label}(${Object.values(activePoll.votes || {}).filter(v => v === o.id).length})`).join('، ')}`
+      : 'لا يوجد تصويت نشط';
+
+    const historyLines = (chatHistory || []).slice(-8).map(m => `${m.role === 'user' ? 'المستخدم' : 'BSM Ai'}: ${m.text}`).join('\n');
+
+    return [
+      `أنت BSM Ai، المساعد الذكي والشخصي لمنصة «دار سَرَّة» العائلية (تاريخ اليوم: ${todayStr}).`,
+      `المستخدم المتحدث معك الآن: ${user ? user.name : 'ضيف'} | الصفة: ${isAdmin ? 'أدمن (صلاحية كاملة على كل البيانات)' : isMom ? 'سيدة الدار الوالدة سَرَّة حفظها الله (الآمر والناهي)' : 'عضو في العائلة (يرى قطاته الخاصة والبيانات العامة فقط)'}.`,
+      `قواعدك الصارمة:`,
+      `1. فكّر وحلّل بدقة قبل الرد، واعتمد حصراً على الأرقام الحقيقية من بيانات دار سَرَّة الحية أدناه، وتأكد من صحة أي جمع أو طرح أو قسمة.`,
+      `2. افهم سياق المحادثة السابقة والضمائر والإشارات (مثل «مجموعهم كم»، «وكم على الفرد؟»، «لو شلنا الدفعة الثالثة»، «ومين ما دفع فيها؟») وأجب مباشرة على المقصود بدقة تامة.`,
+      `3. افهم الأخطاء الإملائية واللهجة السعودية (مثل: «احمالي» = إجمالي، «امجاد» = أمجاد، «نهوله» = نهوووله #، «حمام امي» = تأهيل حمّام الوالدة، «تكفل بها» بدل «علي»).`,
+      `4. عند ذكر أي قطة أو مشروع، اذكر بوضوح «إجمالي القطة» و«نصيب الفرد».`,
+      `5. أجب بلهجة سعودية ودودة ومختصرة وذكية، بدون رموز تنسيق مثل ** أو ##. نادِ المستخدم باسمه الحقيقي المذكور أعلاه فقط (${user ? user.name : 'غالي'}) ولا تخترع له كنية أبداً، ولا تكرر الترحيب في كل رسالة داخل نفس المحادثة.`,
+      `6. إذا كان المستخدم ليس أدمن وسأل عن قطات خاصة لعضو آخر غير موجودة في القائمة أدناه، اعتذر بلطف وأخبره أن القطات الخاصة تظهر للمشاركين فيها والأدمن فقط.`,
+      `7. في الأسئلة العامة أو الاقتراحات العائلية (ألعاب، تنظيم جمعة، حسابات، نصائح)، كن مساعداً ذكياً ومبدعاً ومتفاعلاً ولا ترفض الأسئلة بعبارة «خارج اختصاص المنصة».`,
+      activeGameGuide ? `\n[الشاشة المفتوحة حالياً لدى المستخدم — شرح اللعبة]:\n${activeGameGuide}` : '',
+      `\n=== الأعضاء المسجلون (${members.length}) ===`,
+      members.map(m => `${m.name}(${m.category || 'أساسي'}${m.role === 'أدمن' ? '-أدمن' : ''})`).join('، '),
+      `منسق الألعاب الجماعية والأدمن: ${DarState.getCoordinatorName()} | سيدة الدار: سرة`,
+      `\n=== مجاميع محسوبة بدقة ===`,
+      topicSummaries.join('\n') || 'لا يوجد',
+      memberTotalsBlock,
+      `\n=== سجل القطات المرئية (${visibleQattat.length}) ===`,
+      qLines.join('\n') || 'لا توجد قطات مرئية',
+      `\n=== طلبات الوالدة (سَرَّة) حفظها الله ===`,
+      `النشطة (${activeMom.length}):\n${momLines.join('\n') || 'لا توجد طلبات مفتوحة حالياً'}`,
+      `المُنجزة: ${doneMom.length} | فرسان البرّ: ${birrRank}`,
+      `\n=== صالة الألعاب ===`,
+      gameLines.join('\n') || 'لا توجد نتائج بعد',
+      `آخر من لعب: ${recentPlays}`,
+      `قواعد سريعة: الألعاب الجماعية (تحدي الدار، برا السالفة، إنسان حيوان نبات) يديرها المنسق ${DarState.getCoordinatorName()}؛ الفردية (الثعبان باللمس والسحب، 2048، الكلمة اليومية).`,
+      `\n=== الأخبار والذكريات ===`,
+      memLines.join('\n') || 'لا توجد أخبار بعد',
+      `\n=== الجمعة القادمة والتصويت والحسابات البنكية ===`,
+      `الجمعة: ${gathText}`,
+      `التصويت: ${pollText}`,
+      `بنك الرياض: ${DarState.getSetting('آيبان_الرياض', 'غير مسجل')} | البنك الأهلي: ${DarState.getSetting('آيبان_الأهلي', 'غير مسجل')}${DarState.getSetting('جوال_سريع', '') ? ' | التحويل السريع: ' + DarState.getSetting('جوال_سريع', '') : ''}`,
+      historyLines ? `\n=== المحادثة السابقة ===\n${historyLines}` : '',
+      `\n=== سؤال المستخدم الآن ===\n${prompt}`
+    ].filter(Boolean).join('\n');
+  }
+
+  async function gasPostWithTimeout(body, timeoutMs = 15000) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
-      const qattatLedger = context.qattat.map(q => {
-        const cnt = (q.participants || []).length || 7;
-        const tot = Math.round(DarState.num(q.amount) * cnt * 100) / 100;
-        return `${q.title} [${q.status}|فرد:${q.amount}|إجمالي:${tot}|تاريخ:${q.date}]`;
-      }).join('؛ ');
-      const compactSummary = mode === 'memberChat'
-        ? `[بيانات دار سَرَّة الحية الآن — المستخدم: ${context.viewerName}${context.isAdmin ? ' (أدمن)' : ''}]\n` +
-          `الأعضاء (${context.members.length}): ${context.members.join('، ')}\n` +
-          `سجل القطات المرئية (${context.qattat.length}): ${qattatLedger || 'لا يوجد'}\n` +
-          `طلبات الوالدة النشطة: ${context.momRequests.filter(r => r.status !== 'تم التنفيذ').map(r => `${r.title}(${r.status})`).join('؛ ') || 'لا يوجد'}\n` +
-          `أجب بدقة وحساب صحيح وبالعربية السعودية الودودة عن سؤال المستخدم التالي (استخدم الأرقام الحقيقية أعلاه): ${prompt}`
+      const payload = Object.assign({}, body || {});
+      if (DarState.state.currentUser && DarState.state.currentUser.token) {
+        payload.sessionToken = DarState.state.currentUser.token;
+      }
+      const res = await fetch(window.DAR_CONFIG.GAS_API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+        signal: controller ? controller.signal : undefined
+      });
+      return JSON.parse(await res.text());
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function askBsmAi({ mode, prompt, topic, count, chatHistory, activeGameGuide }) {
+    const user = DarState.state.currentUser;
+
+    // 1. Live Gemini Proxy via GAS (smartChat mode sends complete live Supabase knowledge + conversation memory!)
+    try {
+      const isChat = mode === 'memberChat' || mode === 'smartChat';
+      const gasMode = isChat ? 'smartChat' : mode;
+      const finalPrompt = isChat
+        ? buildLiveSmartPrompt({ prompt, chatHistory, activeGameGuide })
         : prompt;
 
-      const res = await gasPost({
+      const res = await gasPostWithTimeout({
         action: 'geminiAssist',
-        mode,
+        mode: gasMode,
         memberName: user ? user.name : '',
-        prompt: compactSummary,
+        prompt: finalPrompt,
         topic,
         count
-      });
+      }, 16000);
+
       if (res && (res.ok || res.status === 'ok')) {
-        if (mode !== 'memberChat' || !/خارج اختصاص المنصة/.test(String(res.reply || ''))) {
+        if (isChat) {
+          const cleanReply = String(res.reply || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+          if (cleanReply) return { ok: true, reply: cleanReply, engine: 'gemini-live' };
+        } else {
           return res;
         }
       }
     } catch (e) {}
 
-    // 3. Deterministic Smart Local Fallback (never leaves user stuck!)
+    // 2. Deterministic Smart Local Fallback (only if Gemini proxy is unreachable/timed out)
     return localBsmAiFallback(mode, prompt, topic, count);
   }
 
