@@ -172,7 +172,7 @@ INSERT INTO public.app_settings (key, value) VALUES ('عنوان_المنصة', 
 INSERT INTO public.app_settings (key, value) VALUES ('الوصف_الفرعي', 'بيت العائلة الرقمي للقطات، التواصل، وصناعة الذكريات') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('نص_الترحيب', 'حياكم الله في دار سَرَّة') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('الدعاء', 'اللهم احفظ الوالدة وبارك في عمرها واجمعنا على الخير') ON CONFLICT (key) DO NOTHING;
-INSERT INTO public.app_settings (key, value) VALUES ('رابط_اللوقو', '../assets/dar-sarrah-logo.png') ON CONFLICT (key) DO NOTHING;
+INSERT INTO public.app_settings (key, value) VALUES ('رابط_اللوقو', '') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('اسم_المساعد', 'BSM Ai') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('وصف_المساعد', 'مساعد دار سَرَّة الذكي') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('ايموجي_المساعد', '🤖') ON CONFLICT (key) DO NOTHING;

@@ -19,9 +19,13 @@ jobs:
             echo "Supabase secrets not configured yet — skipping ping cleanly."
             exit 0
           fi
+          AUTH_HEADER=()
+          if [[ "${SUPABASE_ANON_KEY}" == eyJ* ]]; then
+            AUTH_HEADER=(-H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
+          fi
           curl --fail-with-body -sS -X POST "${SUPABASE_URL}/rest/v1/rpc/dar_keepalive" \
             -H "apikey: ${SUPABASE_ANON_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            "${AUTH_HEADER[@]}" \
             -H "Content-Type: application/json" \
             -d '{}'
           echo ""

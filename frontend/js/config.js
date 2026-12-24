@@ -7,9 +7,9 @@ window.DAR_CONFIG = {
   DEFAULT_LOGO: '',
   CORE_MEMBERS: ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'],
 
-  // 1) Supabase (Primary Realtime Engine — leave empty until ready to connect)
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',
+  // 1) Supabase (Primary Realtime Engine)
+  SUPABASE_URL: 'https://ttrqnhtwciumkzfpcvan.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable__beCXatvX-z-yxWe9A8iEg_X88IHJhS',
 
   // 2) Existing Google Apps Script Fallback (keeps live 2026 Sheet working right now)
   GAS_API_URL: 'https://script.google.com/macros/s/AKfycby7QBRznFzT4G6MLcHkOyGgXZu06MorTT22NaFHEzuI_ZX6wFAFDVKe_ZQ--_EeNzS0/exec',
