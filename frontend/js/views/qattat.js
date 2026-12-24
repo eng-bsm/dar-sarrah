@@ -219,7 +219,7 @@ window.DarViews.Qattat = (function () {
                 ${isOpen ? 'إغلاق القطة' : 'إعادة فتح القطة'}
               </button>
               <button class="btn btn-danger-soft btn-sm" onclick="DarViews.Qattat.removeQatta('${DarState.esc(q.code)}','${DarState.esc(q.title)}')">
-                حذف القطة
+                إلغاء وحذف القطة
               </button>
             </div>
           </div>

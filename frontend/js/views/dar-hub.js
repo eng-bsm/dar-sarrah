@@ -138,9 +138,86 @@ window.DarViews.DarHub = (function () {
             <button class="btn btn-outline btn-xs" title="تنبيه العائلة بالواتساب" onclick="DarViews.DarHub.shareMomRequestWhatsapp(${r.id})">
               ${DarIcons.get('whatsapp', 14)}
             </button>
+
+            ${canClose ? `
+              <button class="btn btn-danger-soft btn-xs" title="إلغاء وحذف الطلب" onclick="DarViews.DarHub.deleteMomRequest(${r.id}, ${JSON.stringify(r.title).replace(/"/g, '&quot;')})">
+                إلغاء وحذف
+              </button>
+            ` : ''}
+          </div>
+        ` : canClose ? `
+          <div style="display:flex;justify-content:flex-end;padding-top:2px;">
+            <button class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.deleteMomRequest(${r.id}, ${JSON.stringify(r.title).replace(/"/g, '&quot;')})">
+              حذف من السجل
+            </button>
           </div>
         ` : ''}
       </article>
+    `;
+  }
+
+  function renderBirrStatsHtml(reqs) {
+    const counts = {};
+    let totalDone = 0;
+    reqs.forEach(r => {
+      const who = String(r.claimedByName || '').trim();
+      if (r.status === 'تم التنفيذ') {
+        totalDone++;
+        if (who) {
+          counts[who] = counts[who] || { name: who, done: 0, active: 0 };
+          counts[who].done++;
+        }
+      } else if (r.status === 'قيد التنفيذ' && who && !r.hasQatta) {
+        counts[who] = counts[who] || { name: who, done: 0, active: 0 };
+        counts[who].active++;
+      }
+    });
+
+    const ranked = Object.values(counts)
+      .sort((a, b) => (b.done - a.done) || (b.active - a.active));
+    const maxScore = Math.max(1, ...ranked.map(x => x.done * 2 + x.active));
+    const medals = ['🥇', '🥈', '🥉'];
+
+    return `
+      <section class="birr-card">
+        <div class="row-between">
+          <div>
+            <h3 class="section-title" style="font-size:15.5px;">🏆 فرسان البرّ — الأكثر تفاعلاً</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">أكثر من بادر ونفّذ طلبات الوالدة حفظها الله</p>
+          </div>
+          <span class="badge badge-success">${totalDone} مُنجز ✓</span>
+        </div>
+
+        ${ranked.length === 0 ? `
+          <div class="text-xs text-muted" style="text-align:center;padding:10px 6px;background:#FFFFFF;border-radius:12px;border:1px dashed var(--border-strong);">
+            بانتظار أول مبادرة — سارع بالضغط على «أبشر.. عليّ» وتصدّر قائمة فرسان البرّ 💛
+          </div>
+        ` : `
+          <div class="stack-sm">
+            ${ranked.slice(0, 5).map((item, idx) => {
+              const pct = Math.max(14, Math.round(((item.done * 2 + item.active) / maxScore) * 100));
+              const badgeTxt = item.done > 0
+                ? `${item.done} ${item.done === 1 ? 'طلب مُنجز' : item.done === 2 ? 'طلبان مُنجزان' : 'طلبات مُنجزة'}`
+                : `${item.active} قيد التوصيل`;
+              return `
+                <div class="birr-row ${idx === 0 ? 'top1' : ''}">
+                  <div class="birr-medal">${medals[idx] || (idx + 1)}</div>
+                  <div style="flex:1;min-width:0;">
+                    <div class="row-between">
+                      <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(item.name)}</strong>
+                      <div style="display:flex;gap:5px;align-items:center;">
+                        <span class="badge ${idx === 0 ? 'badge-royal' : 'badge-navy'}" style="font-size:10.5px;">${badgeTxt}</span>
+                        ${item.done > 0 && item.active > 0 ? `<span class="badge badge-info" style="font-size:10px;">+${item.active} جاري</span>` : ''}
+                      </div>
+                    </div>
+                    <div class="birr-bar-bg"><div class="birr-bar-fill" style="width:${pct}%;"></div></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </section>
     `;
   }
 
@@ -196,6 +273,9 @@ window.DarViews.DarHub = (function () {
                لا توجد طلبات تحتاج قطة حالياً
              </div>`}
       </section>
+
+      <!-- إحصائية فرسان البرّ (الأكثر تفاعلاً في تنفيذ طلبات الوالدة) -->
+      ${renderBirrStatsHtml(reqs)}
 
       <!-- الطلبات المنجزة -->
       ${doneReqs.length ? `
@@ -360,6 +440,21 @@ window.DarViews.DarHub = (function () {
       await DarApp.refreshData(false);
     } catch (err) {
       DarUI.toast(err.message || 'تعذر إقفال الطلب');
+    }
+  }
+
+  async function deleteMomRequest(id, title) {
+    if (!DarState.canCreateMomRequest()) {
+      DarUI.toast('إلغاء الطلب مخصص للوالدة أو الأدمن فقط');
+      return;
+    }
+    if (!confirm(`هل أنت متأكد من إلغاء وحذف الطلب «${title}» نهائياً؟`)) return;
+    try {
+      await DarAPI.deleteMomRequest(id);
+      DarUI.toast('تم إلغاء وحذف الطلب بنجاح ✓');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر حذف الطلب');
     }
   }
 
@@ -785,6 +880,7 @@ window.DarViews.DarHub = (function () {
     claimMomRequest,
     releaseMomRequest,
     completeMomRequest,
+    deleteMomRequest,
     shareMomRequestWhatsapp,
     openCommentsSheet,
     openNewMemorySheet,

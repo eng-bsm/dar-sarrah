@@ -499,12 +499,35 @@ window.DarAPI = (function () {
   }
 
   async function deleteQatta(qattaCode) {
+    if (!DarState.isAdmin()) {
+      throw new Error('إلغاء وحذف القطة مخصص للأدمن فقط');
+    }
     if (isSupabase()) {
+      // Unlink any Mom request that pointed to this cancelled Qatta
+      await sbClient
+        .from('mom_requests')
+        .update({ has_qatta: false, linked_qatta_code: '', status: 'مفتوح' })
+        .eq('linked_qatta_code', qattaCode);
       const { error } = await sbClient.from('qattat').delete().eq('code', qattaCode);
       if (error) throw new Error(error.message);
       return { ok: true };
     }
     return gasPost({ action: 'deleteQatta', qattaId: qattaCode });
+  }
+
+  async function deleteMomRequest(id) {
+    if (!DarState.canCreateMomRequest()) {
+      throw new Error('إلغاء طلب الوالدة مخصص للأدمن أو الوالدة فقط');
+    }
+    if (isSupabase()) {
+      const { error } = await sbClient.from('mom_requests').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.momRequests = (extra.momRequests || []).filter(r => String(r.id) !== String(id));
+    DarState.saveExtraLocal(extra);
+    return { ok: true };
   }
 
   // ================= Mom's Requests (طلبات الوالدة حفظها الله) =================
@@ -994,6 +1017,7 @@ window.DarAPI = (function () {
     releaseMomRequest,
     checkAndReopenExpiredMomRequests,
     completeMomRequest,
+    deleteMomRequest,
     linkMomRequestToQatta,
     addMemory,
     toggleMemoryReaction,

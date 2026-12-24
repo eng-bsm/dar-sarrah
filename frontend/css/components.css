@@ -1557,3 +1557,118 @@
   font-weight: 700;
 }
 
+/* ================= Birr Stats Card (إحصائية فرسان البرّ لطلبات الوالدة) ================= */
+.birr-card {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F4F9FF 100%);
+  border: 1px solid var(--border-gold);
+  border-radius: 20px;
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.birr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-subtle);
+}
+
+.birr-row.top1 {
+  background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 100%);
+  border-color: #F59E0B;
+}
+
+.birr-medal {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: var(--se-blue-50);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.birr-row.top1 .birr-medal {
+  background: linear-gradient(135deg, #FEF3C7, #FDE68A);
+}
+
+.birr-bar-bg {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+.birr-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--se-grad-btn);
+  transition: width 300ms ease;
+}
+
+.birr-row.top1 .birr-bar-fill {
+  background: linear-gradient(90deg, #D97706, #F59E0B);
+}
+
+/* ================= Top 3 Under Every Game Card ================= */
+.game-top3-strip {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.game-top3-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(0, 19, 56, 0.28);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.game-top3-line strong {
+  color: #00FF86;
+  font-size: 11px;
+}
+
+.game-podium-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.game-podium-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+}
+
+.game-podium-row.rank-1 {
+  background: #FFFBEB;
+  border-color: #FCD34D;
+}
+
+

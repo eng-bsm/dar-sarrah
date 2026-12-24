@@ -101,9 +101,8 @@ window.DarViews.Games = (function () {
 
     // Never wipe out an active Snake session on background Realtime refreshes!
     if (activeGame === 'snake' && snakeInterval !== null && document.getElementById('snakeCanvas')) {
-      const top = topOf('الثعبان');
-      const recEl = document.getElementById('snakeTopRecord');
-      if (recEl && top) recEl.textContent = `${top.score} (${top.memberName})`;
+      const listEl = document.getElementById('snakeTopList');
+      if (listEl) listEl.outerHTML = renderGamePodium('الثعبان', 'متصدرو لعبة الثعبان', 'snakeTopList');
       return;
     }
 
@@ -158,10 +157,55 @@ window.DarViews.Games = (function () {
   }
 
   function topOf(gameKey) {
-    const list = (DarState.state.data.games || [])
-      .filter(g => g.game === gameKey)
-      .sort((a, b) => DarState.num(b.score) - DarState.num(a.score));
-    return list[0] || null;
+    return topNOf(gameKey, 1)[0] || null;
+  }
+
+  function topNOf(gameKey, limit = 3) {
+    return (DarState.state.data.games || [])
+      .filter(g => g.game === gameKey && DarState.num(g.score) > 0)
+      .sort((a, b) => DarState.num(b.score) - DarState.num(a.score))
+      .slice(0, limit);
+  }
+
+  function renderCardTop3(gameKey) {
+    const list = topNOf(gameKey, 3);
+    const medals = ['🥇', '🥈', '🥉'];
+    if (!list.length) {
+      return `<div class="game-top3-strip"><div class="game-top3-line" style="justify-content:center;opacity:0.8;"><span>لا توجد نتائج بعد — كن الأول!</span></div></div>`;
+    }
+    return `
+      <div class="game-top3-strip">
+        ${list.map((e, i) => `
+          <div class="game-top3-line">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${medals[i]} ${DarState.esc(e.memberName)}</span>
+            <strong>${DarState.num(e.score)}</strong>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function renderGamePodium(gameKey, titleText, containerId = '') {
+    const list = topNOf(gameKey, 5);
+    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+    return `
+      <div ${containerId ? `id="${containerId}"` : ''} class="stack-sm" style="padding-top:4px;">
+        <div class="row-between">
+          <span class="text-xs font-bold" style="color:var(--se-navy-900);">🏆 ${DarState.esc(titleText)}</span>
+          <span class="text-xs text-muted">${list.length ? `أفضل ${Math.min(list.length, 5)} لاعبين` : 'ابدأ التسجيل'}</span>
+        </div>
+        ${list.length
+          ? `<div class="game-podium-list">
+               ${list.map((e, i) => `
+                 <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
+                   <span style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</span>
+                   <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}">${DarState.num(e.score)} نقطة</span>
+                 </div>
+               `).join('')}
+             </div>`
+          : `<div class="text-xs text-muted" style="text-align:center;padding:8px;">لا توجد نتائج مسجلة بعد — كن أول المتصدرين!</div>`}
+      </div>
+    `;
   }
 
   function renderHub() {
@@ -170,9 +214,6 @@ window.DarViews.Games = (function () {
     const salfaLive = rooms.salfa && rooms.salfa.status && rooms.salfa.status !== 'idle' && rooms.salfa.status !== 'finished';
     const insanLive = rooms.insan && rooms.insan.status && rooms.insan.status !== 'idle' && rooms.insan.status !== 'finished';
     const coord = DarState.getCoordinatorName();
-    const topTahadi = topOf('تحدي الدار');
-    const topSnake = topOf('الثعبان');
-    const top2048 = topOf('لعبة 2048');
     const lastPlayed = (DarState.state.data.games || [])
       .filter(g => g.date)
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
@@ -189,12 +230,11 @@ window.DarViews.Games = (function () {
         </button>
       </div>
 
-      <div class="template-strip no-scrollbar">
-        ${lastPlayed ? `<span class="template-pill">🎮 آخر من لعب: ${DarState.esc(lastPlayed.memberName)} (${DarState.esc(lastPlayed.game)}: ${lastPlayed.score})</span>` : ''}
-        <span class="template-pill">🏆 تحدي الدار: ${topTahadi ? `${DarState.esc(topTahadi.memberName)} (${topTahadi.score})` : '—'}</span>
-        <span class="template-pill">🐍 الثعبان: ${topSnake ? `${DarState.esc(topSnake.memberName)} (${topSnake.score})` : '—'}</span>
-        <span class="template-pill">🔢 2048: ${top2048 ? `${DarState.esc(top2048.memberName)} (${top2048.score})` : '—'}</span>
-      </div>
+      ${lastPlayed ? `
+        <div class="template-strip no-scrollbar">
+          <span class="template-pill">🎮 آخر من لعب: <strong>${DarState.esc(lastPlayed.memberName)}</strong> (${DarState.esc(lastPlayed.game)}: ${lastPlayed.score})</span>
+        </div>
+      ` : ''}
 
       <!-- القسم 1: الألعاب الجماعية (المنسق الحصري حالياً: بسام) -->
       <section class="games-section-box">
@@ -210,9 +250,10 @@ window.DarViews.Games = (function () {
               ${tahadiLive ? '<span class="badge badge-success">● جولة شغالة الآن</span>' : `<span class="text-xs" style="color:#B3F5FF;">تبدأ بإشارة ${DarState.esc(coord)}</span>`}
             </div>
             <div>
-              <h3 style="margin:0 0 4px;font-size:18.5px;font-weight:700;">تحدي الدار المباشر</h3>
+              <h3 style="margin:6px 0 4px;font-size:18.5px;font-weight:700;">تحدي الدار المباشر</h3>
               <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.84);">مسابقة عائلية حماسية بأسئلة متجددة من BSM Ai</p>
             </div>
+            ${renderCardTop3('تحدي الدار')}
           </button>
 
           <button class="game-cover" style="background:linear-gradient(135deg,#004D99 0%,#00A896 100%);" onclick="DarViews.Games.openGame('salfa')">
@@ -221,7 +262,7 @@ window.DarViews.Games = (function () {
               ${salfaLive ? '<span class="badge badge-success">● حي</span>' : ''}
             </div>
             <div>
-              <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">🕵️ برا السالفة</h3>
+              <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">🕵️ برا السالفة</h3>
               <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">أونلاين أو بوضع المجلس بإشراف المنسق</p>
             </div>
           </button>
@@ -232,9 +273,10 @@ window.DarViews.Games = (function () {
               ${insanLive ? '<span class="badge badge-success">● حي</span>' : ''}
             </div>
             <div>
-              <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">✍️ إنسان حيوان نبات</h3>
+              <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">✍️ إنسان حيوان نبات</h3>
               <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">حرف عشوائي وسباق سرعة عائلي</p>
             </div>
+            ${renderCardTop3('إنسان حيوان نبات')}
           </button>
         </div>
       </section>
@@ -252,9 +294,10 @@ window.DarViews.Games = (function () {
               <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">فردية • لمس فقط</span>
             </div>
             <div>
-              <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">🐍 لعبة الثعبان</h3>
-              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">اسحب بإصبعك على الشاشة وتصدّر الصدارة</p>
+              <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">🐍 لعبة الثعبان</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">اسحب بإصبعك وتصدّر الصدارة</p>
             </div>
+            ${renderCardTop3('الثعبان')}
           </button>
 
           <button class="game-cover" style="background:linear-gradient(135deg,#00369E 0%,#00B5E2 100%);" onclick="DarViews.Games.openGame('g2048')">
@@ -262,19 +305,21 @@ window.DarViews.Games = (function () {
               <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">فردية • ذكاء</span>
             </div>
             <div>
-              <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">🔢 تحدي 2048</h3>
-              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">ادمج الأرقام بالسحب باللمس مع حفظ تلقائي</p>
+              <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">🔢 تحدي 2048</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">ادمج الأرقام بالسحب باللمس</p>
             </div>
+            ${renderCardTop3('لعبة 2048')}
           </button>
 
-          <button class="game-cover wide" style="background:linear-gradient(135deg,#001338 0%,#004D99 100%);min-height:108px;" onclick="DarViews.Games.openGame('wordle')">
+          <button class="game-cover wide" style="background:linear-gradient(135deg,#001338 0%,#004D99 100%);min-height:112px;" onclick="DarViews.Games.openGame('wordle')">
             <div class="row-between">
               <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">فردية • تحدي يومي</span>
             </div>
             <div>
-              <h3 style="margin:0 0 4px;font-size:16.5px;font-weight:700;">🧩 تحدي الكلمة اليومي</h3>
+              <h3 style="margin:6px 0 4px;font-size:16.5px;font-weight:700;">🧩 تحدي الكلمة اليومي</h3>
               <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.82);">خمّن كلمة اليوم العربية وشارك مربعاتك في قروب الواتساب</p>
             </div>
+            ${renderCardTop3('الكلمة اليومية')}
           </button>
         </div>
       </section>
@@ -1073,10 +1118,7 @@ window.DarViews.Games = (function () {
           <button class="btn btn-success btn-sm" onclick="DarViews.Games.save2048Score()">حفظ السكور في الصدارة</button>
         </div>
 
-        <div class="hosp-row text-xs">
-          <span class="text-muted font-bold">الرقم القياسي في الدار:</span>
-          <strong>${top ? `${top.score} (${DarState.esc(top.memberName)})` : 'لا يوجد بعد'}</strong>
-        </div>
+        ${renderGamePodium('لعبة 2048', 'متصدرو لعبة 2048')}
       </div>
     `;
   }
@@ -1143,18 +1185,24 @@ window.DarViews.Games = (function () {
   // =========================================================================
   function renderLeaderboard() {
     const games = DarState.state.data.games || [];
-    const keys = ['تحدي الدار', 'الكلمة اليومية', 'إنسان حيوان نبات', 'لعبة 2048', 'الثعبان'];
+    const keys = ['الثعبان', 'لعبة 2048', 'تحدي الدار', 'الكلمة اليومية', 'إنسان حيوان نبات'];
+    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
     const sections = keys.map(gk => {
-      const entries = games.filter(g => g.game === gk).sort((a, b) => DarState.num(b.score) - DarState.num(a.score));
+      const entries = games.filter(g => g.game === gk && DarState.num(g.score) > 0).sort((a, b) => DarState.num(b.score) - DarState.num(a.score));
       if (!entries.length) return '';
       return `
         <div class="card card-compact stack-sm">
           <div class="row-between">
-            <h4 style="margin:0;font-size:14.5px;font-weight:800;">${DarState.esc(gk)}</h4>
-            <span class="badge badge-gold">🥇 ${DarState.esc(entries[0].memberName)}</span>
+            <h4 style="margin:0;font-size:15px;font-weight:700;color:var(--se-navy-900);">${DarState.esc(gk)}</h4>
+            <span class="badge badge-royal">🥇 ${DarState.esc(entries[0].memberName)}</span>
           </div>
-          <div class="avatar-chip-grid">
-            ${entries.map((e, i) => `<span class="badge ${i === 0 ? 'badge-gold' : 'badge-navy'}">${i === 0 ? '🥇' : i === 1 ? '🥈' : '•'} ${DarState.esc(e.memberName)}: ${e.score}</span>`).join('')}
+          <div class="game-podium-list">
+            ${entries.slice(0, 5).map((e, i) => `
+              <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
+                <span style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</span>
+                <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}">${DarState.num(e.score)} نقطة</span>
+              </div>
+            `).join('')}
           </div>
         </div>
       `;
@@ -1179,7 +1227,6 @@ window.DarViews.Games = (function () {
   let snakeScore = 0;
 
   function renderSnake() {
-    const top = topOf('الثعبان');
     return `
       <div class="card stack-md" style="padding:14px 12px;">
         <div class="row-between" style="padding:0 4px;">
@@ -1202,10 +1249,7 @@ window.DarViews.Games = (function () {
 
         <p class="text-xs text-muted" style="text-align:center;margin:-4px 0 0;">👆 اسحب بإصبعك فوق المربع (فوق • تحت • يمين • يسار)</p>
 
-        <div class="hosp-row text-xs">
-          <span class="text-muted font-bold">الرقم القياسي في الثعبان:</span>
-          <strong id="snakeTopRecord">${top ? `${top.score} (${DarState.esc(top.memberName)})` : 'لا يوجد بعد'}</strong>
-        </div>
+        ${renderGamePodium('الثعبان', 'متصدرو لعبة الثعبان', 'snakeTopList')}
       </div>
     `;
   }
