@@ -111,6 +111,18 @@ window.DarState = (function () {
     return isAdmin(user) || isMomAccount(user);
   }
 
+  function canCreateMomRequest(user = state.currentUser) {
+    if (!user) return false;
+    return isAdmin(user) || isMomAccount(user);
+  }
+
+  function getRoleBadgeLabel(user = state.currentUser) {
+    if (!user) return '';
+    if (isMomAccount(user)) return '👑 سيدة الدار';
+    if (isAdmin(user)) return 'أدمن';
+    return user.category || 'عضو';
+  }
+
   function encodeMomDetails(plainNotes, meta) {
     const clean = String(plainNotes || '').split('__DAR_META__:')[0].trim();
     const payload = JSON.stringify(meta || {});
@@ -622,7 +634,9 @@ window.DarState = (function () {
     formatRelativeAr,
     isAdmin,
     isMomAccount,
+    canCreateMomRequest,
     canCloseMomRequest,
+    getRoleBadgeLabel,
     encodeMomDetails,
     parseMomRequest,
     formatDurationLabelAr,

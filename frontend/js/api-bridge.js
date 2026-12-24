@@ -509,6 +509,9 @@ window.DarAPI = (function () {
 
   // ================= Mom's Requests (طلبات الوالدة حفظها الله) =================
   async function addMomRequest({ title, details, kind = 'خفيف', durationHours = 24, category, priority }) {
+    if (!DarState.canCreateMomRequest()) {
+      throw new Error('إنشاء طلبات الوالدة مخصص للوالدة (سَرَّة) والأدمن فقط');
+    }
     const createdByName = DarState.state.currentUser.name;
     const cleanKind = kind === 'قطة' ? 'قطة' : 'خفيف';
     const cleanHours = Math.max(1, Number(durationHours || 24));

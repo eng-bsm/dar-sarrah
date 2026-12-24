@@ -164,17 +164,20 @@ window.DarViews.Admin = (function () {
       <section class="card stack-sm">
         <h3 class="section-title">${DarIcons.get('users', 18)} أعضاء دار سَرَّة (${members.length})</h3>
         <div class="stack-sm">
-          ${members.map(m => `
-            <div class="hosp-row">
-              <div>
-                <div class="font-bold text-sm">${DarState.esc(m.name)} <span class="badge ${m.category === 'أساسي' ? 'badge-gold' : 'badge-navy'}" style="font-size:10px;">${DarState.esc(m.category)}</span></div>
-                <div class="text-xs text-muted">${DarState.esc(m.role)}${m.phone ? ' • ' + DarState.esc(m.phone) : ''}</div>
+          ${members.map(m => {
+            const isMomRow = DarState.isMomAccount(m);
+            return `
+              <div class="hosp-row" ${isMomRow ? 'style="background:#FFFBEB;border-color:#F59E0B;"' : ''}>
+                <div>
+                  <div class="font-bold text-sm">${DarState.esc(m.name)} <span class="badge ${isMomRow ? 'badge-royal' : m.category === 'أساسي' ? 'badge-gold' : 'badge-navy'}" style="font-size:10px;">${isMomRow ? '👑 سيدة الدار' : DarState.esc(m.category)}</span></div>
+                  <div class="text-xs text-muted">${isMomRow ? 'صاحبة الدار • الآمر والناهي' : DarState.esc(m.role)}${m.phone ? ' • ' + DarState.esc(m.phone) : ''}</div>
+                </div>
+                ${DarAPI.isSupabase()
+                  ? `<button class="btn btn-soft btn-xs" onclick="DarViews.Admin.openEditMemberSheet(${m.id})">تعديل</button>`
+                  : `<span class="text-xs text-muted">${DarState.esc(m.category)}</span>`}
               </div>
-              ${DarAPI.isSupabase()
-                ? `<button class="btn btn-soft btn-xs" onclick="DarViews.Admin.openEditMemberSheet(${m.id})">تعديل</button>`
-                : `<span class="text-xs text-muted">${DarState.esc(m.category)}</span>`}
-            </div>
-          `).join('')}
+            `;
+          }).join('')}
         </div>
       </section>
 

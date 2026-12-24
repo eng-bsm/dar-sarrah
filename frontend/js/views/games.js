@@ -1168,26 +1168,26 @@ window.DarViews.Games = (function () {
   function renderSnake() {
     const top = topOf('الثعبان');
     return `
-      <div class="card stack-md">
-        <div class="row-between">
+      <div class="card stack-md" style="padding:14px 12px;">
+        <div class="row-between" style="padding:0 4px;">
           <div>
             <h3 style="margin:0;font-size:17px;font-weight:700;">🐍 لعبة الثعبان</h3>
             <p class="text-xs text-muted" style="margin:2px 0 0;">تحكم بالسحب باللمس مباشرة في أي اتجاه على اللوحة</p>
           </div>
           <div style="text-align:left;">
             <div class="text-xs text-muted">السكور</div>
-            <div id="snakeLiveScore" style="font-size:20px;font-weight:700;color:var(--se-navy-900);">${snakeScore}</div>
+            <div id="snakeLiveScore" style="font-size:22px;font-weight:700;color:var(--se-navy-900);">${snakeScore}</div>
           </div>
         </div>
 
-        <div id="snakeTouchZone" style="display:flex;justify-content:center;padding:4px 0;touch-action:none;user-select:none;">
-          <canvas id="snakeCanvas" width="300" height="300"
-            style="border-radius:20px;background:#001338;border:2px solid #0066CC;box-shadow:0 12px 28px -12px rgba(0,31,94,0.55);touch-action:none;max-width:100%;cursor:pointer;"></canvas>
+        <div id="snakeTouchZone" style="display:flex;justify-content:center;width:100%;touch-action:none;user-select:none;">
+          <canvas id="snakeCanvas" width="360" height="360"
+            style="width:100%;max-width:360px;aspect-ratio:1/1;border-radius:20px;background:#001338;border:2.5px solid #0066CC;box-shadow:0 14px 30px -12px rgba(0,31,94,0.58);touch-action:none;cursor:pointer;display:block;"></canvas>
         </div>
 
         <button class="btn btn-primary btn-block" onclick="DarViews.Games.startSnake()">ابدأ / إعادة اللعب</button>
 
-        <p class="text-xs text-muted" style="text-align:center;margin:-4px 0 0;">👆 اسحب بإصبعك فوق اللوحة (فوق • تحت • يمين • يسار)</p>
+        <p class="text-xs text-muted" style="text-align:center;margin:-4px 0 0;">👆 اسحب بإصبعك فوق المربع (فوق • تحت • يمين • يسار)</p>
 
         <div class="hosp-row text-xs">
           <span class="text-muted font-bold">الرقم القياسي في الثعبان:</span>
@@ -1206,34 +1206,34 @@ window.DarViews.Games = (function () {
     const canvas = document.getElementById('snakeCanvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    const cell = 20;
     const grid = 15;
+    const cell = canvas.width / grid; // 24px cells on 360x360 canvas
     ctx.fillStyle = '#001338';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Subtle energy grid
-    ctx.strokeStyle = 'rgba(0, 181, 226, 0.08)';
+    ctx.strokeStyle = 'rgba(0, 181, 226, 0.09)';
     ctx.lineWidth = 1;
     for (let i = 0; i <= grid; i++) {
-      ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, 300); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(300, i * cell); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, canvas.height); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(canvas.width, i * cell); ctx.stroke();
     }
 
     if (!isRunning) {
       ctx.fillStyle = '#00FF86';
-      ctx.font = 'bold 15px "GE SS Two", sans-serif';
+      ctx.font = 'bold 18px "GE SS Two", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('المس اللوحة أو اضغط «ابدأ اللعب»', 150, 146);
-      ctx.fillStyle = 'rgba(255,255,255,0.72)';
-      ctx.font = '12px "GE SS Two", sans-serif';
-      ctx.fillText('اسحب بإصبعك لتوجيه الثعبان', 150, 172);
+      ctx.fillText('المس المربع أو اضغط «ابدأ اللعب»', canvas.width / 2, canvas.height / 2 - 6);
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = '14px "GE SS Two", sans-serif';
+      ctx.fillText('اسحب بإصبعك لتوجيه الثعبان', canvas.width / 2, canvas.height / 2 + 24);
       return;
     }
 
     // Food orb
     ctx.fillStyle = '#00FF86';
     ctx.beginPath();
-    ctx.arc(snakeFood.x * cell + 10, snakeFood.y * cell + 10, 7.5, 0, Math.PI * 2);
+    ctx.arc(snakeFood.x * cell + cell / 2, snakeFood.y * cell + cell / 2, cell * 0.36, 0, Math.PI * 2);
     ctx.fill();
 
     // Snake segments

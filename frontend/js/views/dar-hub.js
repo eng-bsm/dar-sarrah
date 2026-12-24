@@ -149,19 +149,26 @@ window.DarViews.DarHub = (function () {
     const activeLight = reqs.filter(r => r.status !== 'تم التنفيذ' && r.kind !== 'قطة' && !r.hasQatta);
     const activeQatta = reqs.filter(r => r.status !== 'تم التنفيذ' && (r.kind === 'قطة' || r.hasQatta));
     const doneReqs = reqs.filter(r => r.status === 'تم التنفيذ');
+    const canCreate = DarState.canCreateMomRequest();
 
     return `
-      <!-- بطاقة الوالدة فائقة السهولة -->
+      <!-- بطاقة الوالدة حفظها الله -->
       <div class="hero-wallet" style="padding:18px 18px 20px;">
         <p style="margin:0 0 4px;font-size:12px;color:#B3F5FF;font-weight:700;">ركن البرّ وخدمة الوالدة حفظها الله</p>
-        <h2 style="margin:0 0 6px;font-size:19px;font-weight:700;">طلبات الوالدة (سَرَّة)</h2>
-        <p style="margin:0 0 14px;font-size:12.5px;color:rgba(255,255,255,0.86);line-height:1.6;">
-          اضغطي الزر الأبيض وتكلمي بصوتك — ويُقفل الطلب فقط من الوالدة أو بسّام عند وصوله
-        </p>
-        <button class="btn btn-block" style="background:#FFFFFF;color:var(--se-navy-900);padding:16px;font-size:16px;border-radius:16px;" onclick="DarViews.DarHub.openNewMomRequestSheet()">
-          ${DarIcons.get('mic', 22)}
-          <span>اضغطي هنا وتكلمي بطلبك 🎙️</span>
-        </button>
+        <h2 style="margin:0 0 6px;font-size:19px;font-weight:700;">طلبات الوالدة (سَرَّة) 👑</h2>
+        ${canCreate ? `
+          <p style="margin:0 0 14px;font-size:12.5px;color:rgba(255,255,255,0.88);line-height:1.6;">
+            اضغطي الزر الأبيض وتكلمي بصوتك — ويُقفل الطلب فقط من الوالدة أو بسّام عند وصوله
+          </p>
+          <button class="btn btn-block" style="background:#FFFFFF;color:var(--se-navy-900);padding:16px;font-size:16px;border-radius:16px;" onclick="DarViews.DarHub.openNewMomRequestSheet()">
+            ${DarIcons.get('mic', 22)}
+            <span>اضغطي هنا وتكلمي بطلبك 🎙️</span>
+          </button>
+        ` : `
+          <p style="margin:0;font-size:12.5px;color:rgba(255,255,255,0.88);line-height:1.6;">
+            هنا تظهر طلبات الوالدة حفظها الله — سارع بخدمتها بالضغط على «أبشر.. عليّ» 💛
+          </p>
+        `}
       </div>
 
       <!-- القسم 1: الطلبات الخفيفة والسريعة (من سبق لبق) -->
@@ -173,7 +180,7 @@ window.DarViews.DarHub = (function () {
         ${activeLight.length
           ? activeLight.map(renderMomCard).join('')
           : `<div class="card card-compact text-xs text-muted" style="text-align:center;padding:20px;">
-               لا توجد طلبات خفيفة حالياً — لو أمي مشتهية شيء أو تحتاج أغراض، اضغط الزر فوق 🎙️
+               لا توجد طلبات خفيفة حالياً — الله يحفظ الوالدة ويطوّل بعمرها 💛
              </div>`}
       </section>
 
@@ -205,6 +212,10 @@ window.DarViews.DarHub = (function () {
   }
 
   function openNewMomRequestSheet() {
+    if (!DarState.canCreateMomRequest()) {
+      DarUI.toast('إضافة طلبات الوالدة مخصصة للوالدة (سَرَّة) والأدمن فقط');
+      return;
+    }
     momDraftKind = 'خفيف';
     momDraftHours = 24;
     momCustomMode = false;

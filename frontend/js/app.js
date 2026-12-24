@@ -83,7 +83,20 @@ window.DarApp = (function () {
     document.getElementById('authView').classList.add('hidden');
     document.getElementById('appView').classList.remove('hidden');
     document.getElementById('headerUserName').textContent = user.name;
-    document.getElementById('headerRoleBadge').classList.toggle('hidden', !DarState.isAdmin());
+    const roleBadge = document.getElementById('headerRoleBadge');
+    if (roleBadge) {
+      if (DarState.isMomAccount(user)) {
+        roleBadge.textContent = '👑 سيدة الدار';
+        roleBadge.className = 'badge badge-royal';
+        roleBadge.style.cssText = 'padding:2px 8px;font-size:10px;';
+      } else if (DarState.isAdmin(user)) {
+        roleBadge.textContent = 'أدمن';
+        roleBadge.className = 'badge badge-gold';
+        roleBadge.style.cssText = 'padding:2px 7px;font-size:10px;';
+      } else {
+        roleBadge.classList.add('hidden');
+      }
+    }
     document.getElementById('navMoreLabel').textContent = DarState.isAdmin() ? 'الأدمن' : 'ملفي';
 
     if (DarState.loadCache()) {
@@ -98,6 +111,13 @@ window.DarApp = (function () {
     startExpiryWatcher();
   }
 
+  let lastAlertKey = '';
+  let lastAlertAt = 0;
+
+  function isActivelyPlayingGame() {
+    return DarState.state.activeTab === 'games' && DarViews.Games && DarViews.Games.getActiveGame && DarViews.Games.getActiveGame() !== 'hub';
+  }
+
   function startExpiryWatcher() {
     if (expiryInterval) clearInterval(expiryInterval);
     expiryInterval = setInterval(async () => {
@@ -107,9 +127,10 @@ window.DarApp = (function () {
         if (reopened && reopened.length) {
           reopened.forEach(r => {
             showLiveAlert({
+              key: `reopen_${r.id}`,
               icon: '⏰',
-              title: 'أُعيد فتح طلب للوالدة لانتهاء المهلة',
-              text: `طلب «${r.title}» انفتح من جديد — مين يبشّرها؟`,
+              title: 'أُعيد فتح طلب للوالدة',
+              text: `«${r.title}» متاح الآن`,
               urgent: true,
               tab: 'dar',
               subTab: 'mom'
@@ -127,72 +148,78 @@ window.DarApp = (function () {
     const row = payload && payload.new ? payload.new : null;
     const oldRow = payload && payload.old ? payload.old : null;
 
+    // Never pop banners for game_scores — those live quietly in the News Ticker & Bell!
     if (table === 'mom_requests' && row) {
       if (ev === 'INSERT' && row.created_by_name !== me) {
         showLiveAlert({
+          key: `mom_new_${row.id}`,
           icon: '💛',
-          title: 'طلب جديد للوالدة حفظها الله',
-          text: `${row.title} (بواسطة ${row.created_by_name})`,
+          title: 'طلب جديد للوالدة',
+          text: row.title,
           urgent: row.priority === 'عاجل',
           tab: 'dar',
           subTab: 'mom'
         });
       } else if (ev === 'UPDATE' && row.status === 'مفتوح' && !row.claimed_by_name && oldRow && oldRow.claimed_by_name) {
         showLiveAlert({
+          key: `mom_reopen_${row.id}`,
           icon: '⏰',
           title: 'أُعيد فتح طلب للوالدة',
-          text: `طلب «${row.title}» متاح الآن للجميع — مين يبشّرها؟`,
+          text: row.title,
           urgent: true,
           tab: 'dar',
           subTab: 'mom'
         });
       }
     } else if (table === 'memories' && ev === 'INSERT' && row && row.author_name !== me) {
-      const lbl = row.kind === 'خبر' ? 'خبر جديد في الدار' : `جديد في الذكريات (${row.kind || 'ذكرى'})`;
       showLiveAlert({
+        key: `mem_${row.id}`,
         icon: row.kind === 'مولود' ? '🍼' : row.kind === 'ذكرى زواج' ? '💍' : row.kind === 'خبر' ? '📰' : '✨',
-        title: lbl,
-        text: `${row.title} — بواسطة ${row.author_name}`,
+        title: row.kind === 'خبر' ? 'خبر جديد بالدار' : 'جديد في الذكريات',
+        text: row.title,
         tab: 'dar',
         subTab: 'memories'
       });
     } else if (table === 'qattat' && ev === 'INSERT' && row) {
       const parts = Array.isArray(row.participants) ? row.participants : [];
-      if (DarState.isAdmin() || parts.includes(me)) {
-        if (row.created_by_name !== me) {
-          showLiveAlert({
-            icon: '💳',
-            title: 'قطة جديدة لك في الدار',
-            text: `${row.title} — ${DarState.formatMoney(row.amount)} ريال`,
-            tab: 'qattat',
-            qattaCode: row.code
-          });
-        }
+      if ((DarState.isAdmin() || parts.includes(me)) && row.created_by_name !== me) {
+        showLiveAlert({
+          key: `qatta_${row.code}`,
+          icon: '💳',
+          title: 'قطة جديدة لك',
+          text: `${row.title} (${DarState.formatMoney(row.amount)} ر.س)`,
+          tab: 'qattat',
+          qattaCode: row.code
+        });
       }
-    } else if (table === 'game_scores' && row && row.member_name !== me) {
-      showLiveAlert({
-        icon: '🏆',
-        title: `تحديث جديد في ${row.game_key}`,
-        text: `${row.member_name} سجّل ${row.score} نقطة!`,
-        tab: 'games'
-      });
     }
 
     debouncedRealtimeRefresh();
   }
 
-  function showLiveAlert({ icon = '🔔', title, text, urgent = false, tab = 'home', subTab = '', qattaCode = '' }) {
+  function showLiveAlert({ key = '', icon = '🔔', title, text, urgent = false, tab = 'home', subTab = '', qattaCode = '' }) {
+    // Never interrupt someone who is currently playing a game!
+    if (isActivelyPlayingGame()) return;
+
+    const dedupeKey = key || `${title}_${text}`;
+    const now = Date.now();
+    if (dedupeKey === lastAlertKey && now - lastAlertAt < 10000) return;
+    lastAlertKey = dedupeKey;
+    lastAlertAt = now;
+
     const slot = document.getElementById('liveAlertSlot');
     if (!slot) return;
+    // Always show at most ONE calm slim pill at a time (never stack!)
+    slot.innerHTML = '';
     const id = 'liveAlert_' + (++alertCounter);
     const el = document.createElement('div');
     el.id = id;
     el.className = 'live-alert-banner' + (urgent ? ' urgent' : '');
     el.innerHTML = `
       <div class="live-alert-icon">${icon}</div>
-      <div style="flex:1;min-width:0;">
-        <div style="font-size:12.5px;font-weight:700;margin-bottom:2px;">${DarState.esc(title)}</div>
-        <div style="font-size:11.5px;color:rgba(255,255,255,0.88);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(text)}</div>
+      <div style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden;">
+        <strong style="font-size:11.5px;white-space:nowrap;flex-shrink:0;">${DarState.esc(title)}:</strong>
+        <span style="font-size:11.5px;color:rgba(255,255,255,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(text)}</span>
       </div>
       <button type="button" class="live-alert-close" aria-label="إغلاق" onclick="event.stopPropagation();document.getElementById('${id}')?.remove()">✕</button>
     `;
@@ -200,10 +227,10 @@ window.DarApp = (function () {
       el.remove();
       navigateToActivity({ tab, subTab, qattaCode });
     });
-    slot.prepend(el);
-    DarUI.playSound(urgent ? 'fanfare' : 'point');
+    slot.appendChild(el);
+    DarUI.playSound('point');
     sendBrowserNotification(title, text);
-    setTimeout(() => { if (el.parentNode) el.remove(); }, 7500);
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 3800);
   }
 
   function sendBrowserNotification(title, body) {
