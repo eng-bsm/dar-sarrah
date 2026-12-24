@@ -208,17 +208,94 @@ window.DarViews.Qattat = (function () {
         </div>
 
         ${isOwner ? `
-          <div class="grid-2" style="padding-top:8px;border-top:1px solid var(--border-subtle);">
-            <button class="btn btn-soft btn-sm" onclick="DarViews.Qattat.toggleStatus('${DarState.esc(q.code)}','${isOpen ? 'مغلقة' : 'مفتوحة'}')">
-              ${isOpen ? 'إغلاق القطة' : 'إعادة فتح القطة'}
-            </button>
-            <button class="btn btn-danger-soft btn-sm" onclick="DarViews.Qattat.removeQatta('${DarState.esc(q.code)}','${DarState.esc(q.title)}')">
-              حذف القطة
-            </button>
+          <div class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border-subtle);">
+            ${DarState.isAdmin() && DarAPI.isSupabase() ? `
+              <button class="btn btn-gold btn-sm btn-block" onclick="DarViews.Qattat.openEditSheet('${DarState.esc(q.code)}')">
+                ${DarIcons.get('edit', 14)} تعديل بيانات القطة والمشاركين
+              </button>
+            ` : ''}
+            <div class="grid-2">
+              <button class="btn btn-soft btn-sm" onclick="DarViews.Qattat.toggleStatus('${DarState.esc(q.code)}','${isOpen ? 'مغلقة' : 'مفتوحة'}')">
+                ${isOpen ? 'إغلاق القطة' : 'إعادة فتح القطة'}
+              </button>
+              <button class="btn btn-danger-soft btn-sm" onclick="DarViews.Qattat.removeQatta('${DarState.esc(q.code)}','${DarState.esc(q.title)}')">
+                حذف القطة
+              </button>
+            </div>
           </div>
         ` : ''}
       `
     });
+  }
+
+  function openEditSheet(qattaCode) {
+    if (!DarState.isAdmin()) return;
+    const q = (DarState.state.data.qattat || []).find(x => x.code === qattaCode);
+    if (!q) return;
+    const allMembers = (DarState.state.data.members || []).map(m => m.name);
+    const currentParts = DarState.getQattaParticipants(q);
+    DarUI.openSheet({
+      title: `تعديل قطة: ${q.title}`,
+      subtitle: 'تحديث الاسم، المبلغ، أو قائمة المشاركين',
+      html: `
+        <form onsubmit="DarViews.Qattat.submitEdit(event, '${DarState.esc(q.code)}')" class="stack-md">
+          <div class="field">
+            <label class="field-label">عنوان القطة</label>
+            <input id="eqTitle" class="input" required value="${DarState.esc(q.title)}" />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label">نصيب الفرد (ريال)</label>
+              <input id="eqAmount" class="input" type="number" step="0.01" min="1" required value="${DarState.num(q.amount)}" />
+            </div>
+            <div class="field">
+              <label class="field-label">النوع</label>
+              <select id="eqType" class="select">
+                <option value="غير مجدولة" ${q.type !== 'مجدولة' ? 'selected' : ''}>غير مجدولة</option>
+                <option value="مجدولة" ${q.type === 'مجدولة' ? 'selected' : ''}>مجدولة (شهرية)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">المشاركون (تظهر القطة لهم فقط + الأدمن)</label>
+            <div class="avatar-chip-grid">
+              ${allMembers.map(n => {
+                const checked = currentParts.includes(n);
+                return `
+                  <label class="avatar-chip ${checked ? 'selected' : ''}" style="cursor:pointer;">
+                    <input type="checkbox" class="eq-part-cb hidden" value="${DarState.esc(n)}" ${checked ? 'checked' : ''} onchange="this.parentElement.classList.toggle('selected', this.checked)" />
+                    <span class="avatar-dot">${DarState.esc(n.slice(0, 1))}</span>
+                    <span>${DarState.esc(n)}</span>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">حفظ التعديلات ✓</button>
+        </form>
+      `
+    });
+  }
+
+  async function submitEdit(e, qattaCode) {
+    e.preventDefault();
+    const title = document.getElementById('eqTitle').value.trim();
+    const amount = DarState.num(document.getElementById('eqAmount').value);
+    const type = document.getElementById('eqType').value;
+    const participants = Array.from(document.querySelectorAll('.eq-part-cb:checked')).map(cb => cb.value);
+    if (!title || amount <= 0 || !participants.length) {
+      DarUI.toast('أكمل العنوان والمبلغ واختر مشاركاً واحداً على الأقل');
+      return;
+    }
+    try {
+      await DarAPI.updateQatta(qattaCode, { title, amount, type, participants });
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast('تم تعديل القطة بنجاح ✓');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر تعديل القطة');
+    }
   }
 
   // ================= 3-Step Qatta Creation Wizard (Admin Only) =================
@@ -639,6 +716,8 @@ window.DarViews.Qattat = (function () {
     setFilter,
     setAdminScope,
     openDetailSheet,
+    openEditSheet,
+    submitEdit,
     openWizard,
     applyTemplate,
     updateWiz,

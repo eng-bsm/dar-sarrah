@@ -110,10 +110,17 @@
       </div>
 
       <div class="header-actions">
+        <button id="notifBellBtn" class="icon-btn icon-btn-rel" onclick="DarApp.openNotificationsSheet()" title="التنبيهات والمستجدات" aria-label="التنبيهات">
+          <span id="notifBellIcon"></span>
+          <span id="notifBellBadge" class="icon-btn-badge hidden">0</span>
+        </button>
         <button id="refreshDataBtn" class="icon-btn" onclick="DarApp.refreshData(true)" title="تحديث فوري" aria-label="تحديث البيانات"></button>
         <button id="transferQuickBtn" class="icon-btn" onclick="DarViews.Qattat.openTransferSheet()" title="حسابات التحويل" aria-label="حسابات التحويل"></button>
       </div>
     </header>
+
+    <!-- شريط تنبيه فوري عائم للأخبار وطلبات الوالدة الجديدة -->
+    <div id="liveAlertSlot" class="live-alert-slot"></div>
 
     <main class="app-main">
       <div id="view-home" class="tab-view"></div>

@@ -55,7 +55,7 @@ window.DarViews.Games = (function () {
       title: 'لعبة الثعبان',
       guide:
         'فكرة لعبة «الثعبان»:\n' +
-        '1. اضغط «ابدأ اللعب» وتحكّم باتجاه الثعبان بالسحب بإصبعك فوق اللوحة، أو بأزرار الأسهم بالأسفل، أو أسهم الكيبورد.\n' +
+        '1. اضغط «ابدأ اللعب» وتحكّم باتجاه الثعبان بالسحب بإصبعك مباشرة فوق اللوحة في أي اتجاه (فوق، تحت، يمين، يسار).\n' +
         '2. اجمع النقاط المضيئة لزيادة السكور وطول الثعبان (+10 نقاط لكل نقطة).\n' +
         '3. تجنّب الاصطدام بالجدران أو بجسم الثعبان، وعند نهاية الجولة يُحفظ رقمك القياسي تلقائياً في لوحة صدارة العائلة!'
     },
@@ -156,15 +156,19 @@ window.DarViews.Games = (function () {
     const tahadiLive = rooms.tahadi && rooms.tahadi.status && rooms.tahadi.status !== 'idle' && rooms.tahadi.status !== 'finished';
     const salfaLive = rooms.salfa && rooms.salfa.status && rooms.salfa.status !== 'idle' && rooms.salfa.status !== 'finished';
     const insanLive = rooms.insan && rooms.insan.status && rooms.insan.status !== 'idle' && rooms.insan.status !== 'finished';
+    const coord = DarState.getCoordinatorName();
     const topTahadi = topOf('تحدي الدار');
     const topSnake = topOf('الثعبان');
     const top2048 = topOf('لعبة 2048');
+    const lastPlayed = (DarState.state.data.games || [])
+      .filter(g => g.date)
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
     return `
       <div class="row-between">
         <div>
           <h2 style="margin:0;font-size:19px;font-weight:700;">ألعاب دار سَرَّة</h2>
-          <p class="text-xs text-muted" style="margin:2px 0 0;">ألعاب فردية وجماعية ممتعة للعائلة</p>
+          <p class="text-xs text-muted" style="margin:2px 0 0;">ألعاب جماعية بإشراف المنسق، وألعاب فردية بأي وقت</p>
         </div>
         <button class="btn btn-primary btn-sm" onclick="DarViews.Games.openGame('board')">
           ${DarIcons.get('trophy', 15)}
@@ -173,75 +177,94 @@ window.DarViews.Games = (function () {
       </div>
 
       <div class="template-strip no-scrollbar">
+        ${lastPlayed ? `<span class="template-pill">🎮 آخر من لعب: ${DarState.esc(lastPlayed.memberName)} (${DarState.esc(lastPlayed.game)}: ${lastPlayed.score})</span>` : ''}
         <span class="template-pill">🏆 تحدي الدار: ${topTahadi ? `${DarState.esc(topTahadi.memberName)} (${topTahadi.score})` : '—'}</span>
         <span class="template-pill">🐍 الثعبان: ${topSnake ? `${DarState.esc(topSnake.memberName)} (${topSnake.score})` : '—'}</span>
         <span class="template-pill">🔢 2048: ${top2048 ? `${DarState.esc(top2048.memberName)} (${top2048.score})` : '—'}</span>
       </div>
 
-      <div class="game-hub-grid">
-        <button class="game-cover wide" style="background:var(--se-grad-hero);" onclick="DarViews.Games.openGame('tahadi')">
-          <div class="row-between">
-            <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">جماعية حية</span>
-            ${tahadiLive ? '<span class="badge badge-success">● جولة شغالة الآن</span>' : `<span class="text-xs" style="color:#B3F5FF;">المنسق: ${DarState.esc(DarState.getCoordinatorName())}</span>`}
-          </div>
-          <div>
-            <h3 style="margin:0 0 4px;font-size:19px;font-weight:700;">تحدي الدار المباشر</h3>
-            <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.82);">مسابقة عائلية حماسية بأسئلة متجددة من BSM Ai</p>
-          </div>
-        </button>
+      <!-- القسم 1: الألعاب الجماعية (المنسق الحصري حالياً: بسام) -->
+      <section class="games-section-box">
+        <div class="games-section-head">
+          <h3 class="section-title">👥 الألعاب الجماعية (مباشر)</h3>
+          <span class="games-coordinator-pill">👑 المنسق: ${DarState.esc(coord)}</span>
+        </div>
 
-        <button class="game-cover" style="background:linear-gradient(135deg,#001F5E 0%,#0066CC 100%);" onclick="DarViews.Games.openGame('snake')">
-          <div class="row-between">
-            <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">سولو • سحب ولمس</span>
-          </div>
-          <div>
-            <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">🐍 لعبة الثعبان</h3>
-            <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">اللعبة المحبوبة بالسحب باللمس والأسهم + الصدارة</p>
-          </div>
-        </button>
+        <div class="game-hub-grid">
+          <button class="game-cover wide" style="background:var(--se-grad-hero);" onclick="DarViews.Games.openGame('tahadi')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">جماعية حية</span>
+              ${tahadiLive ? '<span class="badge badge-success">● جولة شغالة الآن</span>' : `<span class="text-xs" style="color:#B3F5FF;">تبدأ بإشارة ${DarState.esc(coord)}</span>`}
+            </div>
+            <div>
+              <h3 style="margin:0 0 4px;font-size:18.5px;font-weight:700;">تحدي الدار المباشر</h3>
+              <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.84);">مسابقة عائلية حماسية بأسئلة متجددة من BSM Ai</p>
+            </div>
+          </button>
 
-        <button class="game-cover" style="background:linear-gradient(135deg,#00369E 0%,#00B5E2 100%);" onclick="DarViews.Games.openGame('g2048')">
-          <div class="row-between">
-            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">سولو • ذكاء</span>
-          </div>
-          <div>
-            <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">🔢 تحدي 2048</h3>
-            <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">ادمج الأرقام بالسحب باللمس مع حفظ تلقائي</p>
-          </div>
-        </button>
+          <button class="game-cover" style="background:linear-gradient(135deg,#004D99 0%,#00A896 100%);" onclick="DarViews.Games.openGame('salfa')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">جماعية / مجلس</span>
+              ${salfaLive ? '<span class="badge badge-success">● حي</span>' : ''}
+            </div>
+            <div>
+              <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">🕵️ برا السالفة</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">أونلاين أو بوضع المجلس بإشراف المنسق</p>
+            </div>
+          </button>
 
-        <button class="game-cover" style="background:linear-gradient(135deg,#004D99 0%,#00A896 100%);" onclick="DarViews.Games.openGame('salfa')">
-          <div class="row-between">
-            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">جماعية / مجلس</span>
-            ${salfaLive ? '<span class="badge badge-success">حي</span>' : ''}
-          </div>
-          <div>
-            <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">🕵️ برا السالفة</h3>
-            <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">أونلاين أو بوضع المجلس بجوال واحد</p>
-          </div>
-        </button>
+          <button class="game-cover" style="background:linear-gradient(135deg,#002B7A 0%,#1D4ED8 100%);" onclick="DarViews.Games.openGame('insan')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">جماعية • 45 ث</span>
+              ${insanLive ? '<span class="badge badge-success">● حي</span>' : ''}
+            </div>
+            <div>
+              <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">✍️ إنسان حيوان نبات</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">حرف عشوائي وسباق سرعة عائلي</p>
+            </div>
+          </button>
+        </div>
+      </section>
 
-        <button class="game-cover" style="background:linear-gradient(135deg,#002B7A 0%,#1D4ED8 100%);" onclick="DarViews.Games.openGame('insan')">
-          <div class="row-between">
-            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">45 ثانية</span>
-            ${insanLive ? '<span class="badge badge-success">حي</span>' : ''}
-          </div>
-          <div>
-            <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">✍️ إنسان حيوان نبات</h3>
-            <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">حرف عشوائي وسباق سرعة عائلي</p>
-          </div>
-        </button>
+      <!-- القسم 2: الألعاب الفردية (متاحة للجميع بأي وقت) -->
+      <section class="games-section-box" style="margin-top:4px;">
+        <div class="games-section-head">
+          <h3 class="section-title">🎯 الألعاب الفردية</h3>
+          <span class="badge badge-success">متاحة للجميع بأي وقت</span>
+        </div>
 
-        <button class="game-cover wide" style="background:linear-gradient(135deg,#001338 0%,#004D99 100%);min-height:110px;" onclick="DarViews.Games.openGame('wordle')">
-          <div class="row-between">
-            <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">تحدي يومي • 5 حروف</span>
-          </div>
-          <div>
-            <h3 style="margin:0 0 4px;font-size:16.5px;font-weight:700;">🧩 تحدي الكلمة اليومي</h3>
-            <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.82);">خمن كلمة اليوم العربية وشارك مربعاتك في قروب الواتساب</p>
-          </div>
-        </button>
-      </div>
+        <div class="game-hub-grid">
+          <button class="game-cover" style="background:linear-gradient(135deg,#001F5E 0%,#0066CC 100%);" onclick="DarViews.Games.openGame('snake')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">فردية • لمس فقط</span>
+            </div>
+            <div>
+              <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">🐍 لعبة الثعبان</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">اسحب بإصبعك على الشاشة وتصدّر الصدارة</p>
+            </div>
+          </button>
+
+          <button class="game-cover" style="background:linear-gradient(135deg,#00369E 0%,#00B5E2 100%);" onclick="DarViews.Games.openGame('g2048')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">فردية • ذكاء</span>
+            </div>
+            <div>
+              <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;">🔢 تحدي 2048</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">ادمج الأرقام بالسحب باللمس مع حفظ تلقائي</p>
+            </div>
+          </button>
+
+          <button class="game-cover wide" style="background:linear-gradient(135deg,#001338 0%,#004D99 100%);min-height:108px;" onclick="DarViews.Games.openGame('wordle')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">فردية • تحدي يومي</span>
+            </div>
+            <div>
+              <h3 style="margin:0 0 4px;font-size:16.5px;font-weight:700;">🧩 تحدي الكلمة اليومي</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.82);">خمّن كلمة اليوم العربية وشارك مربعاتك في قروب الواتساب</p>
+            </div>
+          </button>
+        </div>
+      </section>
     `;
   }
 
@@ -479,18 +502,29 @@ window.DarViews.Games = (function () {
 
   function renderSalfa() {
     const me = DarState.state.currentUser.name;
+    const isMgr = DarState.canManageGames();
+    const coord = DarState.getCoordinatorName();
     const room = (DarState.state.data.gameRooms || {}).salfa || { status: 'idle', state: {} };
     const st = room.state || {};
     const status = room.status || 'idle';
 
     if (status === 'idle') {
+      if (!isMgr) {
+        return `
+          <div class="card stack-sm" style="text-align:center;padding:28px 18px;">
+            <span class="games-coordinator-pill" style="margin:0 auto;">👑 المنسق: ${DarState.esc(coord)}</span>
+            <h3 style="margin:6px 0 4px;font-size:18px;">غرفة «برا السالفة» بانتظار المنسق</h3>
+            <p class="text-xs text-muted" style="margin:0;line-height:1.6;">أول ما يبدأ <strong>${DarState.esc(coord)}</strong> الجولة، بتظهر لك بطاقتك السرية وخيارات التصويت هنا تلقائياً!</p>
+          </div>
+        `;
+      }
       const members = (DarState.state.data.members || []).length
         ? DarState.state.data.members.map(m => m.name)
         : window.DAR_CONFIG.CORE_MEMBERS;
       return `
         <div class="card stack-md">
           <div>
-            <span class="badge badge-gold">برا السالفة العائلية</span>
+            <span class="badge badge-gold">تحكم المنسق (${DarState.esc(coord)}) • برا السالفة</span>
             <h3 style="margin:6px 0 4px;font-size:18px;">ابدأ جولة «برا السالفة»</h3>
             <p class="text-xs text-muted" style="margin:0;">واحد منكم ما يعرف السالفة والباقين يسألون بعض عشان يكشفونه!</p>
           </div>
@@ -555,8 +589,8 @@ window.DarViews.Games = (function () {
                  <p class="font-extrabold" style="margin:0 0 4px;font-size:17px;">اللي برا السالفة هو: ${DarState.esc(st.outsider)} 🕵️</p>
                  <p class="text-sm" style="margin:0;">والسالفة كانت: <strong>«${DarState.esc(st.word)}»</strong></p>
                </div>`
-            : `<button class="btn btn-gold btn-block" onclick="DarViews.Games.revealSalfa()">كشف مين برا السالفة!</button>`}
-          <button class="btn btn-soft btn-block" onclick="DarViews.Games.endSalfa()">جولة جديدة</button>
+            : isMgr ? `<button class="btn btn-gold btn-block" onclick="DarViews.Games.revealSalfa()">كشف مين برا السالفة!</button>` : `<p class="text-xs text-muted">بانتظار المنسق (${DarState.esc(coord)}) يكشف النتيجة</p>`}
+          ${isMgr ? `<button class="btn btn-soft btn-block" onclick="DarViews.Games.endSalfa()">جولة جديدة</button>` : ''}
         </div>
       `;
     }
@@ -603,14 +637,17 @@ window.DarViews.Games = (function () {
             <p class="font-extrabold" style="margin:0 0 4px;font-size:17px;">اللي برا السالفة هو: ${DarState.esc(st.outsider)} 🕵️</p>
             <p class="text-sm" style="margin:0;">السالفة كانت: <strong>«${DarState.esc(st.word)}»</strong></p>
           </div>
-        ` : `<button class="btn btn-gold btn-block" onclick="DarViews.Games.revealSalfa()">كشف النتيجة واللي برا السالفة</button>`}
+        ` : isMgr
+          ? `<button class="btn btn-gold btn-block" onclick="DarViews.Games.revealSalfa()">كشف النتيجة واللي برا السالفة</button>`
+          : `<p class="text-xs text-muted" style="text-align:center;margin:0;">بانتظار المنسق (${DarState.esc(coord)}) يكشف النتيجة</p>`}
 
-        <button class="btn btn-soft btn-block" onclick="DarViews.Games.endSalfa()">إنهاء وبدء جولة جديدة</button>
+        ${isMgr ? `<button class="btn btn-soft btn-block" onclick="DarViews.Games.endSalfa()">إنهاء وبدء جولة جديدة</button>` : ''}
       </div>
     `;
   }
 
   async function startSalfa(mode) {
+    if (!DarState.canManageGames()) { DarUI.toast('بدء الألعاب الجماعية مخصص للمنسق فقط'); return; }
     const pack = document.getElementById('salfaPackSelect').value;
     const players = Array.from(document.querySelectorAll('.salfa-cb:checked')).map(cb => cb.value);
     if (players.length < 3) { DarUI.toast('اختر 3 لاعبين على الأقل'); return; }
@@ -638,6 +675,7 @@ window.DarViews.Games = (function () {
   }
 
   async function revealSalfa() {
+    if (!DarState.canManageGames()) { DarUI.toast('التحكم بالجولة مخصص للمنسق فقط'); return; }
     const room = (DarState.state.data.gameRooms || {}).salfa;
     if (!room) return;
     await DarAPI.saveGameRoom('salfa', 'reveal', room.state || {});
@@ -646,18 +684,21 @@ window.DarViews.Games = (function () {
   }
 
   async function endSalfa() {
+    if (!DarState.canManageGames()) { DarUI.toast('التحكم بالجولة مخصص للمنسق فقط'); return; }
     majlisRevealIdx = -1;
     await DarAPI.saveGameRoom('salfa', 'idle', {});
     render();
   }
 
   // =========================================================================
-  // 3) إنسان حيوان نبات (45-Second Family Sprint)
+  // 3) إنسان حيوان نبات (45-Second Family Sprint — Coordinator Controlled)
   // =========================================================================
   const INSAN_LETTERS = ['أ', 'ب', 'ت', 'ج', 'ح', 'خ', 'د', 'ر', 'س', 'ش', 'ص', 'ع', 'ف', 'ق', 'ك', 'ل', 'م', 'ن', 'ه', 'و'];
 
   function renderInsan() {
     const me = DarState.state.currentUser.name;
+    const isMgr = DarState.canManageGames();
+    const coord = DarState.getCoordinatorName();
     const room = (DarState.state.data.gameRooms || {}).insan || { status: 'idle', state: {} };
     const st = room.state || {};
     const status = room.status || 'idle';
@@ -665,10 +706,12 @@ window.DarViews.Games = (function () {
     if (status === 'idle') {
       return `
         <div class="card stack-md" style="text-align:center;padding:28px 18px;">
-          <span class="badge badge-success" style="margin:0 auto;">سباق 45 ثانية</span>
+          <span class="games-coordinator-pill" style="margin:0 auto;">👑 المنسق: ${DarState.esc(coord)}</span>
           <h3 style="margin:0;font-size:20px;">إنسان • حيوان • نبات • جماد • بلاد</h3>
-          <p class="text-xs text-muted" style="margin:0;">يختار النظام حرفاً عشوائياً وتبدأ جولة 45 ثانية متزامنة للجميع!</p>
-          <button class="btn btn-primary btn-block" onclick="DarViews.Games.startInsan()">ابدأ جولة جديدة بحرف عشوائي</button>
+          ${isMgr
+            ? `<p class="text-xs text-muted" style="margin:0;">يختار النظام حرفاً عشوائياً وتبدأ جولة 45 ثانية متزامنة للجميع!</p>
+               <button class="btn btn-primary btn-block" onclick="DarViews.Games.startInsan()">ابدأ جولة جديدة بحرف عشوائي</button>`
+            : `<p class="text-xs text-muted" style="margin:0;line-height:1.6;">غرفة السباق بانتظار المنسق (<strong>${DarState.esc(coord)}</strong>) يطلق الحرف العشوائي — استعد!</p>`}
         </div>
       `;
     }
@@ -720,7 +763,9 @@ window.DarViews.Games = (function () {
           <span class="text-xs text-muted">${allNames.length} مشاركين</span>
         </div>
         ${resultsHtml || '<p class="text-xs text-muted">بانتظار إجابات اللاعبين...</p>'}
-        <button class="btn btn-primary btn-block" onclick="DarViews.Games.startInsan()">جولة جديدة بحرف آخر</button>
+        ${isMgr
+          ? `<button class="btn btn-primary btn-block" onclick="DarViews.Games.startInsan()">جولة جديدة بحرف آخر</button>`
+          : `<p class="text-xs text-muted" style="text-align:center;margin:0;">بانتظار المنسق (${DarState.esc(coord)}) يبدأ الجولة التالية</p>`}
       </div>
     `;
   }
@@ -752,6 +797,7 @@ window.DarViews.Games = (function () {
   }
 
   async function startInsan() {
+    if (!DarState.canManageGames()) { DarUI.toast('بدء الألعاب الجماعية مخصص للمنسق فقط'); return; }
     const letter = INSAN_LETTERS[Math.floor(Math.random() * INSAN_LETTERS.length)];
     await DarAPI.saveGameRoom('insan', 'playing', { letter, durationSec: 45, startedAtMs: Date.now(), entries: {} });
     DarUI.playSound('fanfare');
@@ -1110,13 +1156,13 @@ window.DarViews.Games = (function () {
   }
 
   // =========================================================================
-  // 6) لعبة الثعبان المطوّرة (Saudi Energy Theme + Touch Swipe + D-Pad + Arrows)
+  // 6) لعبة الثعبان المطوّرة (Touch-Swipe Only — بدون أسهم، استجابة فورية باللمس)
   // =========================================================================
   let snakeInterval = null;
-  let snakeBody = [{ x: 6, y: 7 }, { x: 5, y: 7 }, { x: 4, y: 7 }];
+  let snakeBody = [{ x: 7, y: 7 }, { x: 6, y: 7 }, { x: 5, y: 7 }];
   let snakeDir = { x: 1, y: 0 };
   let snakeNextDir = { x: 1, y: 0 };
-  let snakeFood = { x: 10, y: 7 };
+  let snakeFood = { x: 11, y: 7 };
   let snakeScore = 0;
 
   function renderSnake() {
@@ -1126,7 +1172,7 @@ window.DarViews.Games = (function () {
         <div class="row-between">
           <div>
             <h3 style="margin:0;font-size:17px;font-weight:700;">🐍 لعبة الثعبان</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">اسحب بإصبعك فوق اللوحة أو استخدم الأسهم</p>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">تحكم بالسحب باللمس مباشرة في أي اتجاه على اللوحة</p>
           </div>
           <div style="text-align:left;">
             <div class="text-xs text-muted">السكور</div>
@@ -1134,21 +1180,14 @@ window.DarViews.Games = (function () {
           </div>
         </div>
 
-        <div style="display:flex;justify-content:center;">
-          <canvas id="snakeCanvas" width="280" height="280"
-            style="border-radius:18px;background:#001338;border:2px solid #0066CC;touch-action:none;max-width:100%;"></canvas>
+        <div id="snakeTouchZone" style="display:flex;justify-content:center;padding:4px 0;touch-action:none;user-select:none;">
+          <canvas id="snakeCanvas" width="300" height="300"
+            style="border-radius:20px;background:#001338;border:2px solid #0066CC;box-shadow:0 12px 28px -12px rgba(0,31,94,0.55);touch-action:none;max-width:100%;cursor:pointer;"></canvas>
         </div>
 
         <button class="btn btn-primary btn-block" onclick="DarViews.Games.startSnake()">ابدأ / إعادة اللعب</button>
 
-        <div style="display:grid;grid-template-columns:repeat(3,60px);gap:8px;justify-content:center;direction:ltr;">
-          <div></div>
-          <button type="button" class="btn btn-soft" style="height:46px;padding:0;font-size:17px;" onclick="DarViews.Games.setSnakeDir(0,-1)">▲</button>
-          <div></div>
-          <button type="button" class="btn btn-soft" style="height:46px;padding:0;font-size:17px;" onclick="DarViews.Games.setSnakeDir(-1,0)">◀</button>
-          <button type="button" class="btn btn-soft" style="height:46px;padding:0;font-size:17px;" onclick="DarViews.Games.setSnakeDir(0,1)">▼</button>
-          <button type="button" class="btn btn-soft" style="height:46px;padding:0;font-size:17px;" onclick="DarViews.Games.setSnakeDir(1,0)">▶</button>
-        </div>
+        <p class="text-xs text-muted" style="text-align:center;margin:-4px 0 0;">👆 اسحب بإصبعك فوق اللوحة (فوق • تحت • يمين • يسار)</p>
 
         <div class="hosp-row text-xs">
           <span class="text-muted font-bold">الرقم القياسي في الثعبان:</span>
@@ -1168,22 +1207,26 @@ window.DarViews.Games = (function () {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const cell = 20;
+    const grid = 15;
     ctx.fillStyle = '#001338';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Subtle energy grid
     ctx.strokeStyle = 'rgba(0, 181, 226, 0.08)';
     ctx.lineWidth = 1;
-    for (let i = 0; i <= 14; i++) {
-      ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, 280); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(280, i * cell); ctx.stroke();
+    for (let i = 0; i <= grid; i++) {
+      ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, 300); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(300, i * cell); ctx.stroke();
     }
 
     if (!isRunning) {
       ctx.fillStyle = '#00FF86';
-      ctx.font = 'bold 14px "GE SS Two", sans-serif';
+      ctx.font = 'bold 15px "GE SS Two", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('اضغط «ابدأ / إعادة اللعب»', 140, 145);
+      ctx.fillText('المس اللوحة أو اضغط «ابدأ اللعب»', 150, 146);
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.font = '12px "GE SS Two", sans-serif';
+      ctx.fillText('اسحب بإصبعك لتوجيه الثعبان', 150, 172);
       return;
     }
 
@@ -1202,10 +1245,11 @@ window.DarViews.Games = (function () {
 
   function startSnake() {
     if (snakeInterval) clearInterval(snakeInterval);
-    snakeBody = [{ x: 6, y: 7 }, { x: 5, y: 7 }, { x: 4, y: 7 }];
+    const grid = 15;
+    snakeBody = [{ x: 7, y: 7 }, { x: 6, y: 7 }, { x: 5, y: 7 }];
     snakeDir = { x: 1, y: 0 };
     snakeNextDir = { x: 1, y: 0 };
-    snakeFood = { x: 10, y: 7 };
+    snakeFood = { x: 11, y: 7 };
     snakeScore = 0;
     const scEl = document.getElementById('snakeLiveScore');
     if (scEl) scEl.textContent = '0';
@@ -1214,7 +1258,7 @@ window.DarViews.Games = (function () {
     snakeInterval = setInterval(async () => {
       snakeDir = snakeNextDir;
       const head = { x: snakeBody[0].x + snakeDir.x, y: snakeBody[0].y + snakeDir.y };
-      const hitWall = head.x < 0 || head.y < 0 || head.x >= 14 || head.y >= 14;
+      const hitWall = head.x < 0 || head.y < 0 || head.x >= grid || head.y >= grid;
       const hitSelf = snakeBody.some(s => s.x === head.x && s.y === head.y);
       if (hitWall || hitSelf) {
         clearInterval(snakeInterval);
@@ -1234,26 +1278,51 @@ window.DarViews.Games = (function () {
         DarUI.playSound('point');
         const el = document.getElementById('snakeLiveScore');
         if (el) el.textContent = String(snakeScore);
-        snakeFood = { x: Math.floor(Math.random() * 14), y: Math.floor(Math.random() * 14) };
+        snakeFood = { x: Math.floor(Math.random() * grid), y: Math.floor(Math.random() * grid) };
       } else {
         snakeBody.pop();
       }
       drawSnakeFrame(true);
-    }, 165);
+    }, 155);
   }
 
   function bindSnakeSwipe() {
-    const el = document.getElementById('snakeCanvas');
-    if (!el) return;
+    const zone = document.getElementById('snakeTouchZone') || document.getElementById('snakeCanvas');
+    if (!zone) return;
     let sx = 0, sy = 0;
-    el.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-    el.addEventListener('touchend', e => {
-      const dx = e.changedTouches[0].clientX - sx;
-      const dy = e.changedTouches[0].clientY - sy;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+    let moved = false;
+
+    zone.addEventListener('touchstart', e => {
+      if (!e.touches || !e.touches[0]) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      moved = false;
+    }, { passive: true });
+
+    zone.addEventListener('touchmove', e => {
+      if (!e.touches || !e.touches[0]) return;
+      e.preventDefault();
+      const dx = e.touches[0].clientX - sx;
+      const dy = e.touches[0].clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
       if (Math.abs(dx) > Math.abs(dy)) setSnakeDir(dx > 0 ? 1 : -1, 0);
       else setSnakeDir(0, dy > 0 ? 1 : -1);
+      // Reset anchor so user can chain turns smoothly without lifting finger!
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      moved = true;
+    }, { passive: false });
+
+    zone.addEventListener('touchend', () => {
+      if (!moved && !snakeInterval) startSnake();
     }, { passive: true });
+
+    const canvas = document.getElementById('snakeCanvas');
+    if (canvas) {
+      canvas.addEventListener('click', () => {
+        if (!snakeInterval) startSnake();
+      });
+    }
   }
 
   // Keyboard support for 2048 & Snake

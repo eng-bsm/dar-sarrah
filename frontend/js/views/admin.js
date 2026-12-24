@@ -128,9 +128,17 @@ window.DarViews.Admin = (function () {
             </select>
           </div>
           <div class="field">
-            <label class="field-label">جوال التحويل السريع</label>
-            <input id="adm_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('جوال_سريع'))}" />
+            <label class="field-label">حساب الوالدة (لإقفال الطلبات)</label>
+            <select id="adm_mom_account" class="select">
+              <option value="">تلقائي (أمي / سَرَّة / الوالدة)</option>
+              ${(members.length ? members.map(m => m.name) : window.DAR_CONFIG.CORE_MEMBERS).map(n => `<option value="${DarState.esc(n)}" ${n === DarState.getSetting('حساب_الوالدة', '') ? 'selected' : ''}>${DarState.esc(n)}</option>`).join('')}
+            </select>
           </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label">جوال التحويل السريع</label>
+          <input id="adm_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('جوال_سريع'))}" />
         </div>
 
         <div class="field">
@@ -224,6 +232,7 @@ window.DarViews.Admin = (function () {
       'ايموجي_المساعد': (document.getElementById('adm_ai_emoji')?.value || '🤖').trim(),
       'وصف_المساعد': (document.getElementById('adm_ai_sub')?.value || '').trim(),
       'منسق_الالعاب': (document.getElementById('adm_coord')?.value || 'بسام').trim(),
+      'حساب_الوالدة': (document.getElementById('adm_mom_account')?.value || '').trim(),
       'جوال_سريع': (document.getElementById('adm_phone')?.value || '').trim(),
       'الدعاء': (document.getElementById('adm_blessing')?.value || '').trim(),
       'آيبان_الرياض': (document.getElementById('adm_iban1')?.value || '').trim(),

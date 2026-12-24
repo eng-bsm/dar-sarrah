@@ -993,3 +993,524 @@
 .text-sm { font-size: 13.5px; }
 .font-bold { font-weight: 700; }
 .font-extrabold { font-weight: 800; }
+
+/* ================= Notification Bell & Live Floating Alert ================= */
+.icon-btn-rel {
+  position: relative;
+}
+
+.icon-btn-badge {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--danger-600);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #FFFFFF;
+  line-height: 1;
+}
+
+.live-alert-slot {
+  position: fixed;
+  top: calc(68px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 24px), 496px);
+  z-index: 65;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.live-alert-banner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #001338 0%, #002B7A 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(0, 181, 226, 0.45);
+  box-shadow: 0 14px 32px -10px rgba(0, 19, 56, 0.6);
+  animation: alertSlideIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+.live-alert-banner.urgent {
+  background: linear-gradient(135deg, #7F1D1D 0%, #B91C1C 100%);
+  border-color: rgba(254, 202, 202, 0.5);
+}
+
+.live-alert-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.live-alert-close {
+  color: rgba(255, 255, 255, 0.72);
+  padding: 4px;
+  flex-shrink: 0;
+}
+
+@keyframes alertSlideIn {
+  from { opacity: 0; transform: translateY(-14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ================= Live Saudi Energy News Ticker ================= */
+.news-ticker-shell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 7px 8px;
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+  position: relative;
+}
+
+.news-ticker-shell::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 24px;
+  background: linear-gradient(to right, #FFFFFF, rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.news-ticker-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  background: var(--se-grad-hero);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.news-ticker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #00FF86;
+  box-shadow: 0 0 0 3px rgba(0, 255, 134, 0.25);
+  animation: pulseLiveDot 1.6s infinite;
+}
+
+@keyframes pulseLiveDot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.65; }
+}
+
+.news-ticker-scroll {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding: 2px 4px 2px 18px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ticker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 11px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--se-navy-900);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  transition: background var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
+}
+
+.ticker-chip:active {
+  transform: scale(0.97);
+}
+
+.ticker-chip.tone-urgent {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #991B1B;
+}
+
+.ticker-chip.tone-gold {
+  background: #EFF6FF;
+  border-color: #BFDBFE;
+  color: #001F5E;
+}
+
+.ticker-chip.tone-success {
+  background: #ECFDF5;
+  border-color: #A7F3D0;
+  color: #065F46;
+}
+
+.ticker-chip-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(0, 31, 94, 0.08);
+  color: var(--se-navy-900);
+}
+
+.ticker-chip.tone-urgent .ticker-chip-tag {
+  background: #DC2626;
+  color: #FFFFFF;
+}
+
+/* Notification Drawer Item */
+.notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  text-align: right;
+  width: 100%;
+  transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+
+.notif-item.unread {
+  background: #EFF6FF;
+  border-color: rgba(0, 102, 204, 0.35);
+}
+
+.notif-item-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+/* ================= Senior-Friendly Mom Request UX ================= */
+.mom-hero-mic-btn {
+  width: 100%;
+  padding: 20px 18px;
+  border-radius: 20px;
+  background: var(--se-grad-btn);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 16.5px;
+  font-weight: 700;
+  box-shadow: 0 12px 26px -10px rgba(0, 31, 94, 0.55);
+  transition: transform var(--dur-fast), filter var(--dur-fast);
+}
+
+.mom-hero-mic-btn:active {
+  transform: scale(0.98);
+}
+
+.mom-kind-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.mom-kind-card {
+  padding: 14px 12px;
+  border-radius: 16px;
+  background: var(--bg-subtle);
+  border: 2px solid var(--border-subtle);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  transition: all var(--dur-fast);
+}
+
+.mom-kind-card.active {
+  background: #EFF6FF;
+  border-color: var(--se-blue-600);
+  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.14);
+}
+
+.duration-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.duration-chip {
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border-subtle);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--se-navy-900);
+  transition: all var(--dur-fast);
+}
+
+.duration-chip.active {
+  background: var(--se-navy-900);
+  border-color: var(--se-navy-900);
+  color: #FFFFFF;
+}
+
+.mom-req-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: 15px 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mom-req-card.reopened {
+  border-color: #FCA5A5;
+  box-shadow: 0 6px 18px -10px rgba(220, 38, 38, 0.35);
+}
+
+.mom-reopened-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #991B1B;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mom-claim-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+}
+
+.mom-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  color: var(--se-navy-900);
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid rgba(0, 31, 94, 0.14);
+}
+
+/* ================= Redesigned Editorial Memories & News Feed ================= */
+.feed-filter-row {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.feed-filter-pill {
+  padding: 8px 14px;
+  border-radius: var(--radius-full);
+  background: #FFFFFF;
+  border: 1px solid var(--border-subtle);
+  color: var(--slate-600);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all var(--dur-fast);
+}
+
+.feed-filter-pill.active {
+  background: var(--se-navy-900);
+  border-color: var(--se-navy-900);
+  color: #FFFFFF;
+  box-shadow: 0 6px 14px -8px rgba(0, 31, 94, 0.55);
+}
+
+.feed-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+}
+
+.feed-card-accent {
+  height: 4px;
+  width: 100%;
+  background: var(--se-grad-btn);
+}
+
+.feed-card-accent.kind-baby { background: linear-gradient(90deg, #059669, #34D399); }
+.feed-card-accent.kind-wedding { background: linear-gradient(90deg, #D97706, #FBBF24); }
+.feed-card-accent.kind-grad { background: linear-gradient(90deg, #4338CA, #38BDF8); }
+.feed-card-accent.kind-news { background: linear-gradient(90deg, #0066CC, #00B5E2); }
+.feed-card-accent.kind-memory { background: linear-gradient(90deg, #001F5E, #00B5E2); }
+
+.feed-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px 10px;
+}
+
+.feed-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.feed-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: var(--se-blue-50);
+  color: var(--se-navy-900);
+  border: 1px solid var(--border-gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.feed-photo-wrap {
+  padding: 0 14px;
+}
+
+.feed-photo {
+  width: 100%;
+  max-height: 270px;
+  object-fit: cover;
+  border-radius: 14px;
+  display: block;
+}
+
+.feed-card-body {
+  padding: 10px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feed-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--se-navy-900);
+  line-height: 1.45;
+}
+
+.feed-card-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--slate-600);
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.feed-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.feed-comment-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--se-navy-900);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* ================= Separated Games Sections ================= */
+.games-section-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.games-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+
+.games-coordinator-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--se-blue-50);
+  border: 1px solid var(--border-gold);
+  color: var(--se-navy-900);
+  font-size: 11px;
+  font-weight: 700;
+}
+

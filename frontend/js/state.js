@@ -68,9 +68,110 @@ window.DarState = (function () {
     }
   }
 
+  const NOTIF_SEEN_KEY = 'darSarrahNotifSeen_v1';
+  const MOM_META_MARKER = '\n__DAR_META__:';
+  const MOM_DEFAULT_NAMES = ['أمي', 'امي', 'الوالدة', 'سرة', 'سَرَّة', 'ام بسام', 'أم بسام', 'ماما', 'يمه', 'يمّه', 'امنا', 'أمنا'];
+
+  function formatRelativeAr(isoStr) {
+    if (!isoStr) return '';
+    try {
+      const ms = new Date(isoStr).getTime();
+      if (isNaN(ms)) return formatDateAr(isoStr);
+      const diffSec = Math.floor((Date.now() - ms) / 1000);
+      if (diffSec < 60) return 'الآن';
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `منذ ${diffMin} د`;
+      const diffHr = Math.floor(diffMin / 60);
+      if (diffHr < 24) return `منذ ${diffHr} س`;
+      const diffDays = Math.floor(diffHr / 24);
+      if (diffDays === 1) return 'أمس';
+      if (diffDays < 7) return `منذ ${diffDays} أيام`;
+      return formatDateAr(isoStr);
+    } catch (e) {
+      return formatDateAr(isoStr);
+    }
+  }
+
   function isAdmin(user = state.currentUser) {
     if (!user) return false;
     return user.role === 'أدمن' || user.name === 'بسام';
+  }
+
+  function isMomAccount(user = state.currentUser) {
+    if (!user || !user.name) return false;
+    const configured = getSetting('حساب_الوالدة', '').trim();
+    const clean = String(user.name).trim();
+    if (configured && clean === configured) return true;
+    const norm = clean.replace(/[ًٌٍَُِّْـ]/g, '');
+    return MOM_DEFAULT_NAMES.some(n => norm === n.replace(/[ًٌٍَُِّْـ]/g, '') || norm.includes('الوالدة') || norm.includes('سرة'));
+  }
+
+  function canCloseMomRequest(user = state.currentUser) {
+    if (!user) return false;
+    return isAdmin(user) || isMomAccount(user);
+  }
+
+  function encodeMomDetails(plainNotes, meta) {
+    const clean = String(plainNotes || '').split('__DAR_META__:')[0].trim();
+    const payload = JSON.stringify(meta || {});
+    return clean ? `${clean}${MOM_META_MARKER}${payload}` : `${MOM_META_MARKER}${payload}`;
+  }
+
+  function parseMomRequest(raw) {
+    if (!raw) return raw;
+    const rawDetails = String(raw.details || '');
+    let notes = rawDetails;
+    let meta = {};
+    const idx = rawDetails.indexOf('__DAR_META__:');
+    if (idx !== -1) {
+      notes = rawDetails.slice(0, idx).trim();
+      try {
+        meta = JSON.parse(rawDetails.slice(idx + '__DAR_META__:'.length).trim()) || {};
+      } catch (e) {
+        meta = {};
+      }
+    }
+    const durationHours = Math.max(1, Number(meta.durationHours || raw.durationHours || 24));
+    const kind = meta.kind || raw.kind || (raw.category === 'قطة' || raw.hasQatta ? 'قطة' : 'خفيف');
+    return Object.assign({}, raw, {
+      notes,
+      kind,
+      durationHours,
+      claimedAt: meta.claimedAt || raw.claimedAt || '',
+      expiresAt: meta.expiresAt || raw.expiresAt || '',
+      reopenedCount: Number(meta.reopenedCount || raw.reopenedCount || 0),
+      lastExpiredClaimer: meta.lastExpiredClaimer || raw.lastExpiredClaimer || '',
+      reopenedAt: meta.reopenedAt || raw.reopenedAt || ''
+    });
+  }
+
+  function formatDurationLabelAr(hours) {
+    const h = Math.max(1, Number(hours || 24));
+    if (h === 1) return 'ساعة واحدة';
+    if (h === 2) return 'ساعتين';
+    if (h < 24) return `${h} ساعات`;
+    if (h === 24) return 'يوم واحد';
+    if (h === 48) return 'يومين';
+    if (h % 24 === 0) return `${h / 24} أيام`;
+    const d = Math.floor(h / 24);
+    const rem = h % 24;
+    return `${d === 1 ? 'يوم' : d === 2 ? 'يومين' : d + ' أيام'} و${rem} س`;
+  }
+
+  function formatRemainingTimeAr(expiresAtIso) {
+    if (!expiresAtIso) return '';
+    const diffMs = new Date(expiresAtIso).getTime() - Date.now();
+    if (isNaN(diffMs)) return '';
+    if (diffMs <= 0) return 'انتهت المهلة';
+    const mins = Math.ceil(diffMs / 60000);
+    if (mins < 60) return `متبقي ${mins} دقيقة`;
+    const hrs = Math.floor(mins / 60);
+    const remMin = mins % 60;
+    if (hrs < 24) return remMin >= 15 ? `متبقي ${hrs} س و${remMin} د` : `متبقي ${hrs} ساعة`;
+    const days = Math.floor(hrs / 24);
+    const remHrs = hrs % 24;
+    const dStr = days === 1 ? 'يوم' : days === 2 ? 'يومين' : `${days} أيام`;
+    return remHrs > 0 ? `متبقي ${dStr} و${remHrs} س` : `متبقي ${dStr}`;
   }
 
   function getSetting(key, fallback = '') {
@@ -347,6 +448,170 @@ window.DarState = (function () {
     });
   }
 
+  function getNotifSeenAt() {
+    try {
+      const raw = localStorage.getItem(NOTIF_SEEN_KEY);
+      if (raw) return Number(raw) || 0;
+    } catch (e) {}
+    return 0;
+  }
+
+  function markNotifsSeen() {
+    try {
+      localStorage.setItem(NOTIF_SEEN_KEY, String(Date.now()));
+    } catch (e) {}
+  }
+
+  function buildActivityFeed() {
+    const items = [];
+    const user = state.currentUser;
+    if (!user) return items;
+
+    // 1) طلبات الوالدة (المفتوحة + المُعاد فتحها + المتكفّل بها)
+    const momReqs = (state.data.momRequests || []).map(parseMomRequest);
+    momReqs.forEach(r => {
+      if (r.status === 'تم التنفيذ') return;
+      if (r.reopenedCount > 0 && r.status === 'مفتوح') {
+        const ts = new Date(r.reopenedAt || r.createdAt || Date.now()).getTime();
+        items.push({
+          id: `mom_reopen_${r.id}_${r.reopenedCount}`,
+          type: 'mom_reopen',
+          icon: '⏰',
+          tone: 'urgent',
+          tag: 'أُعيد فتحه',
+          text: `انفتح طلب الوالدة «${r.title}» من جديد لانتهاء المهلة — مين يبشّرها؟`,
+          ts,
+          tab: 'dar',
+          subTab: 'mom'
+        });
+      } else if (r.status === 'مفتوح') {
+        const ts = new Date(r.createdAt || Date.now()).getTime();
+        items.push({
+          id: `mom_new_${r.id}`,
+          type: 'mom_new',
+          icon: r.kind === 'قطة' ? '💰' : '🛍️',
+          tone: 'gold',
+          tag: 'طلب للوالدة',
+          text: `طلب جديد للوالدة: «${r.title}» (${r.kind === 'قطة' ? 'يحتاج قطة' : 'من سبق لبق'})`,
+          ts,
+          tab: 'dar',
+          subTab: 'mom'
+        });
+      } else if (r.claimedByName && !r.hasQatta) {
+        const ts = new Date(r.claimedAt || r.createdAt || Date.now()).getTime();
+        const rem = formatRemainingTimeAr(r.expiresAt);
+        items.push({
+          id: `mom_claim_${r.id}_${r.claimedByName}`,
+          type: 'mom_claim',
+          icon: '✋',
+          tone: 'success',
+          tag: 'قيد التوصيل',
+          text: `${r.claimedByName} تكفّل بطلب الوالدة «${r.title}»${rem ? ' • ' + rem : ''}`,
+          ts,
+          tab: 'dar',
+          subTab: 'mom'
+        });
+      }
+    });
+
+    // 2) الأخبار والمناسبات والذكريات الجديدة
+    const memories = state.data.memories || [];
+    memories.slice(0, 6).forEach(m => {
+      const ts = new Date(m.createdAt || m.eventDate || Date.now()).getTime();
+      const iconMap = { 'مولود': '🍼', 'ذكرى زواج': '💍', 'تخرج': '🎓', 'ذكريات': '📸', 'خبر': '📰' };
+      items.push({
+        id: `mem_${m.id}`,
+        type: 'memory',
+        icon: iconMap[m.kind] || '✨',
+        tone: 'blue',
+        tag: m.kind === 'خبر' ? 'خبر جديد' : (m.kind || 'ذكرى جديدة'),
+        text: `${m.title} — بواسطة ${m.authorName}`,
+        ts,
+        tab: 'dar',
+        subTab: 'memories'
+      });
+    });
+
+    // 3) القطات المفتوحة المسموح للمستخدم رؤيتها فقط (حفاظاً على الخصوصية!)
+    const visibleOpenQattat = getVisibleQattat(isAdmin()).filter(q => q.status === 'مفتوحة');
+    visibleOpenQattat.slice(0, 4).forEach(q => {
+      const ts = new Date(q.date || Date.now()).getTime();
+      items.push({
+        id: `qatta_${q.code}`,
+        type: 'qatta',
+        icon: '💳',
+        tone: 'navy',
+        tag: 'قطة مفتوحة',
+        text: `قطة «${q.title}» — سهمك ${formatMoney(getMemberShare(q, user.name))} ريال`,
+        ts,
+        tab: 'qattat',
+        qattaCode: q.code
+      });
+    });
+
+    // 4) الألعاب: آخر واحد لعب + أعلى سكور
+    const games = (state.data.games || []).slice();
+    const recentPlayed = games
+      .filter(g => g.date)
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+    if (recentPlayed) {
+      items.push({
+        id: `game_last_${recentPlayed.game}_${recentPlayed.memberName}_${recentPlayed.score}`,
+        type: 'game_last',
+        icon: '🎮',
+        tone: 'cyan',
+        tag: 'آخر جولة',
+        text: `${recentPlayed.memberName} لعب «${recentPlayed.game}» وحقق ${recentPlayed.score} نقطة`,
+        ts: new Date(recentPlayed.date).getTime(),
+        tab: 'games'
+      });
+    }
+
+    ['لعبة 2048', 'الثعبان', 'تحدي الدار'].forEach(gk => {
+      const top = games.filter(g => g.game === gk).sort((a, b) => num(b.score) - num(a.score))[0];
+      if (top) {
+        items.push({
+          id: `game_top_${gk}_${top.memberName}_${top.score}`,
+          type: 'game_top',
+          icon: '🏆',
+          tone: 'gold',
+          tag: 'أعلى سكور',
+          text: `${top.memberName} يتصدر «${gk}» بـ ${top.score} نقطة`,
+          ts: new Date(top.date || 0).getTime() || 1,
+          tab: 'games'
+        });
+      }
+    });
+
+    // 5) غرفة لعب جماعية شغالة الآن
+    const rooms = state.data.gameRooms || {};
+    const liveEntry = Object.entries(rooms).find(([, r]) => r && r.status && r.status !== 'idle' && r.status !== 'finished');
+    if (liveEntry) {
+      const roomLabels = { tahadi: 'تحدي الدار المباشر', salfa: 'برا السالفة', insan: 'إنسان حيوان نبات' };
+      items.push({
+        id: `room_live_${liveEntry[0]}`,
+        type: 'game_live',
+        icon: '🟢',
+        tone: 'success',
+        tag: 'مباشر الآن',
+        text: `جولة جماعية شغالة الآن في «${roomLabels[liveEntry[0]] || liveEntry[0]}» — انضم الآن!`,
+        ts: Date.now(),
+        tab: 'games'
+      });
+    }
+
+    return items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  }
+
+  function getUnreadNotifCount() {
+    const seenAt = getNotifSeenAt();
+    const feed = buildActivityFeed().filter(i => i.type !== 'game_top');
+    if (!seenAt) {
+      return feed.filter(i => i.type === 'mom_new' || i.type === 'mom_reopen' || i.type === 'game_live' || (Date.now() - i.ts < 86400000)).length;
+    }
+    return feed.filter(i => i.ts > seenAt).length;
+  }
+
   return {
     state,
     esc,
@@ -354,7 +619,14 @@ window.DarState = (function () {
     formatMoney,
     formatDateAr,
     formatDateTimeAr,
+    formatRelativeAr,
     isAdmin,
+    isMomAccount,
+    canCloseMomRequest,
+    encodeMomDetails,
+    parseMomRequest,
+    formatDurationLabelAr,
+    formatRemainingTimeAr,
     getSetting,
     getCoordinatorName,
     canManageGames,
@@ -366,6 +638,10 @@ window.DarState = (function () {
     getQattaPayments,
     getMemberPaymentStatus,
     getMemberBadges,
+    buildActivityFeed,
+    getNotifSeenAt,
+    markNotifsSeen,
+    getUnreadNotifCount,
     saveSession,
     loadSession,
     saveCache,

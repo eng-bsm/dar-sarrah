@@ -231,7 +231,7 @@ window.DarAPI = (function () {
           status: p.status,
           paidAt: p.paid_at
         })),
-        momRequests: (momRes.data || []).map(r => ({
+        momRequests: (momRes.data || []).map(r => DarState.parseMomRequest({
           id: r.id,
           title: r.title,
           details: r.details || '',
@@ -307,8 +307,8 @@ window.DarAPI = (function () {
     const tables = ['qattat', 'payments', 'mom_requests', 'memories', 'gatherings', 'polls', 'game_scores', 'game_rooms', 'app_settings'];
     let ch = sbClient.channel('dar-sarrah-live');
     tables.forEach(t => {
-      ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => {
-        if (typeof onChange === 'function') onChange(t);
+      ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, payload => {
+        if (typeof onChange === 'function') onChange(t, payload);
       });
     });
     realtimeChannel = ch.subscribe();
@@ -485,6 +485,19 @@ window.DarAPI = (function () {
     return gasPost({ action: 'toggleQattaStatus', qattaId: qattaCode, status });
   }
 
+  async function updateQatta(qattaCode, { title, amount, type, participants }) {
+    if (!DarState.isAdmin()) throw new Error('تعديل القطة مخصص للأدمن فقط');
+    if (isSupabase()) {
+      const { error } = await sbClient
+        .from('qattat')
+        .update({ title, amount, type, participants })
+        .eq('code', qattaCode);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    throw new Error('تعديل القطة يتطلب تفعيل Supabase');
+  }
+
   async function deleteQatta(qattaCode) {
     if (isSupabase()) {
       const { error } = await sbClient.from('qattat').delete().eq('code', qattaCode);
@@ -495,20 +508,47 @@ window.DarAPI = (function () {
   }
 
   // ================= Mom's Requests (طلبات الوالدة حفظها الله) =================
-  async function addMomRequest({ title, details, category, priority }) {
+  async function addMomRequest({ title, details, kind = 'خفيف', durationHours = 24, category, priority }) {
     const createdByName = DarState.state.currentUser.name;
+    const cleanKind = kind === 'قطة' ? 'قطة' : 'خفيف';
+    const cleanHours = Math.max(1, Number(durationHours || 24));
+    const finalCat = category || (cleanKind === 'قطة' ? 'يحتاج قطة' : 'طلب خفيف');
+    const finalPriority = priority || (cleanHours <= 6 ? 'عاجل' : 'عادي');
+    const encodedDetails = DarState.encodeMomDetails(details || '', {
+      kind: cleanKind,
+      durationHours: cleanHours,
+      claimedAt: '',
+      expiresAt: '',
+      reopenedCount: 0,
+      lastExpiredClaimer: '',
+      reopenedAt: ''
+    });
+
     if (isSupabase()) {
       const { error } = await sbClient.from('mom_requests').insert({
-        title, details, category, priority, created_by_name: createdByName
+        title,
+        details: encodedDetails,
+        category: finalCat,
+        priority: finalPriority,
+        created_by_name: createdByName
       });
       if (error) throw new Error(error.message);
       return { ok: true };
     }
     const extra = DarState.loadExtraLocal();
-    extra.momRequests.unshift({
-      id: Date.now(), title, details, category, priority, status: 'مفتوح',
-      createdByName, claimedByName: '', hasQatta: false, linkedQattaCode: '', createdAt: new Date().toISOString()
-    });
+    extra.momRequests.unshift(DarState.parseMomRequest({
+      id: Date.now(),
+      title,
+      details: encodedDetails,
+      category: finalCat,
+      priority: finalPriority,
+      status: 'مفتوح',
+      createdByName,
+      claimedByName: '',
+      hasQatta: false,
+      linkedQattaCode: '',
+      createdAt: new Date().toISOString()
+    }));
     DarState.saveExtraLocal(extra);
     return { ok: true };
   }
@@ -520,14 +560,120 @@ window.DarAPI = (function () {
       if (patch.claimedByName !== undefined) mapped.claimed_by_name = patch.claimedByName;
       if (patch.hasQatta !== undefined) mapped.has_qatta = patch.hasQatta;
       if (patch.linkedQattaCode !== undefined) mapped.linked_qatta_code = patch.linkedQattaCode;
+      if (patch.details !== undefined) mapped.details = patch.details;
       const { error } = await sbClient.from('mom_requests').update(mapped).eq('id', id);
       if (error) throw new Error(error.message);
       return { ok: true };
     }
     const extra = DarState.loadExtraLocal();
-    extra.momRequests = (extra.momRequests || []).map(r => r.id === id ? Object.assign({}, r, patch) : r);
+    extra.momRequests = (extra.momRequests || []).map(r => r.id === id ? DarState.parseMomRequest(Object.assign({}, r, patch)) : r);
     DarState.saveExtraLocal(extra);
     return { ok: true };
+  }
+
+  // من سبق لبق — حجز ذري آمن يمنع التضارب
+  async function claimMomRequestAtomic(id) {
+    const me = DarState.state.currentUser.name;
+    const req = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(r => String(r.id) === String(id));
+    if (!req) throw new Error('الطلب غير موجود');
+    if (req.status === 'تم التنفيذ') throw new Error('تم إغلاق هذا الطلب بالفعل');
+
+    const now = new Date();
+    const durationHours = Math.max(1, Number(req.durationHours || 24));
+    const expiresAt = new Date(now.getTime() + durationHours * 3600000).toISOString();
+    const encodedDetails = DarState.encodeMomDetails(req.notes || '', {
+      kind: req.kind || 'خفيف',
+      durationHours,
+      claimedAt: now.toISOString(),
+      expiresAt,
+      reopenedCount: Number(req.reopenedCount || 0),
+      lastExpiredClaimer: req.lastExpiredClaimer || '',
+      reopenedAt: req.reopenedAt || ''
+    });
+
+    if (isSupabase()) {
+      const { data, error } = await sbClient
+        .from('mom_requests')
+        .update({
+          claimed_by_name: me,
+          status: 'قيد التنفيذ',
+          details: encodedDetails
+        })
+        .eq('id', id)
+        .eq('claimed_by_name', '')
+        .eq('status', 'مفتوح')
+        .select();
+      if (error) throw new Error(error.message);
+      if (!data || data.length === 0) {
+        return { ok: false, alreadyClaimed: true };
+      }
+      return { ok: true, expiresAt };
+    }
+
+    if (req.claimedByName) return { ok: false, alreadyClaimed: true };
+    await updateMomRequest(id, { claimedByName: me, status: 'قيد التنفيذ', details: encodedDetails });
+    return { ok: true, expiresAt };
+  }
+
+  async function releaseMomRequest(id, isExpired = false) {
+    const req = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(r => String(r.id) === String(id));
+    if (!req || !req.claimedByName) return { ok: false };
+
+    const prevClaimer = req.claimedByName;
+    const nowIso = new Date().toISOString();
+    const encodedDetails = DarState.encodeMomDetails(req.notes || '', {
+      kind: req.kind || 'خفيف',
+      durationHours: Math.max(1, Number(req.durationHours || 24)),
+      claimedAt: '',
+      expiresAt: '',
+      reopenedCount: Number(req.reopenedCount || 0) + (isExpired ? 1 : 0),
+      lastExpiredClaimer: isExpired ? prevClaimer : (req.lastExpiredClaimer || ''),
+      reopenedAt: isExpired ? nowIso : (req.reopenedAt || '')
+    });
+
+    if (isSupabase()) {
+      const { data, error } = await sbClient
+        .from('mom_requests')
+        .update({
+          claimed_by_name: '',
+          status: 'مفتوح',
+          details: encodedDetails
+        })
+        .eq('id', id)
+        .eq('claimed_by_name', prevClaimer)
+        .eq('status', 'قيد التنفيذ')
+        .select();
+      if (error) throw new Error(error.message);
+      return { ok: Boolean(data && data.length > 0), prevClaimer, req };
+    }
+
+    await updateMomRequest(id, { claimedByName: '', status: 'مفتوح', details: encodedDetails });
+    return { ok: true, prevClaimer, req };
+  }
+
+  async function checkAndReopenExpiredMomRequests() {
+    const list = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest);
+    const nowMs = Date.now();
+    const reopened = [];
+    for (const r of list) {
+      if (r.status === 'قيد التنفيذ' && !r.hasQatta && r.claimedByName && r.expiresAt) {
+        const expMs = new Date(r.expiresAt).getTime();
+        if (!isNaN(expMs) && expMs <= nowMs) {
+          try {
+            const res = await releaseMomRequest(r.id, true);
+            if (res && res.ok) reopened.push(r);
+          } catch (e) {}
+        }
+      }
+    }
+    return reopened;
+  }
+
+  async function completeMomRequest(id) {
+    if (!DarState.canCloseMomRequest()) {
+      throw new Error('إقفال الطلب مخصص للوالدة أو الأدمن فقط');
+    }
+    return updateMomRequest(id, { status: 'تم التنفيذ' });
   }
 
   async function linkMomRequestToQatta(reqId, qattaCode) {
@@ -837,9 +983,14 @@ window.DarAPI = (function () {
     submitPayment,
     reviewPayment,
     toggleQattaStatus,
+    updateQatta,
     deleteQatta,
     addMomRequest,
     updateMomRequest,
+    claimMomRequestAtomic,
+    releaseMomRequest,
+    checkAndReopenExpiredMomRequests,
+    completeMomRequest,
     linkMomRequestToQatta,
     addMemory,
     toggleMemoryReaction,
