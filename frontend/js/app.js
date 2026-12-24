@@ -379,7 +379,11 @@ window.DarApp = (function () {
     DarViews.Home.render();
     DarViews.Qattat.render();
     DarViews.DarHub.render();
-    DarViews.Games.render();
+    const curGame = DarViews.Games && DarViews.Games.getActiveGame ? DarViews.Games.getActiveGame() : 'hub';
+    const inSoloGame = DarState.state.activeTab === 'games' && ['snake', 'g2048', 'wordle'].includes(curGame);
+    if (!inSoloGame) {
+      DarViews.Games.render();
+    }
     DarViews.Admin.render();
   }
 

@@ -99,6 +99,14 @@ window.DarViews.Games = (function () {
     const el = document.getElementById('view-games');
     if (!el || !DarState.state.currentUser) return;
 
+    // Never wipe out an active Snake session on background Realtime refreshes!
+    if (activeGame === 'snake' && snakeInterval !== null && document.getElementById('snakeCanvas')) {
+      const top = topOf('الثعبان');
+      const recEl = document.getElementById('snakeTopRecord');
+      if (recEl && top) recEl.textContent = `${top.score} (${top.memberName})`;
+      return;
+    }
+
     if (activeGame === 'hub') {
       el.innerHTML = renderHub();
       return;
@@ -110,7 +118,7 @@ window.DarViews.Games = (function () {
         <button class="btn btn-soft btn-sm" onclick="DarViews.Games.openGame('hub')">→ صالة الألعاب</button>
         <div style="display:flex;gap:6px;">
           ${hasGuide ? `<button class="btn btn-gold btn-xs" onclick="DarViews.Games.openHelpSheet()">${DarIcons.get('help', 14)} شرح اللعبة</button>` : ''}
-          <button class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
+          <button id="gamesSoundToggleBtn" class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
             ${DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت'}
           </button>
         </div>
@@ -141,6 +149,11 @@ window.DarViews.Games = (function () {
 
   function toggleSound() {
     DarState.state.soundMuted = !DarState.state.soundMuted;
+    if (activeGame === 'snake' && snakeInterval !== null) {
+      const btn = document.getElementById('gamesSoundToggleBtn');
+      if (btn) btn.textContent = DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت';
+      return;
+    }
     render();
   }
 
@@ -1191,7 +1204,7 @@ window.DarViews.Games = (function () {
 
         <div class="hosp-row text-xs">
           <span class="text-muted font-bold">الرقم القياسي في الثعبان:</span>
-          <strong>${top ? `${top.score} (${DarState.esc(top.memberName)})` : 'لا يوجد بعد'}</strong>
+          <strong id="snakeTopRecord">${top ? `${top.score} (${DarState.esc(top.memberName)})` : 'لا يوجد بعد'}</strong>
         </div>
       </div>
     `;
