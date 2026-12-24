@@ -1,33 +1,95 @@
 /* ==========================================================================
-   دار سَرَّة — Mobile-First App Shell Layout (No-Install Web App Feel)
+   دار سَرَّة — Clean Mobile-First App Shell & Refined Login Layout
    ========================================================================== */
 
 body {
   min-height: 100dvh;
   background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(circle at 90% 0%, rgba(198, 155, 70, 0.11), transparent 38%),
-    radial-gradient(circle at 10% 35%, rgba(14, 34, 58, 0.045), transparent 44%);
 }
 
-/* Auth Screen */
+/* ================= Auth Screen (World-Class Clean Fintech/App Style) ================= */
 .auth-shell {
   min-height: 100dvh;
-  max-width: 440px;
+  max-width: 460px;
   margin: 0 auto;
-  padding: 20px 18px 28px;
+  padding: 0 0 28px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 18px;
+  background: var(--bg-canvas);
 }
 
-.auth-topbar {
+.auth-hero-band {
+  position: relative;
+  padding: 32px 24px 66px;
+  background: linear-gradient(155deg, var(--brand-900) 0%, var(--brand-700) 60%, var(--brand-600) 100%);
+  color: #FFFFFF;
+  border-radius: 0 0 36px 36px;
+  text-align: center;
+  overflow: hidden;
+  box-shadow: 0 18px 40px -18px rgba(15, 118, 110, 0.5);
+}
+
+.auth-hero-band::before {
+  content: "";
+  position: absolute;
+  top: -50px;
+  left: -40px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.14), transparent 68%);
+  pointer-events: none;
+}
+
+.auth-hero-band::after {
+  content: "";
+  position: absolute;
+  bottom: -60px;
+  right: -30px;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.2), transparent 68%);
+  pointer-events: none;
+}
+
+.auth-emblem-box {
+  width: 74px;
+  height: 74px;
+  margin: 0 auto 14px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--slate-600);
+  justify-content: center;
+  box-shadow: 0 12px 26px -10px rgba(4, 47, 46, 0.45);
+}
+
+.auth-brand-title {
+  margin: 0 0 6px;
+  font-size: 27px;
+  font-weight: 800;
+  color: #FFFFFF;
+  letter-spacing: -0.3px;
+}
+
+.auth-brand-sub {
+  margin: 0 auto;
+  max-width: 290px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
+  font-weight: 500;
+}
+
+.auth-card-wrap {
+  padding: 0 18px;
+  margin-top: -42px;
+  position: relative;
+  z-index: 2;
 }
 
 .auth-card {
@@ -38,7 +100,61 @@ body {
   box-shadow: var(--shadow-md);
 }
 
-/* App Shell */
+/* Input with Icon (Professional Unified Field) */
+.input-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-group-icon {
+  position: absolute;
+  right: 14px;
+  color: var(--ink-500);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.input-group .input {
+  padding-right: 44px;
+  padding-left: 44px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.input-group .input::placeholder {
+  color: var(--ink-400);
+  font-weight: 500;
+}
+
+.input-group-action {
+  position: absolute;
+  left: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--ink-500);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+
+.input-group-action:hover {
+  background: var(--bg-muted);
+  color: var(--ink-900);
+}
+
+.auth-footer {
+  text-align: center;
+  padding: 20px 18px 0;
+}
+
+/* ================= Main App Shell ================= */
 .app-shell {
   min-height: 100dvh;
   max-width: var(--app-max-w);
@@ -49,13 +165,21 @@ body {
 
 @media (min-width: 640px) {
   body {
-    padding: 0 16px;
+    background: #EFF3F8;
   }
   .app-shell {
+    background: var(--bg-canvas);
     border-left: 1px solid var(--border-subtle);
     border-right: 1px solid var(--border-subtle);
-    background: rgba(245, 244, 240, 0.72);
-    box-shadow: 0 0 60px rgba(14, 34, 58, 0.05);
+    box-shadow: 0 0 60px rgba(15, 23, 42, 0.06);
+  }
+  .auth-shell {
+    margin-top: 24px;
+    min-height: calc(100dvh - 48px);
+    border-radius: 36px;
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
   }
 }
 
@@ -69,7 +193,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--border-subtle);
@@ -86,14 +210,14 @@ body {
   width: 40px;
   height: 40px;
   border-radius: 13px;
-  background: var(--navy-900);
-  border: 1px solid var(--border-gold);
+  background: linear-gradient(135deg, var(--brand-800), var(--brand-600));
+  color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: var(--shadow-xs);
+  box-shadow: 0 6px 14px -6px rgba(15, 118, 110, 0.55);
 }
 
 .header-logo img {
@@ -101,7 +225,7 @@ body {
   height: 100%;
   object-fit: contain;
   background: #FFFFFF;
-  padding: 2px;
+  padding: 3px;
 }
 
 .header-meta {
@@ -109,20 +233,17 @@ body {
 }
 
 .header-title {
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 800;
-  color: var(--navy-900);
+  color: var(--ink-900);
   margin: 0;
-  line-height: 1.25;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  line-height: 1.2;
 }
 
 .header-sub {
   font-size: 11.5px;
-  color: var(--slate-500);
-  margin: 0;
+  color: var(--ink-500);
+  margin: 2px 0 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -151,17 +272,11 @@ body {
 }
 
 @keyframes fadeSlideIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-/* Bottom Navigation Bar (Native App Feel) */
+/* Bottom Navigation Bar */
 .bottom-nav {
   position: fixed;
   bottom: 0;
@@ -170,15 +285,15 @@ body {
   width: 100%;
   max-width: var(--app-max-w);
   z-index: 45;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--border-subtle);
   padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
-  box-shadow: 0 -10px 30px rgba(14, 34, 58, 0.06);
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.05);
 }
 
 .nav-item {
@@ -190,10 +305,10 @@ body {
   gap: 4px;
   padding: 6px 4px;
   border-radius: 14px;
-  color: var(--slate-500);
+  color: var(--ink-500);
   font-size: 11px;
   font-weight: 600;
-  transition: color var(--dur-fast), background var(--dur-fast), transform var(--dur-fast);
+  transition: color var(--dur-fast), transform var(--dur-fast);
 }
 
 .nav-item:active {
@@ -201,7 +316,7 @@ body {
 }
 
 .nav-item .nav-icon-wrap {
-  width: 38px;
+  width: 40px;
   height: 28px;
   border-radius: 12px;
   display: flex;
@@ -211,13 +326,13 @@ body {
 }
 
 .nav-item.active {
-  color: var(--navy-900);
+  color: var(--brand-700);
   font-weight: 800;
 }
 
 .nav-item.active .nav-icon-wrap {
-  background: var(--gold-100);
-  color: var(--gold-600);
+  background: var(--brand-50);
+  color: var(--brand-700);
 }
 
 .nav-badge {
@@ -244,13 +359,13 @@ body {
   bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom, 0px));
   left: max(16px, calc(50% - var(--app-max-w) / 2 + 16px));
   z-index: 44;
-  height: 54px;
-  padding: 0 14px 0 16px;
+  height: 52px;
+  padding: 0 12px 0 16px;
   border-radius: var(--radius-full);
-  background: linear-gradient(135deg, var(--navy-900) 0%, var(--navy-800) 100%);
+  background: linear-gradient(135deg, var(--brand-800) 0%, var(--brand-600) 100%);
   color: #FFFFFF;
-  border: 1.5px solid var(--gold-500);
-  box-shadow: 0 14px 28px -8px rgba(14, 34, 58, 0.45), 0 0 0 3px rgba(198, 155, 70, 0.14);
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 14px 28px -8px rgba(15, 118, 110, 0.55);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -266,18 +381,18 @@ body {
 }
 
 .bsm-fab-avatar {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: var(--gold-100);
-  color: var(--navy-900);
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 17px;
   overflow: hidden;
   flex-shrink: 0;
-  border: 1px solid var(--gold-400);
+  border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
 .bsm-fab-avatar img {
@@ -294,25 +409,25 @@ body {
 }
 
 .bsm-fab-name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.2px;
 }
 
 .bsm-fab-sub {
   font-size: 9.5px;
-  color: var(--gold-400);
+  color: rgba(255, 255, 255, 0.85);
   font-weight: 600;
 }
 
-/* Bottom Sheet System (App-native slide-up modals) */
+/* Bottom Sheet System */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgba(8, 21, 36, 0.56);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -331,12 +446,12 @@ body {
   max-width: var(--app-max-w);
   max-height: 90dvh;
   background: var(--bg-surface);
-  border-radius: 28px 28px 0 0;
+  border-radius: 26px 26px 0 0;
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   transform: translateY(100%);
-  transition: transform 320ms var(--ease-spring);
+  transition: transform 300ms var(--ease-spring);
   overflow: hidden;
 }
 
@@ -345,10 +460,10 @@ body {
 }
 
 .sheet-handle {
-  width: 42px;
-  height: 4.5px;
+  width: 40px;
+  height: 4px;
   border-radius: var(--radius-full);
-  background: rgba(14, 34, 58, 0.16);
+  background: var(--border-strong);
   margin: 10px auto 4px;
   flex-shrink: 0;
 }
@@ -365,15 +480,15 @@ body {
 
 .sheet-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 800;
-  color: var(--navy-900);
+  color: var(--ink-900);
 }
 
 .sheet-subtitle {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--slate-500);
+  color: var(--ink-500);
 }
 
 .sheet-body {
@@ -393,7 +508,7 @@ body {
   transform: translate(-50%, -20px);
   z-index: 120;
   max-width: calc(100% - 32px);
-  background: var(--navy-900);
+  background: var(--ink-900);
   color: #FFFFFF;
   padding: 11px 18px;
   border-radius: var(--radius-full);
@@ -403,10 +518,9 @@ body {
   align-items: center;
   gap: 9px;
   box-shadow: var(--shadow-lg);
-  border: 1px solid rgba(255, 255, 255, 0.12);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 220ms ease, transform 260ms var(--ease-spring);
+  transition: opacity 200ms ease, transform 240ms var(--ease-spring);
 }
 
 .toast.show {
@@ -418,6 +532,6 @@ body {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--gold-500);
+  background: var(--brand-500);
   flex-shrink: 0;
 }

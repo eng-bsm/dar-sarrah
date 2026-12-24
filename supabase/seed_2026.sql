@@ -174,7 +174,7 @@ INSERT INTO public.app_settings (key, value) VALUES ('نص_الترحيب', 'ح�
 INSERT INTO public.app_settings (key, value) VALUES ('الدعاء', 'اللهم احفظ الوالدة وبارك في عمرها واجمعنا على الخير') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('رابط_اللوقو', '../assets/dar-sarrah-logo.png') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('اسم_المساعد', 'BSM Ai') ON CONFLICT (key) DO NOTHING;
-INSERT INTO public.app_settings (key, value) VALUES ('وصف_المساعد', 'آخر العنقود في خدمتكم') ON CONFLICT (key) DO NOTHING;
+INSERT INTO public.app_settings (key, value) VALUES ('وصف_المساعد', 'مساعد دار سَرَّة الذكي') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('ايموجي_المساعد', '🤖') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('صورة_المساعد', '') ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.app_settings (key, value) VALUES ('منسق_الالعاب', 'بسام') ON CONFLICT (key) DO NOTHING;

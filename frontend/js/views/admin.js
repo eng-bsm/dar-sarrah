@@ -117,7 +117,7 @@ window.DarViews.Admin = (function () {
 
         <div class="field">
           <label class="field-label">وصف المساعد الفرعي</label>
-          <input id="adm_ai_sub" class="input" value="${DarState.esc(DarState.getSetting('وصف_المساعد', 'آخر العنقود في خدمتكم'))}" />
+          <input id="adm_ai_sub" class="input" value="${DarState.esc(DarState.getSetting('وصف_المساعد', 'مساعد دار سَرَّة الذكي').replace(/آخر العنقود.*/, 'مساعد دار سَرَّة الذكي'))}" />
         </div>
 
         <div class="grid-2">

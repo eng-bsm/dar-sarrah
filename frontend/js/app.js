@@ -3,41 +3,49 @@
  */
 window.DarApp = (function () {
   let authMode = 'login';
+  let pinVisible = false;
   let realtimeDebounce = null;
+
+  const DEFAULT_HEADER_SVG = `
+    <svg width="24" height="24" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path d="M9 40V22C9 14 15.8 7.5 24 5C32.2 7.5 39 14 39 22V40" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M16.5 40V26.5C16.5 22.3 19.9 19 24 19C28.1 19 31.5 22.3 31.5 26.5V40" stroke="#99F6E4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M6 40H42" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    </svg>`;
 
   function hydrateIcons() {
     document.querySelectorAll('[data-nav-icon]').forEach(el => {
       el.innerHTML = DarIcons.get(el.getAttribute('data-nav-icon'), 20);
     });
-    const refBtn = document.getElementById('refreshDataBtn');
-    if (refBtn) refBtn.innerHTML = DarIcons.get('refresh', 18);
-    const trBtn = document.getElementById('transferQuickBtn');
-    if (trBtn) trBtn.innerHTML = DarIcons.get('bank', 18);
-    const closeBtn = document.getElementById('sheetCloseBtn');
-    if (closeBtn) closeBtn.innerHTML = DarIcons.get('close', 18);
-    const arrow = document.getElementById('authBtnArrow');
-    if (arrow) arrow.innerHTML = DarIcons.get('arrowLeft', 16);
+    const setIco = (id, name, sz = 18) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = DarIcons.get(name, sz);
+    };
+    setIco('refreshDataBtn', 'refresh', 18);
+    setIco('transferQuickBtn', 'bank', 18);
+    setIco('sheetCloseBtn', 'close', 18);
+    setIco('authBtnArrow', 'arrowLeft', 16);
+    setIco('authUserIcon', 'user', 18);
+    setIco('authPhoneIcon', 'phone', 18);
+    setIco('authLockIcon', 'lock', 18);
+    setIco('togglePinVisBtn', 'eye', 18);
   }
 
-  function setupPinInputs() {
-    const boxes = document.querySelectorAll('.pin-box');
-    boxes.forEach((box, idx) => {
-      box.addEventListener('input', e => {
-        const val = e.target.value.replace(/[^\d]/g, '');
-        e.target.value = val.slice(-1);
-        if (e.target.value && idx < boxes.length - 1) boxes[idx + 1].focus();
-      });
-      box.addEventListener('keydown', e => {
-        if (e.key === 'Backspace' && !e.target.value && idx > 0) boxes[idx - 1].focus();
-      });
-      box.addEventListener('paste', e => {
-        const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/[^\d]/g, '').slice(0, 4);
-        if (pasted.length === 4) {
-          e.preventDefault();
-          pasted.split('').forEach((d, i) => { if (boxes[i]) boxes[i].value = d; });
-        }
-      });
+  function setupPinInput() {
+    const pinEl = document.getElementById('pinInput');
+    if (!pinEl) return;
+    pinEl.addEventListener('input', () => {
+      pinEl.value = pinEl.value.replace(/[^\d]/g, '').slice(0, 4);
     });
+  }
+
+  function togglePinVisibility() {
+    const pinEl = document.getElementById('pinInput');
+    const btn = document.getElementById('togglePinVisBtn');
+    if (!pinEl) return;
+    pinVisible = !pinVisible;
+    pinEl.type = pinVisible ? 'text' : 'password';
+    if (btn) btn.innerHTML = DarIcons.get(pinVisible ? 'eyeOff' : 'eye', 18);
   }
 
   function switchAuthTab(mode) {
@@ -51,11 +59,11 @@ window.DarApp = (function () {
   async function handleAuthSubmit(e) {
     e.preventDefault();
     const name = document.getElementById('firstNameInput').value.trim();
-    const pin = Array.from(document.querySelectorAll('.pin-box')).map(i => i.value.trim()).join('');
+    const pin = (document.getElementById('pinInput')?.value || '').trim();
     const phone = document.getElementById('phoneInput').value.trim();
 
     if (!name) { DarUI.toast('يرجى إدخال الاسم'); return; }
-    if (!/^\d{4}$/.test(pin)) { DarUI.toast('يرجى إدخال 4 أرقام للرمز السري'); return; }
+    if (!/^\d{4}$/.test(pin)) { DarUI.toast('يرجى إدخال رمز سري من 4 أرقام'); return; }
 
     const btn = document.getElementById('authSubmitBtn');
     btn.disabled = true;
@@ -82,7 +90,6 @@ window.DarApp = (function () {
     document.getElementById('headerRoleBadge').classList.toggle('hidden', !DarState.isAdmin());
     document.getElementById('navMoreLabel').textContent = DarState.isAdmin() ? 'الأدمن' : 'ملفي';
 
-    // Instant paint from cache (< 50ms!) while fresh data syncs silently
     if (DarState.loadCache()) {
       applyBranding();
       renderAll();
@@ -109,7 +116,6 @@ window.DarApp = (function () {
     const title = DarState.getSetting('عنوان_المنصة', 'دار سَرَّة');
     const sub = DarState.getSetting('الوصف_الفرعي');
     const blessing = DarState.getSetting('الدعاء');
-    const logo = DarState.getSetting('رابط_اللوقو', window.DAR_CONFIG.DEFAULT_LOGO);
 
     const setTxt = (id, t) => { const el = document.getElementById(id); if (el && t) el.textContent = t; };
     setTxt('authMainTitle', title);
@@ -117,10 +123,13 @@ window.DarApp = (function () {
     setTxt('authMainSub', sub);
     setTxt('authBlessing', blessing);
 
+    // Use the new crisp SVG emblem cleanly everywhere (avoids old mismatched square logo box)
+    const authSvg = document.getElementById('authDefaultSvg');
     const authImg = document.getElementById('authLogoImg');
-    if (authImg) authImg.src = logo || window.DAR_CONFIG.DEFAULT_LOGO;
+    if (authSvg) authSvg.classList.remove('hidden');
+    if (authImg) authImg.classList.add('hidden');
     const hdrLogo = document.getElementById('headerLogoSlot');
-    if (hdrLogo) hdrLogo.innerHTML = `<img src="${DarState.esc(logo || window.DAR_CONFIG.DEFAULT_LOGO)}" alt="${DarState.esc(title)}" onerror="this.src='${window.DAR_CONFIG.DEFAULT_LOGO}'" />`;
+    if (hdrLogo) hdrLogo.innerHTML = DEFAULT_HEADER_SVG;
 
     DarViews.BsmAi.syncFabBranding();
   }
@@ -204,12 +213,13 @@ window.DarApp = (function () {
     DarState.saveSession(null);
     document.getElementById('appView').classList.add('hidden');
     document.getElementById('authView').classList.remove('hidden');
-    document.querySelectorAll('.pin-box').forEach(b => { b.value = ''; });
+    const pinEl = document.getElementById('pinInput');
+    if (pinEl) pinEl.value = '';
   }
 
   async function boot() {
     hydrateIcons();
-    setupPinInputs();
+    setupPinInput();
     DarAPI.initEngine();
 
     const saved = DarState.loadSession();
@@ -230,6 +240,7 @@ window.DarApp = (function () {
 
   return {
     switchAuthTab,
+    togglePinVisibility,
     handleAuthSubmit,
     switchTab,
     refreshData,

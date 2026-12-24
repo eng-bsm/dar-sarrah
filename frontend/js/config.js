@@ -4,7 +4,7 @@
  */
 window.DAR_CONFIG = {
   APP_URL: 'https://eng-bsm.github.io/dar-sarrah/',
-  DEFAULT_LOGO: '../assets/dar-sarrah-logo.png',
+  DEFAULT_LOGO: '',
   CORE_MEMBERS: ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'],
 
   // 1) Supabase (Primary Realtime Engine — leave empty until ready to connect)
@@ -21,7 +21,7 @@ window.DAR_CONFIG = {
     'نص_الترحيب': 'حياكم الله في دار سَرَّة',
     'الدعاء': 'اللهم احفظ الوالدة وبارك في عمرها واجمعنا على الخير',
     'اسم_المساعد': 'BSM Ai',
-    'وصف_المساعد': 'آخر العنقود في خدمتكم',
+    'وصف_المساعد': 'مساعد دار سَرَّة الذكي',
     'ايموجي_المساعد': '🤖',
     'صورة_المساعد': ''
   }

@@ -12,6 +12,69 @@ window.DarViews.Games = (function () {
   let activeGame = 'hub'; // 'hub' | 'tahadi' | 'salfa' | 'insan' | 'wordle' | 'g2048' | 'board'
   let countdownTimer = null;
 
+  const GAME_GUIDES = {
+    wordle: {
+      title: 'تحدي الكلمة اليومي',
+      guide:
+        'فكرة لعبة «تحدي الكلمة اليومي»:\n' +
+        '1. يوجد كلمة عربية سرية مكونة من 5 حروف تتجدد يومياً لكل العائلة.\n' +
+        '2. لديك 6 محاولات فقط لاكتشافها باستخدام الكيبورد العربي بالأسفل ثم الضغط على «إدخال».\n' +
+        '3. بعد كل محاولة تتلون الحروف لمساعدتك:\n' +
+        '   • الأخضر: الحرف موجود وفي مكانه الصحيح تماماً.\n' +
+        '   • الفيروزي/الذهبي: الحرف موجود في الكلمة لكن في مكان مختلف.\n' +
+        '   • الرمادي: الحرف غير موجود في كلمة اليوم.\n' +
+        '4. عند الفوز يُحفظ سكورك وتقدر تشارك نتيجتك كمربعات ملونة في قروب الواتساب بدون حرق الكلمة!'
+    },
+    tahadi: {
+      title: 'تحدي الدار المباشر',
+      guide:
+        'فكرة لعبة «تحدي الدار المباشر» (مثل كاهوت):\n' +
+        '1. المنسق يضغط توليد 5 أسئلة جديدة (ديني / ثقافي / أمثال) فتُفتح غرفة الانتظار للجميع.\n' +
+        '2. يدخل أفراد العائلة ويضغطون «انضم للتحدي الآن».\n' +
+        '3. يطلق المنسق السؤال الأول بمؤقت 20 ثانية — كلما أسرعت بالإجابة الصحيحة زادت نقاطك (حتى 150 نقطة للسؤال).\n' +
+        '4. بعد كل سؤال يكشف المنسق الإجابة الصحيحة وترتيب المتصدرين حتى نهاية الجولة!'
+    },
+    salfa: {
+      title: 'برا السالفة العائلية',
+      guide:
+        'فكرة لعبة «برا السالفة»:\n' +
+        '1. اختاروا التصنيف واللاعبين (3 على الأقل) واختر «أونلاين» (كل شخص من جواله) أو «وضع المجلس» (بتمرير جوال واحد).\n' +
+        '2. يظهر لكل اللاعبين اسم «السالفة» السرية ما عدا شخص واحد فقط يظهر له «أنت برا السالفة»!\n' +
+        '3. اسألوا بعض أسئلة ذكية دون حرق السالفة — واللي برا السالفة يحاول يمثّل إنه فاهم ويخمّنها.\n' +
+        '4. في النهاية صوّتوا مين تتوقعون إنه برا السالفة ثم اكشفوا النتيجة!'
+    },
+    insan: {
+      title: 'إنسان حيوان نبات',
+      guide:
+        'فكرة لعبة «إنسان حيوان نبات»:\n' +
+        '1. يختار النظام حرفاً عربياً عشوائياً ويبدأ عداد 45 ثانية.\n' +
+        '2. اكتب بسرعة اسماً يبدأ بنفس الحرف لكل خانة (إنسان، حيوان، نبات، جماد، بلاد) واضغط إرسال.\n' +
+        '3. كل إجابة صحيحة تبدأ بالحرف تعطيك 10 نقاط وتُعرض إجابات الجميع للمقارنة!'
+    },
+    g2048: {
+      title: 'تحدي الأرقام 2048',
+      guide:
+        'فكرة لعبة «2048»:\n' +
+        '1. اسحب بإصبعك فوق اللوحة (يمين، يسار، فوق، تحت) أو استخدم الأسهم في الكمبيوتر.\n' +
+        '2. كل مربعين يحملان نفس الرقم يندمجان معاً ويتضاعف الرقم (2+2=4، 4+4=8... حتى تصل إلى 2048!).\n' +
+        '3. تقدمك محفوظ تلقائياً، واضغط «حفظ السكور» لتسجيل رقمك القياسي في لوحة صدارة العائلة.'
+    }
+  };
+
+  function getActiveGame() { return activeGame; }
+  function getGameGuide(key) { return GAME_GUIDES[key] || null; }
+
+  function openHelpSheet() {
+    const g = GAME_GUIDES[activeGame];
+    if (!g) return;
+    DarUI.openSheet({
+      title: `كيف تلعب «${g.title}»؟`,
+      subtitle: 'شرح مبسط وسريع',
+      html: `<div class="card card-compact" style="background:var(--bg-muted);white-space:pre-line;font-size:13.5px;line-height:1.8;">${DarState.esc(g.guide)}</div>
+             <button class="btn btn-primary btn-block" onclick="DarUI.closeSheet()">فهمت، يلا نلعب!</button>`
+    });
+  }
+
   // ================= Hub & Router =================
   function openGame(name) {
     clearTimers();
@@ -32,12 +95,16 @@ window.DarViews.Games = (function () {
       return;
     }
 
+    const hasGuide = Boolean(GAME_GUIDES[activeGame]);
     const backBar = `
       <div class="row-between">
         <button class="btn btn-soft btn-sm" onclick="DarViews.Games.openGame('hub')">→ صالة الألعاب</button>
-        <button class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
-          ${DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت مفعل'}
-        </button>
+        <div style="display:flex;gap:6px;">
+          ${hasGuide ? `<button class="btn btn-gold btn-xs" onclick="DarViews.Games.openHelpSheet()">${DarIcons.get('help', 14)} شرح اللعبة</button>` : ''}
+          <button class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
+            ${DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت'}
+          </button>
+        </div>
       </div>
     `;
 
@@ -1031,6 +1098,9 @@ window.DarViews.Games = (function () {
   });
 
   return {
+    getActiveGame,
+    getGameGuide,
+    openHelpSheet,
     openGame,
     render,
     toggleSound,

@@ -26,19 +26,23 @@
 }
 
 .btn-primary {
-  background: var(--navy-900);
+  background: linear-gradient(135deg, var(--brand-800) 0%, var(--brand-600) 100%);
   color: #FFFFFF;
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 8px 20px -8px rgba(15, 118, 110, 0.55);
 }
 
 .btn-primary:hover {
-  background: var(--navy-800);
+  filter: brightness(1.04);
 }
 
 .btn-gold {
-  background: linear-gradient(135deg, var(--gold-500) 0%, #B38632 100%);
-  color: #FFFFFF;
-  box-shadow: var(--shadow-gold);
+  background: var(--brand-50);
+  color: var(--brand-800);
+  border: 1px solid var(--border-gold);
+}
+
+.btn-gold:hover {
+  background: var(--brand-100);
 }
 
 .btn-soft {
@@ -306,19 +310,19 @@
   width: 60px;
   height: 60px;
   border-radius: 22px;
-  padding: 3px;
-  background: linear-gradient(135deg, var(--gold-500), var(--navy-700));
+  padding: 2.5px;
+  background: linear-gradient(135deg, var(--brand-600), var(--brand-400, #2DD4BF));
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .pulse-ring.live {
-  background: linear-gradient(135deg, #15804D, #22C55E);
+  background: linear-gradient(135deg, #059669, #34D399);
 }
 
 .pulse-ring.urgent {
-  background: linear-gradient(135deg, #D92D4A, #F59E0B);
+  background: linear-gradient(135deg, #E11D48, #F59E0B);
 }
 
 .pulse-ring.muted {
@@ -333,7 +337,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--navy-900);
+  color: var(--brand-800);
   font-size: 22px;
   position: relative;
 }
@@ -346,8 +350,8 @@
   height: 20px;
   padding: 0 5px;
   border-radius: var(--radius-full);
-  background: var(--navy-900);
-  color: var(--gold-400);
+  background: var(--brand-700);
+  color: #FFFFFF;
   font-size: 10px;
   font-weight: 800;
   display: flex;
@@ -359,7 +363,7 @@
 .pulse-label {
   font-size: 11px;
   font-weight: 700;
-  color: var(--navy-900);
+  color: var(--ink-800);
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -373,10 +377,10 @@
   border-radius: var(--radius-xl);
   padding: 22px 20px 20px;
   color: #FFFFFF;
-  background: linear-gradient(145deg, var(--navy-950) 0%, var(--navy-900) 55%, var(--navy-800) 100%);
-  box-shadow: var(--shadow-md);
+  background: linear-gradient(145deg, var(--brand-900) 0%, var(--brand-700) 60%, var(--brand-600) 100%);
+  box-shadow: 0 18px 36px -14px rgba(15, 118, 110, 0.45);
   overflow: hidden;
-  border: 1px solid rgba(198, 155, 70, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .hero-wallet::before {
@@ -384,10 +388,10 @@
   position: absolute;
   top: -36px;
   left: -30px;
-  width: 160px;
-  height: 160px;
+  width: 170px;
+  height: 170px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(198, 155, 70, 0.24), transparent 68%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.16), transparent 68%);
   pointer-events: none;
 }
 
@@ -401,7 +405,7 @@
 
 .hero-blessing {
   font-size: 12px;
-  color: var(--gold-400);
+  color: #CCFBF1;
   font-weight: 600;
   margin: 0 0 6px;
 }
@@ -865,30 +869,30 @@
   min-height: 220px;
   max-height: 46dvh;
   overflow-y: auto;
-  padding: 4px 2px;
+  padding: 6px 2px;
 }
 
 .chat-bubble {
   max-width: 86%;
-  padding: 11px 14px;
+  padding: 12px 15px;
   border-radius: 18px;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 13.5px;
+  line-height: 1.65;
   white-space: pre-line;
 }
 
 .chat-bubble.user {
   align-self: flex-start;
-  background: var(--navy-900);
+  background: linear-gradient(135deg, var(--brand-800), var(--brand-600));
   color: #FFFFFF;
   border-bottom-right-radius: 6px;
 }
 
 .chat-bubble.ai {
   align-self: flex-end;
-  background: var(--gold-100);
-  color: var(--navy-900);
-  border: 1px solid var(--border-gold);
+  background: var(--bg-muted);
+  color: var(--ink-900);
+  border: 1px solid var(--border-subtle);
   border-bottom-left-radius: 6px;
 }
 
@@ -905,7 +909,7 @@
 
 /* Skeleton Loader */
 .skeleton {
-  background: linear-gradient(90deg, var(--bg-muted) 25%, #F8F7F3 50%, var(--bg-muted) 75%);
+  background: linear-gradient(90deg, var(--bg-muted) 25%, #FFFFFF 50%, var(--bg-muted) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.2s infinite linear;
   border-radius: 14px;
@@ -932,11 +936,11 @@
 }
 
 .wizard-bar.active {
-  background: var(--gold-500);
+  background: var(--brand-500);
 }
 
 .wizard-bar.done {
-  background: var(--navy-900);
+  background: var(--brand-800);
 }
 
 /* Template Chips */
@@ -950,15 +954,23 @@
 .template-pill {
   padding: 8px 13px;
   border-radius: var(--radius-full);
-  background: var(--gold-100);
-  border: 1px solid var(--border-gold);
-  color: var(--navy-900);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-800);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--dur-fast), background var(--dur-fast);
+}
+
+.template-pill:hover {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-800);
 }
 
 /* Row helper */
