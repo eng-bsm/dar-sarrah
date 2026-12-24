@@ -1,0 +1,380 @@
+/**
+ * دار سَرَّة — More, Profile, Family Wrapped («حصاد الدار») & Admin Control Center
+ */
+window.DarViews = window.DarViews || {};
+
+window.DarViews.Admin = (function () {
+  function render() {
+    const el = document.getElementById('view-more');
+    if (!el || !DarState.state.currentUser) return;
+
+    const user = DarState.state.currentUser;
+    const isAdmin = DarState.isAdmin();
+    const badges = DarState.getMemberBadges(user.name);
+    const myPays = (DarState.state.data.payments || []).filter(p => p.memberName === user.name && p.status === 'معتمد');
+    const myTotal = myPays.reduce((s, p) => s + DarState.num(p.amount), 0);
+
+    const profileCard = `
+      <section class="card stack-md">
+        <div class="row-between">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div style="width:52px;height:52px;border-radius:18px;background:var(--navy-900);color:var(--gold-400);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;">
+              ${DarState.esc(user.name.slice(0, 1))}
+            </div>
+            <div>
+              <h2 style="margin:0;font-size:17px;font-weight:800;">${DarState.esc(user.name)}</h2>
+              <p class="text-xs text-muted" style="margin:2px 0 0;">${DarState.esc(user.role)} • ${DarState.esc(user.category || 'أساسي')}</p>
+            </div>
+          </div>
+          <button class="btn btn-danger-soft btn-xs" onclick="DarApp.logout()">${DarIcons.get('logout', 14)} خروج</button>
+        </div>
+
+        ${badges.length ? `
+          <div class="avatar-chip-grid">
+            ${badges.map(b => `<span class="badge badge-${b.tone}">✦ ${DarState.esc(b.label)}</span>`).join('')}
+          </div>
+        ` : ''}
+
+        <div class="grid-2">
+          <button class="btn btn-gold btn-sm" onclick="DarViews.Admin.openWrappedSheet()">
+            ${DarIcons.get('trophy', 15)} حصاد دار سَرَّة
+          </button>
+          <button class="btn btn-soft btn-sm" onclick="DarViews.Qattat.openTransferSheet()">
+            ${DarIcons.get('bank', 15)} حسابات التحويل
+          </button>
+        </div>
+        <p class="text-xs text-muted" style="margin:0;">إجمالي مشاركاتك المعتمدة في 2026: <strong style="color:var(--navy-900);">${DarState.formatMoney(myTotal)} ريال</strong> (${myPays.length} دفعة)</p>
+      </section>
+    `;
+
+    if (!isAdmin) {
+      el.innerHTML = profileCard;
+      return;
+    }
+
+    const pending = (DarState.state.data.payments || []).filter(p => p.status === 'قيد المراجعة');
+    const members = DarState.state.data.members || [];
+    const coord = DarState.getCoordinatorName();
+    const supaCfg = DarState.getSupabaseConfig();
+
+    el.innerHTML = `
+      ${profileCard}
+
+      <!-- 1. إيصالات بانتظار الاعتماد -->
+      <section class="card stack-sm">
+        <div class="row-between">
+          <h3 class="section-title">${DarIcons.get('shield', 18)} إيصالات بانتظار الاعتماد</h3>
+          <span class="badge ${pending.length ? 'badge-warning' : 'badge-success'}">${pending.length}</span>
+        </div>
+        ${pending.length === 0
+          ? '<p class="text-xs text-muted" style="margin:0;">لا توجد إيصالات معلقة حالياً ✓</p>'
+          : pending.map(p => `
+              <div class="hosp-row" style="flex-wrap:wrap;">
+                <div>
+                  <div class="font-bold text-sm">${DarState.esc(p.memberName)} • ${DarState.formatMoney(p.amount)} ر.س</div>
+                  <div class="text-xs text-muted">قطة: ${DarState.esc(p.qattaCode)} • ${DarState.esc(p.channel)}</div>
+                  ${p.receiptUrl ? `<a href="${DarState.esc(p.receiptUrl)}" target="_blank" rel="noopener" class="text-xs font-bold" style="color:var(--gold-600);text-decoration:underline;">عرض صورة الإيصال</a>` : ''}
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-success btn-xs" onclick="DarViews.Qattat.review('${p.id}','${DarState.esc(p.qattaCode)}','معتمد')">اعتماد</button>
+                  <button class="btn btn-danger-soft btn-xs" onclick="DarViews.Qattat.review('${p.id}','${DarState.esc(p.qattaCode)}','مرفوض')">رفض</button>
+                </div>
+              </div>
+            `).join('')}
+      </section>
+
+      <!-- 2. تخصيص هوية BSM Ai والمنصة -->
+      <section class="card stack-md">
+        <div>
+          <span class="badge badge-gold" style="margin-bottom:4px;">تخصيص فوري</span>
+          <h3 class="section-title">هوية «دار سَرَّة» والمساعد BSM Ai</h3>
+        </div>
+
+        <div class="hosp-row" style="flex-wrap:wrap;">
+          <div>
+            <div class="text-sm font-bold">صورة / إيموجي المساعد (BSM Ai)</div>
+            <div class="text-xs text-muted">${DarState.getSetting('صورة_المساعد') ? 'صورة مخصصة مفعلة ✓' : 'إيموجي حالي: ' + DarState.esc(DarState.getSetting('ايموجي_المساعد', '🤖'))}</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <label class="btn btn-primary btn-xs" style="cursor:pointer;">
+              رفع صورة / Memoji
+              <input type="file" accept="image/*" class="hidden" onchange="DarViews.Admin.uploadBsmAvatar(event)" />
+            </label>
+            ${DarState.getSetting('صورة_المساعد') ? `<button class="btn btn-danger-soft btn-xs" onclick="DarViews.Admin.clearBsmAvatar()">حذف</button>` : ''}
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label class="field-label">اسم المساعد</label>
+            <input id="adm_ai_name" class="input" value="${DarState.esc(DarState.getSetting('اسم_المساعد', 'BSM Ai'))}" />
+          </div>
+          <div class="field">
+            <label class="field-label">إيموجي المساعد</label>
+            <input id="adm_ai_emoji" class="input" value="${DarState.esc(DarState.getSetting('ايموجي_المساعد', '🤖'))}" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label">وصف المساعد الفرعي</label>
+          <input id="adm_ai_sub" class="input" value="${DarState.esc(DarState.getSetting('وصف_المساعد', 'آخر العنقود في خدمتكم'))}" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label class="field-label">منسق الألعاب الجماعية</label>
+            <select id="adm_coord" class="select">
+              ${(members.length ? members.map(m => m.name) : window.DAR_CONFIG.CORE_MEMBERS).map(n => `<option value="${DarState.esc(n)}" ${n === coord ? 'selected' : ''}>${DarState.esc(n)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label">جوال التحويل السريع</label>
+            <input id="adm_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('جوال_سريع'))}" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label">دعاء الوالدة</label>
+          <input id="adm_blessing" class="input" value="${DarState.esc(DarState.getSetting('الدعاء'))}" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label class="field-label">آيبان الرياض</label>
+            <input id="adm_iban1" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('آيبان_الرياض'))}" />
+          </div>
+          <div class="field">
+            <label class="field-label">آيبان الأهلي</label>
+            <input id="adm_iban2" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('آيبان_الأهلي'))}" />
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-block" onclick="DarViews.Admin.saveSettings()">حفظ جميع الإعدادات ✓</button>
+      </section>
+
+      <!-- 3. إدارة الأعضاء -->
+      <section class="card stack-sm">
+        <h3 class="section-title">${DarIcons.get('users', 18)} أعضاء دار سَرَّة (${members.length})</h3>
+        <div class="stack-sm">
+          ${members.map(m => `
+            <div class="hosp-row">
+              <div>
+                <div class="font-bold text-sm">${DarState.esc(m.name)} <span class="badge ${m.category === 'أساسي' ? 'badge-gold' : 'badge-navy'}" style="font-size:10px;">${DarState.esc(m.category)}</span></div>
+                <div class="text-xs text-muted">${DarState.esc(m.role)}${m.phone ? ' • ' + DarState.esc(m.phone) : ''}</div>
+              </div>
+              ${DarAPI.isSupabase()
+                ? `<button class="btn btn-soft btn-xs" onclick="DarViews.Admin.openEditMemberSheet(${m.id})">تعديل</button>`
+                : `<span class="text-xs text-muted">${DarState.esc(m.category)}</span>`}
+            </div>
+          `).join('')}
+        </div>
+      </section>
+
+      <!-- 4. ربط Supabase والتصدير لـ Excel -->
+      <section class="card stack-md">
+        <div class="row-between">
+          <h3 class="section-title">${DarIcons.get('settings', 18)} قاعدة البيانات والتصدير</h3>
+          <span class="badge ${DarAPI.isSupabase() ? 'badge-success' : 'badge-gold'}">${DarAPI.isSupabase() ? 'Supabase Realtime ✓' : 'Google Sheets النشط'}</span>
+        </div>
+        <p class="text-xs text-muted" style="margin:0;">
+          بمجرد إنشاء مشروعك المجاني على <strong>supabase.com</strong> وتشغيل ملفات <code>schema.sql</code> و <code>seed_2026.sql</code>، الصق الرابط والمفتاح هنا للتفعيل الفوري:
+        </p>
+        <div class="field">
+          <label class="field-label">Supabase Project URL</label>
+          <input id="adm_sb_url" class="input" dir="ltr" style="text-align:left;" value="${DarState.esc(supaCfg ? supaCfg.url : '')}" placeholder="https://xxxx.supabase.co" />
+        </div>
+        <div class="field">
+          <label class="field-label">Supabase Anon Key</label>
+          <input id="adm_sb_key" class="input" dir="ltr" style="text-align:left;" value="${DarState.esc(supaCfg ? supaCfg.anonKey : '')}" placeholder="eyJhbGci..." />
+        </div>
+        <div class="grid-2">
+          <button class="btn btn-success btn-sm" onclick="DarViews.Admin.connectSupabase()">حفظ وتفعيل Supabase</button>
+          <button class="btn btn-soft btn-sm" onclick="DarViews.Admin.exportCsv()">${DarIcons.get('download', 14)} تصدير Excel</button>
+        </div>
+      </section>
+    `;
+  }
+
+  async function uploadBsmAvatar(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    DarUI.toast('جاري تجهيز أفاتار BSM Ai...');
+    try {
+      const { dataUrl } = await DarState.compressImage(file, 256, 0.85);
+      const url = await DarAPI.uploadMedia(dataUrl, 'avatars', 'bsm-ai-avatar.jpg');
+      await DarAPI.saveSettings({ 'صورة_المساعد': url });
+      DarViews.BsmAi.syncFabBranding();
+      render();
+      DarUI.toast('تم تحديث صورة BSM Ai بنجاح ✓');
+    } catch (err) {
+      DarUI.toast('تعذر رفع الصورة');
+    }
+  }
+
+  async function clearBsmAvatar() {
+    await DarAPI.saveSettings({ 'صورة_المساعد': '' });
+    DarViews.BsmAi.syncFabBranding();
+    render();
+    DarUI.toast('تمت العودة للإيموجي');
+  }
+
+  async function saveSettings() {
+    const payload = {
+      'اسم_المساعد': (document.getElementById('adm_ai_name')?.value || 'BSM Ai').trim(),
+      'ايموجي_المساعد': (document.getElementById('adm_ai_emoji')?.value || '🤖').trim(),
+      'وصف_المساعد': (document.getElementById('adm_ai_sub')?.value || '').trim(),
+      'منسق_الالعاب': (document.getElementById('adm_coord')?.value || 'بسام').trim(),
+      'جوال_سريع': (document.getElementById('adm_phone')?.value || '').trim(),
+      'الدعاء': (document.getElementById('adm_blessing')?.value || '').trim(),
+      'آيبان_الرياض': (document.getElementById('adm_iban1')?.value || '').trim(),
+      'آيبان_الأهلي': (document.getElementById('adm_iban2')?.value || '').trim()
+    };
+    await DarAPI.saveSettings(payload);
+    DarViews.BsmAi.syncFabBranding();
+    DarUI.playSound('correct');
+    DarUI.toast('تم حفظ الإعدادات بنجاح ✓');
+    DarApp.renderAll();
+  }
+
+  function openEditMemberSheet(memberId) {
+    const m = (DarState.state.data.members || []).find(x => String(x.id) === String(memberId));
+    if (!m) return;
+    DarUI.openSheet({
+      title: `تعديل بيانات ${m.name}`,
+      html: `
+        <div class="stack-md">
+          <div class="field">
+            <label class="field-label">الفئة</label>
+            <select id="em_cat" class="select">
+              <option value="أساسي" ${m.category === 'أساسي' ? 'selected' : ''}>أساسي</option>
+              <option value="مشارك" ${m.category === 'مشارك' ? 'selected' : ''}>مشارك</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label">رقم الجوال</label>
+            <input id="em_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(m.phone || '')}" placeholder="05xxxxxxxx" />
+          </div>
+          <div class="field">
+            <label class="field-label">تغيير الرمز السري (اختياري — 4 أرقام)</label>
+            <input id="em_pin" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="اتركه فارغاً للإبقاء على الحالي" />
+          </div>
+          <button class="btn btn-primary btn-block" onclick="DarViews.Admin.saveMemberEdit(${m.id})">حفظ التعديلات</button>
+        </div>
+      `
+    });
+  }
+
+  async function saveMemberEdit(memberId) {
+    const category = document.getElementById('em_cat').value;
+    const phone = document.getElementById('em_phone').value.trim();
+    const newPin = document.getElementById('em_pin').value.trim();
+    try {
+      await DarAPI.updateMember(memberId, { category, phone });
+      if (newPin) await DarAPI.resetMemberPin(memberId, newPin);
+      DarUI.closeSheet();
+      DarUI.toast('تم تحديث بيانات العضو ✓');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر التحديث');
+    }
+  }
+
+  async function connectSupabase() {
+    const url = (document.getElementById('adm_sb_url')?.value || '').trim();
+    const key = (document.getElementById('adm_sb_key')?.value || '').trim();
+    if (!url || !key) {
+      DarState.setSupabaseConfig('', '');
+      DarAPI.unsubscribeRealtime();
+      DarAPI.initEngine();
+      DarUI.toast('تمت العودة لوضع Google Sheets');
+      await DarApp.refreshData(false);
+      return;
+    }
+    DarState.setSupabaseConfig(url, key);
+    DarAPI.initEngine();
+    DarUI.toast('جاري الاتصال بـ Supabase Realtime...');
+    try {
+      await DarApp.refreshData(false);
+      DarAPI.subscribeRealtime(() => DarApp.debouncedRealtimeRefresh());
+      DarUI.celebrate();
+      DarUI.toast('تم التفعيل بنجاح! المنصة الآن تعمل بـ Supabase Realtime 🚀');
+    } catch (err) {
+      DarState.setSupabaseConfig('', '');
+      DarAPI.initEngine();
+      DarUI.toast('تعذر الاتصال، تأكد من الرابط والمفتاح وتشغيل schema.sql');
+    }
+  }
+
+  function exportCsv() {
+    const pays = DarState.state.data.payments || [];
+    const qMap = {};
+    (DarState.state.data.qattat || []).forEach(q => { qMap[q.code] = q.title; });
+    const rows = [['القطة', 'اسم القطة', 'العضو', 'المبلغ', 'القناة', 'الحالة', 'التاريخ']];
+    pays.forEach(p => {
+      rows.push([p.qattaCode, qMap[p.qattaCode] || '', p.memberName, p.amount, p.channel, p.status, p.paidAt]);
+    });
+    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `dar-sarrah-2026-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    DarUI.toast('تم تصدير ملف Excel (CSV) بنجاح ✓');
+  }
+
+  function openWrappedSheet() {
+    const user = DarState.state.currentUser;
+    const allPays = (DarState.state.data.payments || []).filter(p => p.status === 'معتمد');
+    const grandTotal = allPays.reduce((s, p) => s + DarState.num(p.amount), 0);
+    const myPays = allPays.filter(p => p.memberName === user.name);
+    const myTotal = myPays.reduce((s, p) => s + DarState.num(p.amount), 0);
+    const qCount = (DarState.state.data.qattat || []).length;
+    const badges = DarState.getMemberBadges(user.name);
+    const topGamer = (DarState.state.data.games || []).slice().sort((a, b) => DarState.num(b.score) - DarState.num(a.score))[0];
+
+    const shareText = `✨ حصاد دار سَرَّة 2026 ✨\nأنجزنا ${qCount} قطة عائلية بإجمالي ${DarState.formatMoney(grandTotal)} ريال للبر والتكافل 🌿\nمساهمتي (${user.name}): ${DarState.formatMoney(myTotal)} ريال\nاللهم احفظ الوالدة وبارك في عمرها\n${window.DAR_CONFIG.APP_URL}`;
+
+    DarUI.openSheet({
+      title: 'حصاد دار سَرَّة • 2026',
+      subtitle: 'ملخص إنجازات العائلة في البر والتواصل',
+      html: `
+        <div class="hero-wallet" style="text-align:center;">
+          <p class="hero-blessing" style="margin-bottom:8px;">✨ حصاد دار سَرَّة السنوي ✨</p>
+          <h2 style="margin:0 0 6px;font-size:28px;font-weight:800;">${DarState.formatMoney(grandTotal)} <small style="font-size:14px;">ريال</small></h2>
+          <p style="margin:0 0 16px;font-size:12.5px;color:rgba(255,255,255,0.78);">إجمالي قطات الخير والبر عبر ${qCount} قطة مكتملة</p>
+          <div class="hero-metrics">
+            <div class="hero-metric">
+              <span class="hero-metric-lbl">مساهمتك</span>
+              <span class="hero-metric-val">${DarState.formatMoney(myTotal)}</span>
+            </div>
+            <div class="hero-metric">
+              <span class="hero-metric-lbl">دفعاتك</span>
+              <span class="hero-metric-val">${myPays.length} دفعة</span>
+            </div>
+            <div class="hero-metric">
+              <span class="hero-metric-lbl">نجم الألعاب</span>
+              <span class="hero-metric-val">${topGamer ? DarState.esc(topGamer.memberName) : '—'}</span>
+            </div>
+          </div>
+          ${badges.length ? `<div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:14px;">${badges.map(b => `<span class="badge" style="background:rgba(198,155,70,0.22);color:var(--gold-400);">✦ ${DarState.esc(b.label)}</span>`).join('')}</div>` : ''}
+        </div>
+
+        <button class="btn btn-whatsapp btn-block" onclick="DarUI.openWhatsappShare(${JSON.stringify(shareText).replace(/"/g, '&quot;')})">
+          ${DarIcons.get('whatsapp', 16)} مشاركة بطاقة الحصاد في قروب العائلة
+        </button>
+      `
+    });
+  }
+
+  return {
+    render,
+    uploadBsmAvatar,
+    clearBsmAvatar,
+    saveSettings,
+    openEditMemberSheet,
+    saveMemberEdit,
+    connectSupabase,
+    exportCsv,
+    openWrappedSheet
+  };
+})();

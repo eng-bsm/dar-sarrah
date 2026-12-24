@@ -1,0 +1,28 @@
+name: Supabase Free Tier Keep-Alive
+
+on:
+  schedule:
+    # Twice weekly (Sunday & Wednesday at 09:00 UTC) so Free Tier never hits the 7-day inactivity pause
+    - cron: '0 9 * * 0,3'
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase keepalive RPC
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Supabase secrets not configured yet — skipping ping cleanly."
+            exit 0
+          fi
+          curl --fail-with-body -sS -X POST "${SUPABASE_URL}/rest/v1/rpc/dar_keepalive" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{}'
+          echo ""
+          echo "Supabase keep-alive succeeded!"

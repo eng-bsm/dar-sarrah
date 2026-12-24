@@ -1,0 +1,1056 @@
+/**
+ * دار سَرَّة — Modern Game Hub & Live Multiplayer + Solo Games
+ * 1) تحدي الدار Live (Kahoot-style Realtime Quiz)
+ * 2) برا السالفة العائلية (Online Realtime + وضع المجلس جوال واحد)
+ * 3) إنسان حيوان نبات (45s Synchronized Sprint)
+ * 4) تحدي الكلمة اليومي (Arabic 5-letter Wordle + WhatsApp Share Grid)
+ * 5) لعبة 2048 المطوّرة (Full Touch Swipe + Auto-Save)
+ */
+window.DarViews = window.DarViews || {};
+
+window.DarViews.Games = (function () {
+  let activeGame = 'hub'; // 'hub' | 'tahadi' | 'salfa' | 'insan' | 'wordle' | 'g2048' | 'board'
+  let countdownTimer = null;
+
+  // ================= Hub & Router =================
+  function openGame(name) {
+    clearTimers();
+    activeGame = name;
+    render();
+  }
+
+  function clearTimers() {
+    if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+  }
+
+  function render() {
+    const el = document.getElementById('view-games');
+    if (!el || !DarState.state.currentUser) return;
+
+    if (activeGame === 'hub') {
+      el.innerHTML = renderHub();
+      return;
+    }
+
+    const backBar = `
+      <div class="row-between">
+        <button class="btn btn-soft btn-sm" onclick="DarViews.Games.openGame('hub')">→ صالة الألعاب</button>
+        <button class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
+          ${DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت مفعل'}
+        </button>
+      </div>
+    `;
+
+    if (activeGame === 'tahadi') {
+      el.innerHTML = backBar + renderTahadi();
+      startTahadiCountdownIfNeeded();
+    } else if (activeGame === 'salfa') {
+      el.innerHTML = backBar + renderSalfa();
+    } else if (activeGame === 'insan') {
+      el.innerHTML = backBar + renderInsan();
+      startInsanCountdownIfNeeded();
+    } else if (activeGame === 'wordle') {
+      el.innerHTML = backBar + renderWordle();
+    } else if (activeGame === 'g2048') {
+      el.innerHTML = backBar + render2048();
+      bind2048Swipe();
+    } else if (activeGame === 'board') {
+      el.innerHTML = backBar + renderLeaderboard();
+    }
+  }
+
+  function toggleSound() {
+    DarState.state.soundMuted = !DarState.state.soundMuted;
+    render();
+  }
+
+  function topOf(gameKey) {
+    const list = (DarState.state.data.games || [])
+      .filter(g => g.game === gameKey)
+      .sort((a, b) => DarState.num(b.score) - DarState.num(a.score));
+    return list[0] || null;
+  }
+
+  function renderHub() {
+    const rooms = DarState.state.data.gameRooms || {};
+    const tahadiLive = rooms.tahadi && rooms.tahadi.status && rooms.tahadi.status !== 'idle' && rooms.tahadi.status !== 'finished';
+    const salfaLive = rooms.salfa && rooms.salfa.status && rooms.salfa.status !== 'idle' && rooms.salfa.status !== 'finished';
+    const insanLive = rooms.insan && rooms.insan.status && rooms.insan.status !== 'idle' && rooms.insan.status !== 'finished';
+    const topTahadi = topOf('تحدي الدار');
+    const top2048 = topOf('لعبة 2048');
+    const topWordle = topOf('الكلمة اليومية');
+
+    return `
+      <div class="row-between">
+        <div>
+          <h2 style="margin:0;font-size:19px;font-weight:800;">صالة ألعاب دار سَرَّة</h2>
+          <p class="text-xs text-muted" style="margin:2px 0 0;">ألعاب جماعية حية + تحديات يومية للعائلة</p>
+        </div>
+        <button class="btn btn-gold btn-sm" onclick="DarViews.Games.openGame('board')">
+          ${DarIcons.get('trophy', 15)}
+          <span>الصدارة</span>
+        </button>
+      </div>
+
+      <!-- شريط الأبطال الحاليين -->
+      <div class="template-strip no-scrollbar">
+        <span class="template-pill">🏆 تحدي الدار: ${topTahadi ? `${DarState.esc(topTahadi.memberName)} (${topTahadi.score})` : 'بانتظار البطل'}</span>
+        <span class="template-pill">🧩 الكلمة اليومية: ${topWordle ? `${DarState.esc(topWordle.memberName)} (${topWordle.score})` : 'جديدة اليوم'}</span>
+        <span class="template-pill">🔢 2048: ${top2048 ? `${DarState.esc(top2048.memberName)} (${top2048.score})` : '—'}</span>
+      </div>
+
+      <!-- بطاقات الألعاب المصممة -->
+      <div class="game-hub-grid">
+        <button class="game-cover wide theme-tahadi" onclick="DarViews.Games.openGame('tahadi')">
+          <div class="row-between">
+            <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">جماعية حية • Kahoot</span>
+            ${tahadiLive ? '<span class="badge badge-success">● جولة شغالة الآن</span>' : `<span class="text-xs" style="color:var(--gold-400);">المنسق: ${DarState.esc(DarState.getCoordinatorName())}</span>`}
+          </div>
+          <div>
+            <h3 style="margin:0 0 4px;font-size:20px;font-weight:800;">تحدي الدار المباشر</h3>
+            <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.78);">غرفة انتظار حية، مؤقت متزامن، أسئلة متجددة بـ BSM Ai، ومنصة تتويج!</p>
+          </div>
+        </button>
+
+        <button class="game-cover theme-salfa" onclick="DarViews.Games.openGame('salfa')">
+          <div class="row-between">
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">جماعية / مجلس</span>
+            ${salfaLive ? '<span class="badge badge-success">حي</span>' : ''}
+          </div>
+          <div>
+            <h3 style="margin:0 0 4px;font-size:16px;font-weight:800;">برا السالفة</h3>
+            <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.82);">اكشفوا مين اللي ما يدري وش السالفة! أونلاين أو بجوال واحد</p>
+          </div>
+        </button>
+
+        <button class="game-cover theme-insan" onclick="DarViews.Games.openGame('insan')">
+          <div class="row-between">
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">45 ثانية</span>
+            ${insanLive ? '<span class="badge badge-success">حي</span>' : ''}
+          </div>
+          <div>
+            <h3 style="margin:0 0 4px;font-size:16px;font-weight:800;">إنسان حيوان نبات</h3>
+            <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.82);">حرف عشوائي وسباق سريع مع احتساب النقاط تلقائياً</p>
+          </div>
+        </button>
+
+        <button class="game-cover theme-wordle" onclick="DarViews.Games.openGame('wordle')">
+          <div class="row-between">
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">يومي • 5 حروف</span>
+          </div>
+          <div>
+            <h3 style="margin:0 0 4px;font-size:16px;font-weight:800;">الكلمة اليومية</h3>
+            <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.82);">كلمة عربية جديدة كل يوم وشارك مربعاتك بالواتساب!</p>
+          </div>
+        </button>
+
+        <button class="game-cover theme-2048" onclick="DarViews.Games.openGame('g2048')">
+          <div class="row-between">
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">سحب باللمس</span>
+          </div>
+          <div>
+            <h3 style="margin:0 0 4px;font-size:16px;font-weight:800;">تحدي 2048</h3>
+            <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.82);">تحكم سلس بالسحب باللمس مع حفظ تلقائي لتقدمك</p>
+          </div>
+        </button>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // 1) تحدي الدار Live (Kahoot-style Realtime Quiz)
+  // =========================================================================
+  function renderTahadi() {
+    const me = DarState.state.currentUser.name;
+    const isMgr = DarState.canManageGames();
+    const room = (DarState.state.data.gameRooms || {}).tahadi || { status: 'idle', state: {} };
+    const st = room.state || {};
+    const status = room.status || (st.active ? 'playing' : 'idle');
+    const players = Array.isArray(st.players) ? st.players : [];
+    const questions = Array.isArray(st.questions) ? st.questions : [];
+    const idx = Number(st.currentIndex || 0);
+    const answers = st.answers || {}; // { qIdx: { memberName: { chosenIdx, points } } }
+    const scores = st.scores || {}; // { memberName: totalPoints }
+
+    const hostControls = isMgr ? `
+      <div class="card stack-sm" style="background:var(--gold-50);border-color:var(--border-gold);">
+        <div class="row-between">
+          <span class="text-xs font-extrabold" style="color:var(--gold-600);">لوحة تحكم المنسق (${DarState.esc(DarState.getCoordinatorName())})</span>
+          <span class="badge badge-navy">${questions.length} أسئلة جاهزة</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-xs" onclick="DarViews.Games.tahadiGenerate('أسئلة دينية وسيرة نبوية')">توليد ديني</button>
+          <button class="btn btn-primary btn-xs" onclick="DarViews.Games.tahadiGenerate('ثقافة عامة وتاريخ وأدب')">توليد ثقافي</button>
+          <button class="btn btn-primary btn-xs" onclick="DarViews.Games.tahadiGenerate('أمثال شعبية سعودية وألغاز ذكية')">أمثال وألغاز</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${questions.length ? `<button class="btn btn-success btn-xs" onclick="DarViews.Games.tahadiLaunchNext()">${status === 'playing' || status === 'reveal' ? 'السؤال التالي ←' : 'إطلاق الجولة الآن'}</button>` : ''}
+          ${status === 'playing' ? `<button class="btn btn-gold btn-xs" onclick="DarViews.Games.tahadiReveal()">كشف الإجابة والترتيب</button>` : ''}
+          ${status !== 'idle' ? `<button class="btn btn-danger-soft btn-xs" onclick="DarViews.Games.tahadiEnd()">إنهاء واعتماد النقاط</button>` : ''}
+        </div>
+      </div>
+    ` : '';
+
+    let stage = '';
+    if (status === 'idle') {
+      stage = `
+        <div class="card" style="text-align:center;padding:28px 18px;">
+          <h3 style="margin:0 0 6px;font-size:17px;">غرفة «تحدي الدار» بانتظار المنسق</h3>
+          <p class="text-xs text-muted" style="margin:0;">المنسق (${DarState.esc(DarState.getCoordinatorName())}) يولّد الأسئلة ويطلق الغرفة لتظهر للجميع لحظياً!</p>
+        </div>
+      `;
+    } else if (status === 'lobby') {
+      const joined = players.includes(me);
+      stage = `
+        <div class="card stack-md" style="text-align:center;">
+          <span class="badge badge-success" style="margin:0 auto;">غرفة الانتظار مفتوحة 🟢</span>
+          <h3 style="margin:0;font-size:18px;">الأسئلة جاهزة (${questions.length} أسئلة)</h3>
+          <div class="avatar-chip-grid" style="justify-content:center;">
+            ${players.map(p => `<span class="avatar-chip selected"><span class="avatar-dot">${DarState.esc(p.slice(0, 1))}</span>${DarState.esc(p)}</span>`).join('') || '<span class="text-xs text-muted">كن أول المنضمين!</span>'}
+          </div>
+          ${!joined
+            ? `<button class="btn btn-gold btn-block" onclick="DarViews.Games.tahadiJoin()">انضم للتحدي الآن ✓</button>`
+            : `<p class="text-xs font-bold" style="color:var(--success-700);margin:0;">أنت داخل الغرفة ✓ بانتظار المنسق يضغط «إطلاق الجولة»</p>`}
+        </div>
+      `;
+    } else if (status === 'playing' || status === 'reveal') {
+      const qObj = questions[idx];
+      const qAnswers = answers[idx] || {};
+      const myAns = qAnswers[me];
+      const isReveal = status === 'reveal';
+      const duration = Number(st.durationSec || 20);
+      const elapsed = Math.floor((Date.now() - Number(st.startedAtMs || Date.now())) / 1000);
+      const rem = Math.max(0, duration - elapsed);
+      const answeredCount = Object.keys(qAnswers).length;
+
+      const sortedBoard = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+
+      stage = qObj ? `
+        <div class="card stack-md">
+          <div class="row-between">
+            <span class="badge badge-navy">السؤال ${idx + 1} من ${questions.length}</span>
+            <span id="tahadiTimer" class="badge ${isReveal ? 'badge-success' : 'badge-warning'}">${isReveal ? 'تم كشف الإجابة' : `⏱ ${rem} ث`}</span>
+          </div>
+
+          <h3 style="margin:0;font-size:17px;line-height:1.5;">${DarState.esc(qObj.q)}</h3>
+
+          <div class="stack-sm">
+            ${(qObj.options || []).map((opt, oIdx) => {
+              const isCorrect = oIdx === Number(qObj.answerIndex);
+              const isChosen = myAns && myAns.chosenIdx === oIdx;
+              let style = 'background:var(--bg-subtle);border:1.5px solid var(--border-subtle);color:var(--navy-900);';
+              if (isReveal && isCorrect) style = 'background:var(--success-100);border:2px solid var(--success-600);color:var(--success-700);';
+              else if (isReveal && isChosen && !isCorrect) style = 'background:var(--danger-100);border:2px solid var(--danger-600);color:var(--danger-700);';
+              else if (isChosen) style = 'background:var(--navy-900);border:2px solid var(--navy-900);color:#FFFFFF;';
+              return `
+                <button ${myAns || isReveal || rem === 0 ? 'disabled' : ''} onclick="DarViews.Games.tahadiAnswer(${idx}, ${oIdx}, ${Number(qObj.answerIndex)}, ${duration})"
+                  style="width:100%;text-align:right;padding:13px 15px;border-radius:14px;font-weight:700;font-size:13.5px;${style}">
+                  ${DarState.esc(opt)} ${isReveal && isCorrect ? ' ✓' : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="row-between text-xs text-muted">
+            <span>أجاب الآن: <strong style="color:var(--navy-900);">${answeredCount}</strong> لاعب</span>
+            ${myAns ? `<span style="color:var(--success-700);font-weight:700;">تم تسجيل إجابتك ✓</span>` : ''}
+          </div>
+
+          ${isReveal ? `
+            <div class="card card-compact" style="background:var(--gold-100);border-color:var(--border-gold);">
+              <p class="text-xs font-extrabold" style="margin:0 0 8px;color:var(--gold-600);">ترتيب الجولة حتى الآن:</p>
+              <div class="avatar-chip-grid">
+                ${sortedBoard.map(([n, sc], i) => `<span class="badge ${i === 0 ? 'badge-gold' : 'badge-navy'}">${i === 0 ? '🥇' : i === 1 ? '🥈' : '•'} ${DarState.esc(n)}: ${sc}</span>`).join('') || '<span class="text-xs text-muted">لا نقاط بعد</span>'}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      ` : '';
+    }
+
+    return `<div class="stack-md">${hostControls}${stage}</div>`;
+  }
+
+  function startTahadiCountdownIfNeeded() {
+    const room = (DarState.state.data.gameRooms || {}).tahadi;
+    if (!room || room.status !== 'playing') return;
+    const st = room.state || {};
+    const duration = Number(st.durationSec || 20);
+    countdownTimer = setInterval(() => {
+      const rem = Math.max(0, duration - Math.floor((Date.now() - Number(st.startedAtMs || Date.now())) / 1000));
+      const badge = document.getElementById('tahadiTimer');
+      if (badge) badge.textContent = `⏱ ${rem} ث`;
+      if (rem <= 0) clearTimers();
+    }, 500);
+  }
+
+  async function tahadiGenerate(topic) {
+    DarUI.toast('BSM Ai يجهّز 5 أسئلة جديدة...');
+    const res = await DarAPI.askBsmAi({ mode: 'quizGen', topic, count: 5 });
+    const qs = res && res.quiz && res.quiz.questions;
+    if (!Array.isArray(qs) || !qs.length) { DarUI.toast('تعذر توليد الأسئلة'); return; }
+    await DarAPI.saveGameRoom('tahadi', 'lobby', {
+      topic,
+      questions: qs,
+      players: [DarState.state.currentUser.name],
+      currentIndex: -1,
+      durationSec: 20,
+      answers: {},
+      scores: {}
+    });
+    DarUI.playSound('correct');
+    DarUI.toast('الغرفة مفتوحة الآن! خلّ العائلة ينضمون ثم اضغط «إطلاق الجولة»');
+    render();
+  }
+
+  async function tahadiJoin() {
+    const room = (DarState.state.data.gameRooms || {}).tahadi || { status: 'lobby', state: {} };
+    const st = Object.assign({}, room.state || {});
+    const players = Array.isArray(st.players) ? st.players.slice() : [];
+    const me = DarState.state.currentUser.name;
+    if (!players.includes(me)) players.push(me);
+    st.players = players;
+    await DarAPI.saveGameRoom('tahadi', room.status || 'lobby', st);
+    DarUI.playSound('point');
+    render();
+  }
+
+  async function tahadiLaunchNext() {
+    const room = (DarState.state.data.gameRooms || {}).tahadi || { state: {} };
+    const st = Object.assign({}, room.state || {});
+    const nextIdx = Number(st.currentIndex ?? -1) + 1;
+    if (nextIdx >= (st.questions || []).length) {
+      await tahadiEnd();
+      return;
+    }
+    st.currentIndex = nextIdx;
+    st.startedAtMs = Date.now();
+    st.active = true;
+    await DarAPI.saveGameRoom('tahadi', 'playing', st);
+    DarUI.playSound('fanfare');
+    render();
+  }
+
+  async function tahadiAnswer(qIdx, chosenIdx, correctIdx, durationSec) {
+    const room = (DarState.state.data.gameRooms || {}).tahadi;
+    if (!room) return;
+    const st = Object.assign({}, room.state || {});
+    const me = DarState.state.currentUser.name;
+    const answers = Object.assign({}, st.answers || {});
+    const qMap = Object.assign({}, answers[qIdx] || {});
+    if (qMap[me]) return;
+
+    const rem = Math.max(0, durationSec - Math.floor((Date.now() - Number(st.startedAtMs || Date.now())) / 1000));
+    const pts = chosenIdx === correctIdx ? 100 + Math.round((rem / Math.max(1, durationSec)) * 50) : 0;
+    qMap[me] = { chosenIdx, points: pts };
+    answers[qIdx] = qMap;
+    const scores = Object.assign({}, st.scores || {});
+    scores[me] = Number(scores[me] || 0) + pts;
+
+    st.answers = answers;
+    st.scores = scores;
+    await DarAPI.saveGameRoom('tahadi', 'playing', st);
+    DarUI.playSound(pts > 0 ? 'correct' : 'wrong');
+    DarUI.toast(pts > 0 ? `إجابة صحيحة! +${pts} نقطة` : 'تم تسجيل إجابتك — انتظر الكشف');
+    render();
+  }
+
+  async function tahadiReveal() {
+    const room = (DarState.state.data.gameRooms || {}).tahadi;
+    if (!room) return;
+    await DarAPI.saveGameRoom('tahadi', 'reveal', room.state || {});
+    DarUI.playSound('fanfare');
+    render();
+  }
+
+  async function tahadiEnd() {
+    const room = (DarState.state.data.gameRooms || {}).tahadi;
+    const scores = (room && room.state && room.state.scores) || {};
+    const me = DarState.state.currentUser.name;
+    if (scores[me] > 0) {
+      await DarAPI.saveGameScore('تحدي الدار', scores[me], 'جولة جماعية');
+    }
+    await DarAPI.saveGameRoom('tahadi', 'idle', { active: false });
+    DarUI.celebrate();
+    DarUI.toast('انتهت جولة «تحدي الدار» وتم حفظ النتائج!');
+    await DarApp.refreshData(false);
+    render();
+  }
+
+  // =========================================================================
+  // 2) لعبة «برا السالفة» العائلية (Online Realtime + وضع المجلس جوال واحد)
+  // =========================================================================
+  const SALFA_PACKS = {
+    'أكلات شعبية': ['كبسة حاشي', 'جريش', 'مرقوق', 'قرصان', 'مندي لحم', 'مقلقل', 'معصوب', 'عريكة', 'كليجا', 'مطازيز'],
+    'أشياء بالبيت': ['دلة القهوة', 'المبخرة', 'المكيف', 'ثلاجة المطبخ', 'الكنبة', 'الريموت', 'السجادة', 'الفرن'],
+    'أماكن وطلعات': ['البر والكشتة', 'الكورنيش', 'الاستراحة', 'السوق الشعبي', 'مكة المكرمة', 'أبها', 'العلا'],
+    'أجواء العائلة': ['عيد الفطر', 'ليلة رمضان', 'القهوة بعد المغرب', 'عزيمة الخميس', 'القطة الشهرية', 'تجهيز السفر']
+  };
+  let majlisRevealIdx = -1;
+  let majlisSecretShown = false;
+
+  function renderSalfa() {
+    const me = DarState.state.currentUser.name;
+    const room = (DarState.state.data.gameRooms || {}).salfa || { status: 'idle', state: {} };
+    const st = room.state || {};
+    const status = room.status || 'idle';
+
+    if (status === 'idle') {
+      const members = (DarState.state.data.members || []).length
+        ? DarState.state.data.members.map(m => m.name)
+        : window.DAR_CONFIG.CORE_MEMBERS;
+      return `
+        <div class="card stack-md">
+          <div>
+            <span class="badge badge-gold">برا السالفة العائلية</span>
+            <h3 style="margin:6px 0 4px;font-size:18px;">ابدأ جولة «برا السالفة»</h3>
+            <p class="text-xs text-muted" style="margin:0;">واحد منكم ما يعرف السالفة والباقين يسألون بعض عشان يكشفونه!</p>
+          </div>
+
+          <div class="field">
+            <label class="field-label">اختر التصنيف</label>
+            <select id="salfaPackSelect" class="select">
+              ${Object.keys(SALFA_PACKS).map(k => `<option value="${DarState.esc(k)}">${DarState.esc(k)}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field-label">اللاعبون المشاركون (اختر 3 على الأقل)</label>
+            <div class="avatar-chip-grid" id="salfaPlayersBox">
+              ${members.map(n => `
+                <label class="avatar-chip selected" style="cursor:pointer;">
+                  <input type="checkbox" class="salfa-cb hidden" value="${DarState.esc(n)}" checked onchange="this.parentElement.classList.toggle('selected', this.checked)" />
+                  <span class="avatar-dot">${DarState.esc(n.slice(0, 1))}</span>
+                  <span>${DarState.esc(n)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <button class="btn btn-primary" onclick="DarViews.Games.startSalfa('online')">بدء أونلاين (كلٍ بجواله)</button>
+            <button class="btn btn-gold" onclick="DarViews.Games.startSalfa('majlis')">وضع المجلس (جوال واحد)</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Majlis Pass-the-Phone Mode
+    if (st.mode === 'majlis') {
+      const players = st.players || [];
+      if (majlisRevealIdx >= 0 && majlisRevealIdx < players.length) {
+        const curPlayer = players[majlisRevealIdx];
+        const isOut = curPlayer === st.outsider;
+        return `
+          <div class="card stack-md" style="text-align:center;padding:28px 18px;">
+            <span class="badge badge-gold" style="margin:0 auto;">مرّر الجوال إلى (${majlisRevealIdx + 1}/${players.length})</span>
+            <h2 style="margin:0;font-size:24px;">${DarState.esc(curPlayer)}</h2>
+            ${majlisSecretShown
+              ? `<div class="card" style="background:${isOut ? 'var(--danger-100)' : 'var(--success-100)'};">
+                   <p style="margin:0;font-size:18px;font-weight:800;color:${isOut ? 'var(--danger-700)' : 'var(--success-700)'};">
+                     ${isOut ? 'أنت برا السالفة! 🤫 مثّل إنك فاهم!' : `السالفة هي: «${DarState.esc(st.word)}»`}
+                   </p>
+                 </div>
+                 <button class="btn btn-primary btn-block" onclick="DarViews.Games.nextMajlisPlayer()">أخفِ ومرّر للي بعده ←</button>`
+              : `<button class="btn btn-gold btn-block" onclick="DarViews.Games.showMajlisSecret()">أنا ${DarState.esc(curPlayer)} — اكشف بطاقتي</button>`}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="card stack-md" style="text-align:center;">
+          <span class="badge badge-success" style="margin:0 auto;">بدأ وقت الأسئلة في المجلس!</span>
+          <p class="text-sm" style="margin:0;">التصنيف: <strong>${DarState.esc(st.pack)}</strong></p>
+          <p class="text-xs text-muted" style="margin:0;">كل شخص يسأل اللي جنبه سؤال ذكي بدون ما يحرق السالفة، ثم صوّتوا مين برا السالفة!</p>
+          ${status === 'reveal'
+            ? `<div class="card" style="background:var(--gold-100);border-color:var(--border-gold);">
+                 <p class="font-extrabold" style="margin:0 0 4px;font-size:17px;">اللي برا السالفة هو: ${DarState.esc(st.outsider)} 🕵️</p>
+                 <p class="text-sm" style="margin:0;">والسالفة كانت: <strong>«${DarState.esc(st.word)}»</strong></p>
+               </div>`
+            : `<button class="btn btn-gold btn-block" onclick="DarViews.Games.revealSalfa()">كشف مين برا السالفة!</button>`}
+          <button class="btn btn-soft btn-block" onclick="DarViews.Games.endSalfa()">جولة جديدة</button>
+        </div>
+      `;
+    }
+
+    // Online Realtime Mode (each member sees ONLY their own secret card!)
+    const isOut = me === st.outsider;
+    const inGame = (st.players || []).includes(me);
+    const votes = st.votes || {};
+    const myVote = votes[me] || '';
+
+    return `
+      <div class="card stack-md">
+        <div class="row-between">
+          <span class="badge badge-gold">برا السالفة • أونلاين</span>
+          <span class="badge badge-navy">${DarState.esc(st.pack)}</span>
+        </div>
+
+        ${inGame ? `
+          <div class="card card-compact" style="text-align:center;background:${isOut ? 'var(--danger-100)' : 'var(--success-100)'};">
+            <p class="text-xs font-bold" style="margin:0 0 4px;">بطاقتك السرية (لا تظهر لغيرك):</p>
+            <p style="margin:0;font-size:18px;font-weight:800;color:${isOut ? 'var(--danger-700)' : 'var(--success-700)'};">
+              ${isOut ? 'أنت «برا السالفة»! 🤫 اسأل وحاول تخمّنها!' : `السالفة: «${DarState.esc(st.word)}»`}
+            </p>
+          </div>
+        ` : '<p class="text-xs text-muted">أنت مشاهد في هذه الجولة.</p>'}
+
+        <div class="stack-sm">
+          <span class="text-xs font-bold text-muted">التصويت (من تتوقع أنه برا السالفة؟):</span>
+          <div class="avatar-chip-grid">
+            ${(st.players || []).map(p => {
+              const vCount = Object.values(votes).filter(v => v === p).length;
+              return `
+                <button class="avatar-chip ${myVote === p ? 'selected' : ''}" onclick="DarViews.Games.voteSalfa('${DarState.esc(p)}')">
+                  <span class="avatar-dot">${vCount}</span>
+                  <span>${DarState.esc(p)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        ${status === 'reveal' ? `
+          <div class="card card-compact" style="text-align:center;background:var(--gold-100);border-color:var(--border-gold);">
+            <p class="font-extrabold" style="margin:0 0 4px;font-size:17px;">اللي برا السالفة هو: ${DarState.esc(st.outsider)} 🕵️</p>
+            <p class="text-sm" style="margin:0;">السالفة كانت: <strong>«${DarState.esc(st.word)}»</strong></p>
+          </div>
+        ` : `<button class="btn btn-gold btn-block" onclick="DarViews.Games.revealSalfa()">كشف النتيجة واللي برا السالفة</button>`}
+
+        <button class="btn btn-soft btn-block" onclick="DarViews.Games.endSalfa()">إنهاء وبدء جولة جديدة</button>
+      </div>
+    `;
+  }
+
+  async function startSalfa(mode) {
+    const pack = document.getElementById('salfaPackSelect').value;
+    const players = Array.from(document.querySelectorAll('.salfa-cb:checked')).map(cb => cb.value);
+    if (players.length < 3) { DarUI.toast('اختر 3 لاعبين على الأقل'); return; }
+    const words = SALFA_PACKS[pack] || SALFA_PACKS['أكلات شعبية'];
+    const word = words[Math.floor(Math.random() * words.length)];
+    const outsider = players[Math.floor(Math.random() * players.length)];
+    majlisRevealIdx = mode === 'majlis' ? 0 : -1;
+    majlisSecretShown = false;
+    await DarAPI.saveGameRoom('salfa', 'playing', { mode, pack, word, outsider, players, votes: {} });
+    DarUI.playSound('fanfare');
+    render();
+  }
+
+  function showMajlisSecret() { majlisSecretShown = true; render(); }
+  function nextMajlisPlayer() { majlisSecretShown = false; majlisRevealIdx++; render(); }
+
+  async function voteSalfa(targetName) {
+    const room = (DarState.state.data.gameRooms || {}).salfa;
+    if (!room) return;
+    const st = Object.assign({}, room.state || {});
+    st.votes = Object.assign({}, st.votes || {}, { [DarState.state.currentUser.name]: targetName });
+    await DarAPI.saveGameRoom('salfa', room.status, st);
+    DarUI.playSound('point');
+    render();
+  }
+
+  async function revealSalfa() {
+    const room = (DarState.state.data.gameRooms || {}).salfa;
+    if (!room) return;
+    await DarAPI.saveGameRoom('salfa', 'reveal', room.state || {});
+    DarUI.celebrate();
+    render();
+  }
+
+  async function endSalfa() {
+    majlisRevealIdx = -1;
+    await DarAPI.saveGameRoom('salfa', 'idle', {});
+    render();
+  }
+
+  // =========================================================================
+  // 3) إنسان حيوان نبات (45-Second Family Sprint)
+  // =========================================================================
+  const INSAN_LETTERS = ['أ', 'ب', 'ت', 'ج', 'ح', 'خ', 'د', 'ر', 'س', 'ش', 'ص', 'ع', 'ف', 'ق', 'ك', 'ل', 'م', 'ن', 'ه', 'و'];
+
+  function renderInsan() {
+    const me = DarState.state.currentUser.name;
+    const room = (DarState.state.data.gameRooms || {}).insan || { status: 'idle', state: {} };
+    const st = room.state || {};
+    const status = room.status || 'idle';
+
+    if (status === 'idle') {
+      return `
+        <div class="card stack-md" style="text-align:center;padding:28px 18px;">
+          <span class="badge badge-success" style="margin:0 auto;">سباق 45 ثانية</span>
+          <h3 style="margin:0;font-size:20px;">إنسان • حيوان • نبات • جماد • بلاد</h3>
+          <p class="text-xs text-muted" style="margin:0;">يختار النظام حرفاً عشوائياً وتبدأ جولة 45 ثانية متزامنة للجميع!</p>
+          <button class="btn btn-primary btn-block" onclick="DarViews.Games.startInsan()">ابدأ جولة جديدة بحرف عشوائي</button>
+        </div>
+      `;
+    }
+
+    const duration = Number(st.durationSec || 45);
+    const rem = Math.max(0, duration - Math.floor((Date.now() - Number(st.startedAtMs || Date.now())) / 1000));
+    const entries = st.entries || {};
+    const myEntry = entries[me];
+
+    if (status === 'playing' && !myEntry && rem > 0) {
+      return `
+        <form onsubmit="DarViews.Games.submitInsan(event)" class="card stack-md">
+          <div class="row-between">
+            <span class="badge badge-gold" style="font-size:15px;padding:6px 14px;">الحرف: ${DarState.esc(st.letter)}</span>
+            <span id="insanTimer" class="badge badge-warning">⏱ ${rem} ث</span>
+          </div>
+          <div class="field"><label class="field-label">إنسان</label><input id="ins_human" class="input" placeholder="اسم بحرف ${DarState.esc(st.letter)}..." /></div>
+          <div class="field"><label class="field-label">حيوان</label><input id="ins_animal" class="input" placeholder="حيوان بحرف ${DarState.esc(st.letter)}..." /></div>
+          <div class="field"><label class="field-label">نبات</label><input id="ins_plant" class="input" placeholder="نبات بحرف ${DarState.esc(st.letter)}..." /></div>
+          <div class="field"><label class="field-label">جماد</label><input id="ins_object" class="input" placeholder="جماد بحرف ${DarState.esc(st.letter)}..." /></div>
+          <div class="field"><label class="field-label">بلاد</label><input id="ins_country" class="input" placeholder="دولة أو مدينة بحرف ${DarState.esc(st.letter)}..." /></div>
+          <button type="submit" class="btn btn-success btn-block">أرسلت! احسب نقاطي ✓</button>
+        </form>
+      `;
+    }
+
+    // Score & Compare all entries
+    const allNames = Object.keys(entries);
+    const resultsHtml = allNames.map(name => {
+      const e = entries[name] || {};
+      const pts = calcInsanScore(e, st.letter);
+      return `
+        <div class="card card-compact stack-sm" style="background:var(--bg-subtle);">
+          <div class="row-between">
+            <strong>${DarState.esc(name)}</strong>
+            <span class="badge badge-gold">${pts} نقطة</span>
+          </div>
+          <div class="text-xs text-muted">
+            إنسان: ${DarState.esc(e.human || '—')} • حيوان: ${DarState.esc(e.animal || '—')} • نبات: ${DarState.esc(e.plant || '—')} • جماد: ${DarState.esc(e.object || '—')} • بلاد: ${DarState.esc(e.country || '—')}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="card stack-md">
+        <div class="row-between">
+          <span class="badge badge-gold">نتائج حرف «${DarState.esc(st.letter)}»</span>
+          <span class="text-xs text-muted">${allNames.length} مشاركين</span>
+        </div>
+        ${resultsHtml || '<p class="text-xs text-muted">بانتظار إجابات اللاعبين...</p>'}
+        <button class="btn btn-primary btn-block" onclick="DarViews.Games.startInsan()">جولة جديدة بحرف آخر</button>
+      </div>
+    `;
+  }
+
+  function calcInsanScore(entry, letter) {
+    const cleanLetter = letter.replace(/[أإآ]/g, 'ا');
+    let pts = 0;
+    ['human', 'animal', 'plant', 'object', 'country'].forEach(k => {
+      const val = String(entry[k] || '').trim();
+      if (val.length >= 2) {
+        const first = val[0].replace(/[أإآ]/g, 'ا');
+        if (first === cleanLetter) pts += 10;
+      }
+    });
+    return pts;
+  }
+
+  function startInsanCountdownIfNeeded() {
+    const room = (DarState.state.data.gameRooms || {}).insan;
+    if (!room || room.status !== 'playing') return;
+    const st = room.state || {};
+    const dur = Number(st.durationSec || 45);
+    countdownTimer = setInterval(() => {
+      const rem = Math.max(0, dur - Math.floor((Date.now() - Number(st.startedAtMs || Date.now())) / 1000));
+      const el = document.getElementById('insanTimer');
+      if (el) el.textContent = `⏱ ${rem} ث`;
+      if (rem <= 0) { clearTimers(); render(); }
+    }, 500);
+  }
+
+  async function startInsan() {
+    const letter = INSAN_LETTERS[Math.floor(Math.random() * INSAN_LETTERS.length)];
+    await DarAPI.saveGameRoom('insan', 'playing', { letter, durationSec: 45, startedAtMs: Date.now(), entries: {} });
+    DarUI.playSound('fanfare');
+    render();
+  }
+
+  async function submitInsan(e) {
+    e.preventDefault();
+    const room = (DarState.state.data.gameRooms || {}).insan;
+    if (!room) return;
+    const st = Object.assign({}, room.state || {});
+    const entry = {
+      human: (document.getElementById('ins_human')?.value || '').trim(),
+      animal: (document.getElementById('ins_animal')?.value || '').trim(),
+      plant: (document.getElementById('ins_plant')?.value || '').trim(),
+      object: (document.getElementById('ins_object')?.value || '').trim(),
+      country: (document.getElementById('ins_country')?.value || '').trim()
+    };
+    const pts = calcInsanScore(entry, st.letter);
+    st.entries = Object.assign({}, st.entries || {}, { [DarState.state.currentUser.name]: entry });
+    await DarAPI.saveGameRoom('insan', 'playing', st);
+    if (pts > 0) await DarAPI.saveGameScore('إنسان حيوان نبات', pts, `حرف ${st.letter}`);
+    DarUI.playSound('correct');
+    DarUI.toast(`أحسنت! حققت ${pts} نقطة`);
+    render();
+  }
+
+  // =========================================================================
+  // 4) تحدي الكلمة اليومي (Arabic 5-Letter Wordle + WhatsApp Grid Share!)
+  // =========================================================================
+  const DAILY_WORDS = [
+    'عائلة', 'الدار', 'الخير', 'البركة', 'سعادة', 'مبروك', 'تفاؤل', 'محبةة', 'كريمة',
+    'رحلات', 'قهوةة', 'ضيافة', 'تواصل', 'جمعات', 'هدايا', 'ذكريا', 'الوالد', 'الوطن',
+    'الرياض', 'سلامة', 'نجاحا', 'تحديا', 'امانة', 'وفاءا', 'حكمةة', 'شجاعة', 'مروءة',
+    'نخيلن', 'سحابة', 'نجوما', 'قمرنا', 'شمسنا'
+  ].map(w => w.replace(/ةة/g, 'ات').slice(0, 5)).filter(w => w.length === 5);
+
+  const CLEAN_5_WORDS = [
+    'عائلة', 'الدار', 'الخير', 'سعادة', 'مبروك', 'تفاؤل', 'كريمة', 'رحلات',
+    'ضيافة', 'تواصل', 'جمعات', 'هدايا', 'الوطن', 'سلامة', 'شجاعة', 'مروءة',
+    'سحابة', 'فرحةة'.slice(0, 5), 'مودةة'.slice(0, 5), 'بشارة', 'صحبةة'.slice(0, 5),
+    'بركةة'.slice(0, 5), 'كرامة', 'أمانة', 'بساطة', 'منازل', 'مجالس', 'فنجان', 'مبخرة', 'استرح'
+  ].filter(w => w.length === 5 && !w.includes('ةة'));
+
+  function getTodayKey() { return new Date().toISOString().slice(0, 10); }
+  function getTodayWord() {
+    const dayNum = Math.floor(Date.now() / 86400000);
+    return CLEAN_5_WORDS[dayNum % CLEAN_5_WORDS.length];
+  }
+  function loadWordleState() {
+    const key = 'darWordle_' + getTodayKey();
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return { guesses: [], current: '', status: 'playing' };
+  }
+  function saveWordleState(ws) {
+    try { localStorage.setItem('darWordle_' + getTodayKey(), JSON.stringify(ws)); } catch (e) {}
+  }
+  function normAr(ch) { return ch.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي'); }
+  function evalGuess(guess, target) {
+    const res = ['absent', 'absent', 'absent', 'absent', 'absent'];
+    const tChars = target.split('').map(normAr);
+    const gChars = guess.split('').map(normAr);
+    const used = [false, false, false, false, false];
+    for (let i = 0; i < 5; i++) {
+      if (gChars[i] === tChars[i]) { res[i] = 'correct'; used[i] = true; }
+    }
+    for (let i = 0; i < 5; i++) {
+      if (res[i] === 'correct') continue;
+      const j = tChars.findIndex((c, idx) => !used[idx] && c === gChars[i]);
+      if (j > -1) { res[i] = 'present'; used[j] = true; }
+    }
+    return res;
+  }
+
+  function renderWordle() {
+    const target = getTodayWord();
+    const ws = loadWordleState();
+    const keyStatus = {};
+    ws.guesses.forEach(g => {
+      const ev = evalGuess(g, target);
+      g.split('').forEach((ch, idx) => {
+        const cur = keyStatus[ch];
+        if (ev[idx] === 'correct' || (ev[idx] === 'present' && cur !== 'correct') || (!cur && ev[idx] === 'absent')) {
+          keyStatus[ch] = ev[idx];
+        }
+      });
+    });
+
+    let rowsHtml = '';
+    for (let r = 0; r < 6; r++) {
+      const word = ws.guesses[r] || (r === ws.guesses.length ? ws.current : '');
+      const isSubmitted = r < ws.guesses.length;
+      const ev = isSubmitted ? evalGuess(word, target) : [];
+      rowsHtml += '<div class="wordle-row">';
+      for (let c = 0; c < 5; c++) {
+        const ch = word[c] || '';
+        const cls = isSubmitted ? ev[c] : (ch ? 'filled' : '');
+        rowsHtml += `<div class="wordle-cell ${cls}">${DarState.esc(ch)}</div>`;
+      }
+      rowsHtml += '</div>';
+    }
+
+    const kbRows = [
+      ['ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج'],
+      ['ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م', 'ك', 'ة'],
+      ['إدخال', 'ئ', 'ء', 'ؤ', 'ر', 'ز', 'و', 'د', 'ط', 'ذ', 'حذف']
+    ];
+
+    return `
+      <div class="card stack-md">
+        <div class="row-between">
+          <div>
+            <h3 style="margin:0;font-size:17px;font-weight:800;">تحدي الكلمة اليومي</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">خمن كلمة اليوم من 5 حروف في 6 محاولات</p>
+          </div>
+          <span class="badge badge-gold">${getTodayKey()}</span>
+        </div>
+
+        <div class="wordle-board">${rowsHtml}</div>
+
+        ${ws.status !== 'playing' ? `
+          <div class="card card-compact stack-sm" style="text-align:center;background:${ws.status === 'won' ? 'var(--success-100)' : 'var(--warning-100)'};">
+            <p class="font-extrabold" style="margin:0;">
+              ${ws.status === 'won' ? `كفو! كشفت كلمة اليوم في ${ws.guesses.length} محاولات 🎉` : `حظ أوفر غداً! كلمة اليوم كانت: «${target}»`}
+            </p>
+            <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Games.shareWordleWhatsapp()">
+              ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة (بدون حرق!)
+            </button>
+          </div>
+        ` : `
+          <div class="ar-kb">
+            ${kbRows.map(row => `
+              <div class="ar-kb-row">
+                ${row.map(k => {
+                  const isWide = k === 'إدخال' || k === 'حذف';
+                  return `<button class="ar-key ${isWide ? 'wide' : ''} ${keyStatus[k] || ''}" onclick="DarViews.Games.wordleKey('${k}')">${k}</button>`;
+                }).join('')}
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </div>
+    `;
+  }
+
+  async function wordleKey(k) {
+    const ws = loadWordleState();
+    if (ws.status !== 'playing') return;
+    const target = getTodayWord();
+
+    if (k === 'حذف') {
+      ws.current = ws.current.slice(0, -1);
+    } else if (k === 'إدخال') {
+      if (ws.current.length < 5) { DarUI.toast('أكمل 5 حروف أولاً'); return; }
+      ws.guesses.push(ws.current);
+      const ev = evalGuess(ws.current, target);
+      ws.current = '';
+      if (ev.every(x => x === 'correct')) {
+        ws.status = 'won';
+        const score = (7 - ws.guesses.length) * 100;
+        DarUI.celebrate();
+        await DarAPI.saveGameScore('الكلمة اليومية', score, `${ws.guesses.length}/6`);
+      } else if (ws.guesses.length >= 6) {
+        ws.status = 'lost';
+        DarUI.playSound('wrong');
+      } else {
+        DarUI.playSound('point');
+      }
+    } else if (ws.current.length < 5) {
+      ws.current += k;
+    }
+    saveWordleState(ws);
+    render();
+  }
+
+  function shareWordleWhatsapp() {
+    const target = getTodayWord();
+    const ws = loadWordleState();
+    const grid = ws.guesses.map(g =>
+      evalGuess(g, target).map(x => x === 'correct' ? '🟩' : x === 'present' ? '🟨' : '⬜').join('')
+    ).join('\n');
+    const msg = `تحدي الكلمة اليومي — دار سَرَّة 🌿\nالنتيجة: ${ws.status === 'won' ? ws.guesses.length : 'X'}/6\n${grid}\nجرّب تتفوق عليّ:\n${window.DAR_CONFIG.APP_URL}`;
+    DarUI.openWhatsappShare(msg);
+  }
+
+  // =========================================================================
+  // 5) لعبة 2048 المطورة (Full Touch Swipe + Auto-Save)
+  // =========================================================================
+  const KEY_2048 = 'darSarrah2048Save_v3';
+  let b2048 = [];
+  let s2048 = 0;
+
+  function load2048() {
+    try {
+      const raw = localStorage.getItem(KEY_2048);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (Array.isArray(p.board) && p.board.length === 4) { b2048 = p.board; s2048 = Number(p.score || 0); return; }
+      }
+    } catch (e) {}
+    reset2048(false);
+  }
+
+  function reset2048(rerender = true) {
+    b2048 = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+    s2048 = 0;
+    addTile2048(); addTile2048();
+    localStorage.setItem(KEY_2048, JSON.stringify({ board: b2048, score: s2048 }));
+    if (rerender) render();
+  }
+
+  function addTile2048() {
+    const empty = [];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (b2048[r][c] === 0) empty.push([r, c]);
+    if (!empty.length) return;
+    const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+    b2048[r][c] = Math.random() < 0.85 ? 2 : 4;
+  }
+
+  function tileColors(v) {
+    const map = {
+      0: 'background:rgba(255,255,255,0.08);color:transparent;',
+      2: 'background:#F6F5F1;color:#0E223A;',
+      4: 'background:#F3E7CC;color:#0E223A;',
+      8: 'background:#DCB96B;color:#0E223A;',
+      16: 'background:#C69B46;color:#FFFFFF;',
+      32: 'background:#9A7225;color:#FFFFFF;',
+      64: 'background:#1F456E;color:#FFFFFF;',
+      128: 'background:#15804D;color:#FFFFFF;',
+      256: 'background:#116A40;color:#FFFFFF;'
+    };
+    return map[v] || 'background:#B4233B;color:#FFFFFF;';
+  }
+
+  function render2048() {
+    if (!b2048.length) load2048();
+    const top = topOf('لعبة 2048');
+    return `
+      <div class="card stack-md">
+        <div class="row-between">
+          <div>
+            <h3 style="margin:0;font-size:17px;font-weight:800;">تحدي الأرقام 2048</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">اسحب بإصبعك فوق اللوحة في أي اتجاه (محفوظ تلقائياً)</p>
+          </div>
+          <div style="text-align:left;">
+            <div class="text-xs text-muted">السكور</div>
+            <div style="font-size:20px;font-weight:800;color:var(--navy-900);">${s2048}</div>
+          </div>
+        </div>
+
+        <div id="swipeBoard2048" class="board-2048">
+          ${b2048.flat().map(v => `<div class="tile-2048" style="${tileColors(v)}">${v || 0}</div>`).join('')}
+        </div>
+
+        <div class="grid-2">
+          <button class="btn btn-soft btn-sm" onclick="DarViews.Games.reset2048(true)">بداية جديدة</button>
+          <button class="btn btn-success btn-sm" onclick="DarViews.Games.save2048Score()">حفظ السكور في الصدارة</button>
+        </div>
+
+        <div class="hosp-row text-xs">
+          <span class="text-muted font-bold">الرقم القياسي في الدار:</span>
+          <strong>${top ? `${top.score} (${DarState.esc(top.memberName)})` : 'لا يوجد بعد'}</strong>
+        </div>
+      </div>
+    `;
+  }
+
+  function slide2048(row) {
+    const f = row.filter(v => v !== 0);
+    let merged = false;
+    for (let i = 0; i < f.length - 1; i++) {
+      if (f[i] === f[i + 1]) { f[i] *= 2; s2048 += f[i]; f[i + 1] = 0; merged = true; }
+    }
+    if (merged) DarUI.playSound('point');
+    const out = f.filter(v => v !== 0);
+    while (out.length < 4) out.push(0);
+    return out;
+  }
+
+  function move2048(dir) {
+    const before = JSON.stringify(b2048);
+    if (dir === 'left') for (let r = 0; r < 4; r++) b2048[r] = slide2048(b2048[r]);
+    else if (dir === 'right') for (let r = 0; r < 4; r++) b2048[r] = slide2048(b2048[r].slice().reverse()).reverse();
+    else if (dir === 'up') {
+      for (let c = 0; c < 4; c++) {
+        const next = slide2048([b2048[0][c], b2048[1][c], b2048[2][c], b2048[3][c]]);
+        for (let r = 0; r < 4; r++) b2048[r][c] = next[r];
+      }
+    } else if (dir === 'down') {
+      for (let c = 0; c < 4; c++) {
+        const next = slide2048([b2048[3][c], b2048[2][c], b2048[1][c], b2048[0][c]]);
+        for (let r = 0; r < 4; r++) b2048[3 - r][c] = next[r];
+      }
+    }
+    if (JSON.stringify(b2048) !== before) {
+      addTile2048();
+      localStorage.setItem(KEY_2048, JSON.stringify({ board: b2048, score: s2048 }));
+      render();
+    }
+  }
+
+  function bind2048Swipe() {
+    const el = document.getElementById('swipeBoard2048');
+    if (!el) return;
+    let sx = 0, sy = 0;
+    el.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchend', e => {
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+      if (Math.abs(dx) > Math.abs(dy)) move2048(dx > 0 ? 'right' : 'left');
+      else move2048(dy > 0 ? 'down' : 'up');
+    }, { passive: true });
+  }
+
+  async function save2048Score() {
+    if (s2048 <= 0) { DarUI.toast('العب أولاً لتسجيل سكور'); return; }
+    await DarAPI.saveGameScore('لعبة 2048', s2048, 'حفظ نتيجة');
+    DarUI.playSound('correct');
+    DarUI.toast(`تم حفظ سكورك (${s2048}) في لوحة الصدارة ✓`);
+    await DarApp.refreshData(false);
+    render();
+  }
+
+  // =========================================================================
+  // 6) Unified Family Leaderboard
+  // =========================================================================
+  function renderLeaderboard() {
+    const games = DarState.state.data.games || [];
+    const keys = ['تحدي الدار', 'الكلمة اليومية', 'إنسان حيوان نبات', 'لعبة 2048', 'الثعبان'];
+    const sections = keys.map(gk => {
+      const entries = games.filter(g => g.game === gk).sort((a, b) => DarState.num(b.score) - DarState.num(a.score));
+      if (!entries.length) return '';
+      return `
+        <div class="card card-compact stack-sm">
+          <div class="row-between">
+            <h4 style="margin:0;font-size:14.5px;font-weight:800;">${DarState.esc(gk)}</h4>
+            <span class="badge badge-gold">🥇 ${DarState.esc(entries[0].memberName)}</span>
+          </div>
+          <div class="avatar-chip-grid">
+            ${entries.map((e, i) => `<span class="badge ${i === 0 ? 'badge-gold' : 'badge-navy'}">${i === 0 ? '🥇' : i === 1 ? '🥈' : '•'} ${DarState.esc(e.memberName)}: ${e.score}</span>`).join('')}
+          </div>
+        </div>
+      `;
+    }).filter(Boolean).join('');
+
+    return `
+      <div class="stack-md">
+        <h3 style="margin:0;font-size:18px;font-weight:800;">🏆 لوحة صدارة عائلة دار سَرَّة</h3>
+        ${sections || '<div class="card" style="text-align:center;">لا توجد نتائج مسجلة بعد — ابدأ اللعب الآن!</div>'}
+      </div>
+    `;
+  }
+
+  // Keyboard support for 2048
+  window.addEventListener('keydown', e => {
+    if (DarState.state.activeTab !== 'games' || activeGame !== 'g2048') return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      move2048(e.key.replace('Arrow', '').toLowerCase());
+    }
+  });
+
+  return {
+    openGame,
+    render,
+    toggleSound,
+    tahadiGenerate,
+    tahadiJoin,
+    tahadiLaunchNext,
+    tahadiAnswer,
+    tahadiReveal,
+    tahadiEnd,
+    startSalfa,
+    showMajlisSecret,
+    nextMajlisPlayer,
+    voteSalfa,
+    revealSalfa,
+    endSalfa,
+    startInsan,
+    submitInsan,
+    wordleKey,
+    shareWordleWhatsapp,
+    reset2048,
+    save2048Score
+  };
+})();

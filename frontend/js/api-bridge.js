@@ -1,0 +1,851 @@
+/**
+ * دار سَرَّة — Dual-Engine API Bridge
+ * Engine 1 (Primary): Supabase Realtime (Postgres + Storage + Realtime WebSockets + Edge Function)
+ * Engine 2 (Instant Fallback): Live Google Apps Script + Synchronized Local Family Store
+ */
+window.DarAPI = (function () {
+  let sbClient = null;
+  let realtimeChannel = null;
+
+  function initEngine() {
+    const cfg = DarState.getSupabaseConfig();
+    if (cfg && cfg.url && cfg.anonKey && window.supabase && window.supabase.createClient) {
+      sbClient = window.supabase.createClient(cfg.url, cfg.anonKey);
+      DarState.state.engine = 'supabase';
+      return 'supabase';
+    }
+    sbClient = null;
+    DarState.state.engine = 'gas';
+    return 'gas';
+  }
+
+  function isSupabase() {
+    return DarState.state.engine === 'supabase' && Boolean(sbClient);
+  }
+
+  // ================= GAS Helpers =================
+  async function gasGet(params) {
+    const payload = Object.assign({}, params || {});
+    if (DarState.state.currentUser && DarState.state.currentUser.token) {
+      payload.sessionToken = DarState.state.currentUser.token;
+    }
+    const qs = new URLSearchParams(payload).toString();
+    const res = await fetch(window.DAR_CONFIG.GAS_API_URL + '?' + qs, { method: 'GET', redirect: 'follow' });
+    return JSON.parse(await res.text());
+  }
+
+  async function gasPost(body) {
+    const payload = Object.assign({}, body || {});
+    if (DarState.state.currentUser && DarState.state.currentUser.token) {
+      payload.sessionToken = DarState.state.currentUser.token;
+    }
+    const res = await fetch(window.DAR_CONFIG.GAS_API_URL, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    return JSON.parse(await res.text());
+  }
+
+  // ================= Normalization Helpers =================
+  function normalizeGasData(res) {
+    const extra = DarState.loadExtraLocal();
+    const members = (res.members || [])
+      .filter(m => String(m['الاسم'] || '').trim() && String(m['الاسم']).trim() !== '.')
+      .map(m => ({
+        id: m.ID || m['الاسم'],
+        name: String(m['الاسم'] || '').trim(),
+        role: String(m['الدور'] || 'عضو').trim(),
+        category: String(m['الفئة'] || 'أساسي').trim(),
+        phone: String(m['رقم_الجوال'] || '').trim()
+      }));
+
+    const gasQattat = (res.qattat || []).map(q => ({
+      code: String(q.ID || '').trim(),
+      title: String(q['اسم_القطة'] || '').trim(),
+      amount: DarState.num(q['المبلغ']),
+      type: String(q['النوع'] || 'غير مجدولة').trim(),
+      status: String(q['الحالة'] || 'مغلقة').trim(),
+      date: String(q['التاريخ'] || '').trim(),
+      createdBy: 'بسام',
+      ownerPaymentInfo: '',
+      participants: String(q['المشاركون'] || '').trim()
+        ? String(q['المشاركون']).split(',').map(s => s.trim()).filter(Boolean)
+        : window.DAR_CONFIG.CORE_MEMBERS.slice(),
+      customShares: {},
+      momRequestId: null
+    }));
+
+    const mergedQattat = gasQattat.concat(extra.privateQattat || []);
+
+    const payments = (res.payments || []).map(p => ({
+      id: p.ID,
+      qattaCode: String(p['رقم_القطة'] || '').trim(),
+      memberName: String(p['اسم_العضو'] || '').trim(),
+      amount: DarState.num(p['المبلغ']),
+      channel: String(p['قناة_الدفع'] || '').trim(),
+      receiptUrl: String(p['رابط_الإيصال'] || '').trim(),
+      status: String(p['الحالة'] || 'معتمد').trim(),
+      paidAt: String(p['التاريخ'] || '').trim()
+    }));
+
+    const games = (res.games || []).map(g => ({
+      game: String(g['اللعبة'] || '').trim(),
+      memberName: String(g['اسم_العضو'] || '').trim(),
+      score: DarState.num(g['السكور']),
+      details: String(g['التفاصيل'] || '').trim(),
+      date: String(g['التاريخ'] || '').trim()
+    }));
+
+    const settings = Object.assign({}, window.DAR_CONFIG.DEFAULTS, res.settings || {}, extra.localSettings || {});
+    let tahadiRoom = extra.gameRooms.tahadi || { status: 'idle', state: {} };
+    if (settings['تحدي_الدار_الجلسة']) {
+      try {
+        const parsed = JSON.parse(settings['تحدي_الدار_الجلسة']);
+        if (parsed && parsed.active) {
+          tahadiRoom = { status: 'playing', hostName: settings['منسق_الالعاب'] || 'بسام', state: parsed };
+        }
+      } catch (e) {}
+    }
+
+    return {
+      members,
+      qattat: mergedQattat,
+      payments,
+      games,
+      momRequests: extra.momRequests || [],
+      memories: extra.memories || [],
+      gatherings: extra.gatherings || [],
+      polls: extra.polls || [],
+      gameRooms: {
+        tahadi: tahadiRoom,
+        salfa: extra.gameRooms.salfa || { status: 'idle', state: {} },
+        insan: extra.gameRooms.insan || { status: 'idle', state: {} }
+      },
+      settings
+    };
+  }
+
+  // ================= Auth =================
+  async function login(name, pin) {
+    initEngine();
+    if (isSupabase()) {
+      const { data, error } = await sbClient.rpc('dar_login', { p_name: name, p_pin: pin });
+      if (error) throw new Error(error.message);
+      if (!data || !data.ok) throw new Error((data && data.error) || 'الاسم أو الرمز السري غير صحيح');
+      return { member: data.member, token: '' };
+    }
+    const res = await gasPost({ action: 'login', name, pin });
+    if (!res || (!res.ok && res.status !== 'ok' && !res.member && !res.user)) {
+      throw new Error((res && (res.error || res.message)) || 'الاسم أو الرمز السري غير صحيح');
+    }
+    const m = res.member || res.user;
+    return {
+      member: {
+        id: m.ID || m['الاسم'],
+        name: m['الاسم'] || name,
+        role: m['الدور'] || (name === 'بسام' ? 'أدمن' : 'عضو'),
+        category: m['الفئة'] || 'أساسي',
+        phone: m['رقم_الجوال'] || '',
+        token: res.sessionToken || ''
+      }
+    };
+  }
+
+  async function register(name, pin, phone) {
+    initEngine();
+    if (isSupabase()) {
+      const { data, error } = await sbClient.rpc('dar_register', { p_name: name, p_pin: pin, p_phone: phone || '' });
+      if (error) throw new Error(error.message);
+      if (!data || !data.ok) throw new Error((data && data.error) || 'تعذر التسجيل');
+      return { member: data.member };
+    }
+    const res = await gasPost({ action: 'register', name, pin, phone });
+    if (!res || (!res.ok && res.status !== 'ok' && !res.member && !res.user)) {
+      throw new Error((res && (res.error || res.message)) || 'تعذر التسجيل');
+    }
+    const m = res.member || res.user;
+    return {
+      member: {
+        id: m.ID || m['الاسم'],
+        name: m['الاسم'] || name,
+        role: m['الدور'] || 'عضو',
+        category: m['الفئة'] || 'مشارك',
+        phone: m['رقم_الجوال'] || phone || '',
+        token: res.sessionToken || ''
+      }
+    };
+  }
+
+  // ================= Full Dashboard Load =================
+  async function loadAll() {
+    initEngine();
+    if (isSupabase()) {
+      const [
+        memRes, qRes, payRes, momRes, memryRes, gathRes, pollRes, scoreRes, roomRes, setRes
+      ] = await Promise.all([
+        sbClient.from('members_public').select('*').order('id'),
+        sbClient.from('qattat').select('*').order('id', { ascending: true }),
+        sbClient.from('payments').select('*').order('id', { ascending: true }),
+        sbClient.from('mom_requests').select('*').order('created_at', { ascending: false }),
+        sbClient.from('memories').select('*').order('created_at', { ascending: false }),
+        sbClient.from('gatherings').select('*').order('event_datetime', { ascending: true }),
+        sbClient.from('polls').select('*').order('created_at', { ascending: false }),
+        sbClient.from('game_scores').select('*'),
+        sbClient.from('game_rooms').select('*'),
+        sbClient.from('app_settings').select('*')
+      ]);
+
+      const settings = Object.assign({}, window.DAR_CONFIG.DEFAULTS);
+      (setRes.data || []).forEach(r => { settings[r.key] = r.value; });
+
+      const rooms = { tahadi: { status: 'idle', state: {} }, salfa: { status: 'idle', state: {} }, insan: { status: 'idle', state: {} } };
+      (roomRes.data || []).forEach(r => {
+        rooms[r.room_key] = { status: r.status, hostName: r.host_name, state: r.state || {} };
+      });
+
+      DarState.state.data = {
+        members: (memRes.data || []).map(m => ({ id: m.id, name: m.name, role: m.role, category: m.category, phone: m.phone || '', avatarEmoji: m.avatar_emoji || '' })),
+        qattat: (qRes.data || []).map(q => ({
+          id: q.id,
+          code: q.code,
+          title: q.title,
+          amount: DarState.num(q.amount),
+          type: q.type,
+          status: q.status,
+          date: q.qatta_date,
+          createdBy: q.created_by_name,
+          ownerPaymentInfo: q.owner_payment_info || '',
+          participants: Array.isArray(q.participants) ? q.participants : [],
+          customShares: q.custom_shares || {},
+          momRequestId: q.mom_request_id
+        })),
+        payments: (payRes.data || []).map(p => ({
+          id: p.id,
+          qattaCode: p.qatta_code,
+          memberName: p.member_name,
+          amount: DarState.num(p.amount),
+          channel: p.channel,
+          receiptUrl: p.receipt_url || '',
+          status: p.status,
+          paidAt: p.paid_at
+        })),
+        momRequests: (momRes.data || []).map(r => ({
+          id: r.id,
+          title: r.title,
+          details: r.details || '',
+          category: r.category,
+          priority: r.priority,
+          status: r.status,
+          createdByName: r.created_by_name,
+          claimedByName: r.claimed_by_name || '',
+          hasQatta: Boolean(r.has_qatta),
+          linkedQattaCode: r.linked_qatta_code || '',
+          createdAt: r.created_at
+        })),
+        memories: (memryRes.data || []).map(m => ({
+          id: m.id,
+          kind: m.kind,
+          title: m.title,
+          body: m.body || '',
+          eventDate: m.event_date,
+          isAnnual: Boolean(m.is_annual),
+          imageUrl: m.image_url || '',
+          authorName: m.author_name,
+          reactions: m.reactions || {},
+          comments: Array.isArray(m.comments) ? m.comments : [],
+          createdAt: m.created_at
+        })),
+        gatherings: (gathRes.data || []).map(g => ({
+          id: g.id,
+          title: g.title,
+          location: g.location,
+          eventDatetime: g.event_datetime,
+          notes: g.notes || '',
+          rsvps: g.rsvps || {},
+          hospitality: Array.isArray(g.hospitality) ? g.hospitality : [],
+          isActive: Boolean(g.is_active),
+          createdByName: g.created_by_name
+        })),
+        polls: (pollRes.data || []).map(p => ({
+          id: p.id,
+          question: p.question,
+          options: Array.isArray(p.options) ? p.options : [],
+          votes: p.votes || {},
+          isActive: Boolean(p.is_active),
+          createdByName: p.created_by_name
+        })),
+        games: (scoreRes.data || []).map(s => ({
+          game: s.game_key,
+          memberName: s.member_name,
+          score: DarState.num(s.score),
+          details: s.details || '',
+          date: s.updated_at
+        })),
+        gameRooms: rooms,
+        settings
+      };
+      DarState.saveCache();
+      return DarState.state.data;
+    }
+
+    // Fallback: Live Google Apps Script + Extra Local Store
+    const viewer = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const res = await gasGet({ action: 'getData', viewerName: viewer });
+    if (res && res.authenticated === false && DarState.state.currentUser) {
+      throw Object.assign(new Error('انتهت الجلسة، يرجى تسجيل الدخول'), { authRequired: true });
+    }
+    DarState.state.data = normalizeGasData(res || {});
+    DarState.saveCache();
+    return DarState.state.data;
+  }
+
+  // ================= Supabase Realtime Subscription =================
+  function subscribeRealtime(onChange) {
+    if (!isSupabase() || realtimeChannel) return;
+    const tables = ['qattat', 'payments', 'mom_requests', 'memories', 'gatherings', 'polls', 'game_scores', 'game_rooms', 'app_settings'];
+    let ch = sbClient.channel('dar-sarrah-live');
+    tables.forEach(t => {
+      ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => {
+        if (typeof onChange === 'function') onChange(t);
+      });
+    });
+    realtimeChannel = ch.subscribe();
+  }
+
+  function unsubscribeRealtime() {
+    if (sbClient && realtimeChannel) {
+      sbClient.removeChannel(realtimeChannel);
+      realtimeChannel = null;
+    }
+  }
+
+  // ================= Storage Upload (Compressed Image) =================
+  async function uploadMedia(dataUrl, folder, fileName) {
+    if (isSupabase()) {
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      const path = `${folder}/${Date.now()}_${fileName}`;
+      const { error } = await sbClient.storage.from('dar-sarrah-media').upload(path, blob, { upsert: true });
+      if (error) throw new Error(error.message);
+      const { data } = sbClient.storage.from('dar-sarrah-media').getPublicUrl(path);
+      return data.publicUrl;
+    }
+    return dataUrl; // Stored locally / forwarded to GAS for logo & receipts
+  }
+
+  // ================= Qattat CRUD (Supports Any Member Creating Private Qattat!) =================
+  async function createQatta({ title, amount, type, participants, customShares, ownerPaymentInfo, momRequestId }) {
+    const creator = DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام';
+    if (isSupabase()) {
+      const existing = DarState.state.data.qattat || [];
+      let maxNum = 18;
+      existing.forEach(q => {
+        const n = parseInt(String(q.code || '').replace(/[^\d]/g, ''), 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      });
+      const code = 'Q' + (maxNum + 1);
+      const { error } = await sbClient.from('qattat').insert({
+        code,
+        title,
+        amount,
+        type,
+        status: 'مفتوحة',
+        created_by_name: creator,
+        owner_payment_info: ownerPaymentInfo || '',
+        participants,
+        custom_shares: customShares || {},
+        mom_request_id: momRequestId || null
+      });
+      if (error) throw new Error(error.message);
+      if (momRequestId) {
+        await sbClient.from('mom_requests').update({ has_qatta: true, linked_qatta_code: code, status: 'قيد التنفيذ' }).eq('id', momRequestId);
+      }
+      return { ok: true, code };
+    }
+
+    // GAS Mode: Admin creates on GAS; non-admin private Qatta saves cleanly in extra store (or GAS if open)
+    if (DarState.isAdmin()) {
+      const res = await gasPost({ action: 'createQatta', title, amount, type, participants });
+      if (res && !res.ok && res.status !== 'ok') throw new Error(res.error || 'تعذر إنشاء القطة');
+      if (momRequestId) {
+        await linkMomRequestToQatta(momRequestId, res.id || 'Q');
+      }
+      return { ok: true, code: res.id };
+    }
+    const extra = DarState.loadExtraLocal();
+    const code = 'PQ' + Date.now().toString().slice(-4);
+    extra.privateQattat = extra.privateQattat || [];
+    extra.privateQattat.push({
+      code,
+      title,
+      amount,
+      type,
+      status: 'مفتوحة',
+      date: new Date().toISOString().slice(0, 10),
+      createdBy: creator,
+      ownerPaymentInfo: ownerPaymentInfo || '',
+      participants,
+      customShares: customShares || {},
+      momRequestId: momRequestId || null
+    });
+    DarState.saveExtraLocal(extra);
+    if (momRequestId) await linkMomRequestToQatta(momRequestId, code);
+    return { ok: true, code };
+  }
+
+  async function submitPayment({ qattaCode, memberName, amount, channel, receiptDataUrl, receiptMime, receiptName, directApprove = false }) {
+    if (isSupabase()) {
+      let receiptUrl = '';
+      if (receiptDataUrl) {
+        receiptUrl = await uploadMedia(receiptDataUrl, 'receipts', receiptName || 'receipt.jpg');
+      }
+      const status = directApprove ? 'معتمد' : 'قيد المراجعة';
+      // Check existing pending row to update in-place on direct approve
+      if (directApprove) {
+        const existing = DarState.getQattaPayments(qattaCode).find(p => p.memberName === memberName && p.status === 'قيد المراجعة');
+        if (existing) {
+          await sbClient.from('payments').update({ status: 'معتمد' }).eq('id', existing.id);
+          await checkAutoCloseSupabase(qattaCode);
+          return { ok: true };
+        }
+      }
+      const { error } = await sbClient.from('payments').insert({
+        qatta_code: qattaCode,
+        member_name: memberName,
+        amount,
+        channel,
+        receipt_url: receiptUrl,
+        status
+      });
+      if (error) {
+        if (/unique|duplicate/i.test(error.message)) throw new Error('تم تسجيل دفعة لهذا العضو مسبقاً في هذه القطة');
+        throw new Error(error.message);
+      }
+      if (directApprove) await checkAutoCloseSupabase(qattaCode);
+      return { ok: true };
+    }
+
+    // GAS Mode
+    if (directApprove) {
+      const res = await gasPost({ action: 'manualMarkPaid', qattaId: qattaCode, memberName, amount, channel: channel || 'اعتماد مباشر (أدمن)' });
+      if (res && !res.ok && res.status !== 'ok') throw new Error(res.error || 'تعذر اعتماد السداد');
+      return res;
+    }
+    const res = await gasPost({
+      action: 'uploadPayment',
+      qattaId: qattaCode,
+      memberName,
+      amount,
+      channel,
+      receiptBase64: receiptDataUrl || '',
+      receiptMime: receiptMime || 'image/jpeg',
+      receiptName: receiptName || 'receipt.jpg'
+    });
+    if (res && !res.ok && res.status !== 'ok') throw new Error(res.error || 'تعذر رفع الإيصال');
+    return res;
+  }
+
+  async function reviewPayment(paymentId, qattaCode, status) {
+    if (isSupabase()) {
+      const { error } = await sbClient.from('payments').update({ status }).eq('id', paymentId);
+      if (error) throw new Error(error.message);
+      if (status === 'معتمد' && qattaCode) await checkAutoCloseSupabase(qattaCode);
+      return { ok: true };
+    }
+    const res = await gasPost({ action: 'reviewPayment', paymentId, status });
+    if (res && !res.ok && res.status !== 'ok') throw new Error(res.error || 'تعذر تحديث الإيصال');
+    return res;
+  }
+
+  async function checkAutoCloseSupabase(qattaCode) {
+    const q = (DarState.state.data.qattat || []).find(x => x.code === qattaCode);
+    if (!q) return;
+    const parts = DarState.getQattaParticipants(q);
+    const { data: pays } = await sbClient.from('payments').select('member_name,status').eq('qatta_code', qattaCode).eq('status', 'معتمد');
+    const paidSet = new Set((pays || []).map(p => p.member_name));
+    if (parts.length > 0 && parts.every(n => paidSet.has(n))) {
+      await sbClient.from('qattat').update({ status: 'مغلقة' }).eq('code', qattaCode);
+      if (q.momRequestId) {
+        await sbClient.from('mom_requests').update({ status: 'تم التنفيذ' }).eq('id', q.momRequestId);
+      }
+    }
+  }
+
+  async function toggleQattaStatus(qattaCode, status) {
+    if (isSupabase()) {
+      const { error } = await sbClient.from('qattat').update({ status }).eq('code', qattaCode);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    return gasPost({ action: 'toggleQattaStatus', qattaId: qattaCode, status });
+  }
+
+  async function deleteQatta(qattaCode) {
+    if (isSupabase()) {
+      const { error } = await sbClient.from('qattat').delete().eq('code', qattaCode);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    return gasPost({ action: 'deleteQatta', qattaId: qattaCode });
+  }
+
+  // ================= Mom's Requests (طلبات الوالدة حفظها الله) =================
+  async function addMomRequest({ title, details, category, priority }) {
+    const createdByName = DarState.state.currentUser.name;
+    if (isSupabase()) {
+      const { error } = await sbClient.from('mom_requests').insert({
+        title, details, category, priority, created_by_name: createdByName
+      });
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.momRequests.unshift({
+      id: Date.now(), title, details, category, priority, status: 'مفتوح',
+      createdByName, claimedByName: '', hasQatta: false, linkedQattaCode: '', createdAt: new Date().toISOString()
+    });
+    DarState.saveExtraLocal(extra);
+    return { ok: true };
+  }
+
+  async function updateMomRequest(id, patch) {
+    if (isSupabase()) {
+      const mapped = {};
+      if (patch.status !== undefined) mapped.status = patch.status;
+      if (patch.claimedByName !== undefined) mapped.claimed_by_name = patch.claimedByName;
+      if (patch.hasQatta !== undefined) mapped.has_qatta = patch.hasQatta;
+      if (patch.linkedQattaCode !== undefined) mapped.linked_qatta_code = patch.linkedQattaCode;
+      const { error } = await sbClient.from('mom_requests').update(mapped).eq('id', id);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.momRequests = (extra.momRequests || []).map(r => r.id === id ? Object.assign({}, r, patch) : r);
+    DarState.saveExtraLocal(extra);
+    return { ok: true };
+  }
+
+  async function linkMomRequestToQatta(reqId, qattaCode) {
+    return updateMomRequest(reqId, { hasQatta: true, linkedQattaCode: qattaCode, status: 'قيد التنفيذ' });
+  }
+
+  // ================= Memories & Celebrations (ذكريات ومناسبات الدار) =================
+  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl }) {
+    const authorName = DarState.state.currentUser.name;
+    let imageUrl = '';
+    if (imageDataUrl) {
+      imageUrl = await uploadMedia(imageDataUrl, 'memories', 'memory.jpg');
+    }
+    if (isSupabase()) {
+      const { error } = await sbClient.from('memories').insert({
+        kind, title, body, event_date: eventDate, is_annual: Boolean(isAnnual), image_url: imageUrl, author_name: authorName
+      });
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.memories.unshift({
+      id: Date.now(), kind, title, body, eventDate, isAnnual: Boolean(isAnnual), imageUrl, authorName,
+      reactions: {}, comments: [], createdAt: new Date().toISOString()
+    });
+    DarState.saveExtraLocal(extra);
+    return { ok: true };
+  }
+
+  async function toggleMemoryReaction(memoryId, emoji) {
+    const user = DarState.state.currentUser.name;
+    const mem = (DarState.state.data.memories || []).find(m => String(m.id) === String(memoryId));
+    if (!mem) return;
+    const reactions = Object.assign({}, mem.reactions || {});
+    const list = Array.isArray(reactions[emoji]) ? reactions[emoji].slice() : [];
+    const idx = list.indexOf(user);
+    if (idx > -1) list.splice(idx, 1);
+    else list.push(user);
+    reactions[emoji] = list;
+    mem.reactions = reactions;
+
+    if (isSupabase()) {
+      await sbClient.from('memories').update({ reactions }).eq('id', memoryId);
+      return;
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.memories = (extra.memories || []).map(m => String(m.id) === String(memoryId) ? Object.assign({}, m, { reactions }) : m);
+    DarState.saveExtraLocal(extra);
+  }
+
+  async function addMemoryComment(memoryId, text) {
+    const user = DarState.state.currentUser.name;
+    const mem = (DarState.state.data.memories || []).find(m => String(m.id) === String(memoryId));
+    if (!mem) return;
+    const comments = (mem.comments || []).concat([{ author: user, text, at: new Date().toISOString() }]);
+    mem.comments = comments;
+    if (isSupabase()) {
+      await sbClient.from('memories').update({ comments }).eq('id', memoryId);
+      return;
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.memories = (extra.memories || []).map(m => String(m.id) === String(memoryId) ? Object.assign({}, m, { comments }) : m);
+    DarState.saveExtraLocal(extra);
+  }
+
+  // ================= Gatherings & Hospitality (الجمعة القادمة والضيافة) =================
+  async function updateGathering(gatheringId, patch) {
+    if (isSupabase()) {
+      const mapped = {};
+      if (patch.rsvps !== undefined) mapped.rsvps = patch.rsvps;
+      if (patch.hospitality !== undefined) mapped.hospitality = patch.hospitality;
+      if (patch.title !== undefined) mapped.title = patch.title;
+      if (patch.location !== undefined) mapped.location = patch.location;
+      if (patch.eventDatetime !== undefined) mapped.event_datetime = patch.eventDatetime;
+      if (patch.notes !== undefined) mapped.notes = patch.notes;
+      await sbClient.from('gatherings').update(mapped).eq('id', gatheringId);
+      return;
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.gatherings = (extra.gatherings || []).map(g => String(g.id) === String(gatheringId) ? Object.assign({}, g, patch) : g);
+    DarState.saveExtraLocal(extra);
+  }
+
+  async function createGathering({ title, location, eventDatetime, notes, items }) {
+    const hospitality = (items || ['القهوة والتمر', 'الحلى', 'العشاء']).map((item, idx) => ({ id: 'h' + (idx + 1), item, claimedBy: '' }));
+    const rsvps = { [DarState.state.currentUser.name]: 'yes' };
+    if (isSupabase()) {
+      await sbClient.from('gatherings').update({ is_active: false }).eq('is_active', true);
+      await sbClient.from('gatherings').insert({
+        title, location, event_datetime: eventDatetime, notes, rsvps, hospitality, is_active: true, created_by_name: DarState.state.currentUser.name
+      });
+      return;
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.gatherings.forEach(g => { g.isActive = false; });
+    extra.gatherings.unshift({ id: Date.now(), title, location, eventDatetime, notes, rsvps, hospitality, isActive: true, createdByName: DarState.state.currentUser.name });
+    DarState.saveExtraLocal(extra);
+  }
+
+  // ================= Daily Polls (تصويت اليوم السريع) =================
+  async function votePoll(pollId, optionId) {
+    const user = DarState.state.currentUser.name;
+    const poll = (DarState.state.data.polls || []).find(p => String(p.id) === String(pollId));
+    if (!poll) return;
+    const votes = Object.assign({}, poll.votes || {}, { [user]: optionId });
+    poll.votes = votes;
+    if (isSupabase()) {
+      await sbClient.from('polls').update({ votes }).eq('id', pollId);
+      return;
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.polls = (extra.polls || []).map(p => String(p.id) === String(pollId) ? Object.assign({}, p, { votes }) : p);
+    DarState.saveExtraLocal(extra);
+  }
+
+  async function createPoll(question, optionsLabels) {
+    const options = optionsLabels.filter(Boolean).map((lbl, i) => ({ id: 'o' + (i + 1), label: lbl.trim() }));
+    if (isSupabase()) {
+      await sbClient.from('polls').update({ is_active: false }).eq('is_active', true);
+      await sbClient.from('polls').insert({ question, options, votes: {}, is_active: true, created_by_name: DarState.state.currentUser.name });
+      return;
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.polls.forEach(p => { p.isActive = false; });
+    extra.polls.unshift({ id: Date.now(), question, options, votes: {}, isActive: true, createdByName: DarState.state.currentUser.name });
+    DarState.saveExtraLocal(extra);
+  }
+
+  // ================= Games & Realtime Rooms =================
+  async function saveGameScore(gameKey, score, details = '') {
+    const memberName = DarState.state.currentUser.name;
+    if (isSupabase()) {
+      const existing = (DarState.state.data.games || []).find(g => g.game === gameKey && g.memberName === memberName);
+      const best = Math.max(DarState.num(score), existing ? DarState.num(existing.score) : 0);
+      await sbClient.from('game_scores').upsert({
+        game_key: gameKey,
+        member_name: memberName,
+        score: best,
+        details,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'game_key,member_name' });
+      return { ok: true, highScore: best };
+    }
+    return gasPost({ action: 'saveGameScore', game: gameKey, memberName, score, details });
+  }
+
+  async function saveGameRoom(roomKey, status, stateObj) {
+    const hostName = DarState.state.currentUser.name;
+    DarState.state.data.gameRooms[roomKey] = { status, hostName, state: stateObj };
+    if (isSupabase()) {
+      await sbClient.from('game_rooms').upsert({
+        room_key: roomKey,
+        host_name: hostName,
+        status,
+        state: stateObj,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'room_key' });
+      return;
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.gameRooms[roomKey] = { status, hostName, state: stateObj };
+    DarState.saveExtraLocal(extra);
+    if (roomKey === 'tahadi') {
+      gasPost({ action: 'saveDarChallengeState', sessionState: stateObj }).catch(() => {});
+    }
+  }
+
+  // ================= Settings, Logo & Members Management =================
+  async function saveSettings(settingsObj) {
+    Object.assign(DarState.state.data.settings, settingsObj);
+    if (isSupabase()) {
+      const rows = Object.keys(settingsObj).map(k => ({ key: k, value: String(settingsObj[k] ?? ''), updated_at: new Date().toISOString() }));
+      const { error } = await sbClient.from('app_settings').upsert(rows, { onConflict: 'key' });
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.localSettings = Object.assign({}, extra.localSettings || {}, settingsObj);
+    DarState.saveExtraLocal(extra);
+    gasPost({ action: 'saveSettings', settings: settingsObj }).catch(() => {});
+    return { ok: true };
+  }
+
+  async function updateMember(memberId, patch) {
+    if (isSupabase()) {
+      const { error } = await sbClient.from('members').update(patch).eq('id', memberId);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    throw new Error('تعديل بيانات الأعضاء المباشر يتفعل فور ربط Supabase');
+  }
+
+  async function resetMemberPin(memberId, newPin) {
+    if (isSupabase()) {
+      const { data, error } = await sbClient.rpc('dar_reset_pin', { p_member_id: memberId, p_new_pin: newPin });
+      if (error) throw new Error(error.message);
+      if (!data || !data.ok) throw new Error((data && data.error) || 'تعذر تحديث الرمز');
+      return { ok: true };
+    }
+    throw new Error('إعادة تعيين الرمز السري تتفعل فور ربط Supabase');
+  }
+
+  // ================= BSM Ai (Supabase Edge Function -> GAS Gemini -> Smart Local Fallback) =================
+  async function askBsmAi({ mode, prompt, topic, count }) {
+    const user = DarState.state.currentUser;
+    const context = {
+      viewerName: user ? user.name : '',
+      isAdmin: DarState.isAdmin(),
+      members: (DarState.state.data.members || []).map(m => m.name),
+      qattat: DarState.getVisibleQattat().map(q => ({
+        code: q.code, title: q.title, amount: q.amount, type: q.type, status: q.status, date: q.date, participants: q.participants
+      })),
+      payments: (DarState.state.data.payments || []).filter(p =>
+        DarState.isAdmin() || p.memberName === (user && user.name)
+      ).map(p => ({ qattaCode: p.qattaCode, member: p.memberName, amount: p.amount, status: p.status, paidAt: p.paidAt })),
+      momRequests: (DarState.state.data.momRequests || []).map(r => ({ title: r.title, status: r.status, hasQatta: r.hasQatta })),
+      games: DarState.state.data.games || []
+    };
+
+    // 1. Try Supabase Edge Function if Supabase is active
+    if (isSupabase()) {
+      try {
+        const { data, error } = await sbClient.functions.invoke('bsm-ai', {
+          body: { mode, prompt, topic, count, context }
+        });
+        if (!error && data && data.ok) return data;
+      } catch (e) {}
+    }
+
+    // 2. Try GAS Gemini Proxy (already has GEMINI_API_KEY configured!)
+    try {
+      const res = await gasPost({
+        action: 'geminiAssist',
+        mode,
+        memberName: user ? user.name : '',
+        prompt,
+        topic,
+        count
+      });
+      if (res && (res.ok || res.status === 'ok')) return res;
+    } catch (e) {}
+
+    // 3. Deterministic Smart Local Fallback (never leaves user stuck!)
+    return localBsmAiFallback(mode, prompt, topic, count);
+  }
+
+  function localBsmAiFallback(mode, prompt, topic, count) {
+    if (mode === 'quizGen') {
+      const bank = [
+        { q: 'ما هي السورة التي تُعرف بقلب القرآن؟', options: ['البقرة', 'يس', 'الرحمن', 'الملك'], answerIndex: 1 },
+        { q: 'كم عدد محافظات منطقة الرياض تقريباً؟', options: ['12', '22', '35', '9'], answerIndex: 1 },
+        { q: 'ما معنى المثل الشعبي «اللي ما يعرف الصقر يشويه»؟', options: ['جهل قيمة الشيء الثمين', 'حب الصيد', 'سرعة الغضب', 'كرم الضيافة'], answerIndex: 0 },
+        { q: 'في أي عام تأسست المملكة العربية السعودية (يوم التأسيس)؟', options: ['1727م', '1932م', '1818م', '1902م'], answerIndex: 0 },
+        { q: 'ما هو أكبر كوكب في المجموعة الشمسية؟', options: ['زحل', 'الأرض', 'المشتري', 'المريخ'], answerIndex: 2 }
+      ];
+      return { ok: true, quiz: { questions: bank.slice(0, count || 5) } };
+    }
+    if (mode === 'parseQatta') {
+      const amtMatch = String(prompt).match(/(\d+(?:\.\d+)?)/);
+      const amount = amtMatch ? Number(amtMatch[1]) : 100;
+      const isCore = /أساسي|الاساسي|الوالدة|خادمة/.test(prompt);
+      const parts = isCore ? window.DAR_CONFIG.CORE_MEMBERS : (DarState.state.data.members || []).map(m => m.name);
+      return {
+        ok: true,
+        parsedQatta: {
+          title: prompt.slice(0, 42) || 'قطة جديدة',
+          type: /شهري|راتب|مجدولة/.test(prompt) ? 'مجدولة' : 'غير مجدولة',
+          amountMode: /إجمالي|اجمالي|مجموع|توزع|وزع/.test(prompt) ? 'total' : 'perPerson',
+          amount,
+          participants: parts,
+          message: `حياكم الله في دار سَرَّة 🌿\nتم فتح قطة جديدة: ${prompt.slice(0, 42)}\n${window.DAR_CONFIG.APP_URL}`
+        }
+      };
+    }
+    const user = DarState.state.currentUser;
+    const myPays = (DarState.state.data.payments || []).filter(p => p.memberName === (user && user.name) && p.status === 'معتمد');
+    const total = myPays.reduce((s, p) => s + DarState.num(p.amount), 0);
+    const openMine = DarState.getVisibleQattat(false).filter(q => q.status === 'مفتوحة');
+    if (/كم|دفع|إجمالي|اجمالي|مدفوع/.test(prompt)) {
+      return { ok: true, reply: `أهلاً يا ${user.name} 🌿\nإجمالي مدفوعاتك المعتمدة في دار سَرَّة حتى الآن: ${DarState.formatMoney(total)} ريال عبر ${myPays.length} دفعة معتمدة.` };
+    }
+    if (/مفتوح|علي|قطة/.test(prompt)) {
+      return {
+        ok: true,
+        reply: openMine.length
+          ? `عندك حالياً ${openMine.length} قطة مفتوحة:\n` + openMine.map(q => `• ${q.title} (${DarState.formatMoney(DarState.getMemberShare(q, user.name))} ريال)`).join('\n')
+          : `ما شاء الله يا ${user.name}! لا توجد عليك أي قطات مفتوحة حالياً ✓`
+      };
+    }
+    return { ok: true, reply: `أهلاً بك في BSM Ai! يمكنك سؤالي عن إجمالي مدفوعاتك، القطات المفتوحة عليك، أو طلبات الوالدة. (وللأمور خارج المنصة ناقش فيها أبو ود 😄)` };
+  }
+
+  return {
+    initEngine,
+    isSupabase,
+    login,
+    register,
+    loadAll,
+    subscribeRealtime,
+    unsubscribeRealtime,
+    uploadMedia,
+    createQatta,
+    submitPayment,
+    reviewPayment,
+    toggleQattaStatus,
+    deleteQatta,
+    addMomRequest,
+    updateMomRequest,
+    linkMomRequestToQatta,
+    addMemory,
+    toggleMemoryReaction,
+    addMemoryComment,
+    updateGathering,
+    createGathering,
+    votePoll,
+    createPoll,
+    saveGameScore,
+    saveGameRoom,
+    saveSettings,
+    updateMember,
+    resetMemberPin,
+    askBsmAi
+  };
+})();
