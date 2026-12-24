@@ -153,7 +153,10 @@ window.DarState = (function () {
       expiresAt: meta.expiresAt || raw.expiresAt || '',
       reopenedCount: Number(meta.reopenedCount || raw.reopenedCount || 0),
       lastExpiredClaimer: meta.lastExpiredClaimer || raw.lastExpiredClaimer || '',
-      reopenedAt: meta.reopenedAt || raw.reopenedAt || ''
+      reopenedAt: meta.reopenedAt || raw.reopenedAt || '',
+      proofImageUrl: meta.proofImageUrl || raw.proofImageUrl || '',
+      proofNote: meta.proofNote || raw.proofNote || '',
+      comments: Array.isArray(meta.comments) ? meta.comments : []
     });
   }
 
@@ -518,7 +521,7 @@ window.DarState = (function () {
           icon: '✋',
           tone: 'success',
           tag: 'قيد التوصيل',
-          text: `${r.claimedByName} تكفّل بطلب الوالدة «${r.title}»${rem ? ' • ' + rem : ''}`,
+          text: `تكفّل بها ${r.claimedByName}: «${r.title}»${rem ? ' • ' + rem : ''}`,
           ts,
           tab: 'dar',
           subTab: 'mom'

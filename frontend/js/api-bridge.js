@@ -614,7 +614,10 @@ window.DarAPI = (function () {
       expiresAt,
       reopenedCount: Number(req.reopenedCount || 0),
       lastExpiredClaimer: req.lastExpiredClaimer || '',
-      reopenedAt: req.reopenedAt || ''
+      reopenedAt: req.reopenedAt || '',
+      proofImageUrl: req.proofImageUrl || '',
+      proofNote: req.proofNote || '',
+      comments: Array.isArray(req.comments) ? req.comments : []
     });
 
     if (isSupabase()) {
@@ -654,7 +657,10 @@ window.DarAPI = (function () {
       expiresAt: '',
       reopenedCount: Number(req.reopenedCount || 0) + (isExpired ? 1 : 0),
       lastExpiredClaimer: isExpired ? prevClaimer : (req.lastExpiredClaimer || ''),
-      reopenedAt: isExpired ? nowIso : (req.reopenedAt || '')
+      reopenedAt: isExpired ? nowIso : (req.reopenedAt || ''),
+      proofImageUrl: req.proofImageUrl || '',
+      proofNote: req.proofNote || '',
+      comments: Array.isArray(req.comments) ? req.comments : []
     });
 
     if (isSupabase()) {
@@ -675,6 +681,44 @@ window.DarAPI = (function () {
 
     await updateMomRequest(id, { claimedByName: '', status: 'مفتوح', details: encodedDetails });
     return { ok: true, prevClaimer, req };
+  }
+
+  async function addMomRequestUpdate(id, { text = '', imageDataUrl = '' }) {
+    const me = DarState.state.currentUser.name;
+    const req = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(r => String(r.id) === String(id));
+    if (!req) throw new Error('الطلب غير موجود');
+
+    let imageUrl = '';
+    if (imageDataUrl) {
+      imageUrl = await uploadMedia(imageDataUrl, 'mom-requests', `mom_${id}.jpg`);
+    }
+
+    const comments = (Array.isArray(req.comments) ? req.comments : []).concat([{
+      author: me,
+      text: String(text || '').trim(),
+      imageUrl,
+      at: new Date().toISOString()
+    }]);
+
+    const isLead = me === req.claimedByName || DarState.isAdmin() || DarState.isMomAccount();
+    const proofImageUrl = (imageUrl && isLead) ? imageUrl : (req.proofImageUrl || imageUrl || '');
+    const proofNote = (imageUrl && isLead && text) ? String(text).trim() : (req.proofNote || (isLead && !req.proofNote ? String(text || '').trim() : ''));
+
+    const encodedDetails = DarState.encodeMomDetails(req.notes || '', {
+      kind: req.kind || 'خفيف',
+      durationHours: Math.max(1, Number(req.durationHours || 24)),
+      claimedAt: req.claimedAt || '',
+      expiresAt: req.expiresAt || '',
+      reopenedCount: Number(req.reopenedCount || 0),
+      lastExpiredClaimer: req.lastExpiredClaimer || '',
+      reopenedAt: req.reopenedAt || '',
+      proofImageUrl,
+      proofNote,
+      comments
+    });
+
+    await updateMomRequest(id, { details: encodedDetails });
+    return { ok: true, imageUrl };
   }
 
   async function checkAndReopenExpiredMomRequests() {
@@ -1027,6 +1071,7 @@ window.DarAPI = (function () {
     updateMomRequest,
     claimMomRequestAtomic,
     releaseMomRequest,
+    addMomRequestUpdate,
     checkAndReopenExpiredMomRequests,
     completeMomRequest,
     deleteMomRequest,

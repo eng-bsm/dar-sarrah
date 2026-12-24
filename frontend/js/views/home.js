@@ -190,18 +190,18 @@ window.DarViews.Home = (function () {
                 <div class="hosp-row" onclick="DarApp.switchTab('dar', 'mom')" style="cursor:pointer;">
                   <div style="min-width:0;">
                     <div class="font-bold text-sm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                      ${r.reopenedCount > 0 && r.status === 'مفتوح' ? '⏰ ' : r.kind === 'قطة' ? '💰 ' : '🛍️ '}${DarState.esc(r.title)}
+                      ${r.reopenedCount > 0 && r.status === 'مفتوح' ? '⏰ ' : r.kind === 'قطة' ? '💰 ' : '🛍️ '}${DarState.esc(r.title)}${r.proofImageUrl ? ' 📸' : ''}
                     </div>
                     <div class="text-xs text-muted">
                       ${r.claimedByName && !r.hasQatta
-                        ? `تكفّل به ${DarState.esc(r.claimedByName)}${rem ? ' • ' + rem : ''}`
+                        ? `${rem ? rem + ' • ' : ''}بواسطة ${DarState.esc(r.createdByName)}${r.comments && r.comments.length ? ` • 💬 ${r.comments.length}` : ''}`
                         : `المهلة: ${DarState.formatDurationLabelAr(r.durationHours)} • بواسطة ${DarState.esc(r.createdByName)}`}
                     </div>
                   </div>
                   ${r.hasQatta
                     ? `<span class="badge badge-gold" style="flex-shrink:0;">تم فتح قطة ✓</span>`
                     : r.claimedByName
-                      ? `<span class="badge badge-success" style="flex-shrink:0;">عليّ: ${DarState.esc(r.claimedByName)}</span>`
+                      ? `<span class="badge badge-success" style="flex-shrink:0;">تكفّل بها ${DarState.esc(r.claimedByName)}</span>`
                       : r.reopenedCount > 0
                         ? `<span class="badge badge-danger" style="flex-shrink:0;">أُعيد فتحه!</span>`
                         : `<span class="badge badge-navy" style="flex-shrink:0;">من سبق لبق</span>`}

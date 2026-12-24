@@ -102,10 +102,17 @@ window.DarViews.DarHub = (function () {
         ${r.claimedByName && !r.hasQatta && !isDone ? `
           <div class="mom-claim-box">
             <div>
-              <div class="font-bold text-sm" style="color:var(--success-700);">✋ تكفّل به: ${DarState.esc(r.claimedByName)}</div>
+              <div class="font-bold text-sm" style="color:var(--success-700);">✋ تكفّل بها ${DarState.esc(r.claimedByName)}</div>
               <div class="text-xs text-muted" style="margin-top:2px;">بانتظار تأكيد الاستلام من الوالدة أو الأدمن</div>
             </div>
             ${remText ? `<span class="mom-timer-pill">${DarIcons.get('clock', 12)} ${DarState.esc(remText)}</span>` : ''}
+          </div>
+        ` : ''}
+
+        ${r.proofImageUrl ? `
+          <div style="border-radius:14px;overflow:hidden;border:1px solid var(--border-subtle);background:var(--bg-subtle);">
+            <img src="${DarState.esc(r.proofImageUrl)}" alt="${DarState.esc(r.title)}" style="width:100%;max-height:240px;object-fit:cover;display:block;" loading="lazy" />
+            ${r.proofNote ? `<div class="text-xs font-bold" style="padding:8px 12px;color:var(--se-navy-900);">💬 ${DarState.esc(r.proofNote)}</div>` : ''}
           </div>
         ` : ''}
 
@@ -116,6 +123,11 @@ window.DarViews.DarHub = (function () {
                 ✋ أبشر.. عليّ (من سبق لبق)
               </button>
             ` : ''}
+
+            <button class="btn btn-soft btn-xs" onclick="DarViews.DarHub.openMomUpdateSheet(${r.id})">
+              ${DarIcons.get('camera', 14)}
+              <span>صورة / تعليق${r.comments && r.comments.length ? ` (${r.comments.length})` : ''}</span>
+            </button>
 
             ${!r.hasQatta && r.claimedByName && (r.claimedByName === me || isAdmin) ? `
               <button class="btn btn-soft btn-xs" onclick="DarViews.DarHub.releaseMomRequest(${r.id})">
@@ -145,13 +157,19 @@ window.DarViews.DarHub = (function () {
               </button>
             ` : ''}
           </div>
-        ` : canClose ? `
-          <div style="display:flex;justify-content:flex-end;padding-top:2px;">
-            <button class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.deleteMomRequest(${r.id}, ${JSON.stringify(r.title).replace(/"/g, '&quot;')})">
-              حذف من السجل
+        ` : `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:2px;">
+            <button class="btn btn-soft btn-xs" onclick="DarViews.DarHub.openMomUpdateSheet(${r.id})">
+              ${DarIcons.get('camera', 14)}
+              <span>الصور والتعليقات (${(r.comments || []).length})</span>
             </button>
+            ${canClose ? `
+              <button class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.deleteMomRequest(${r.id}, ${JSON.stringify(r.title).replace(/"/g, '&quot;')})">
+                حذف من السجل
+              </button>
+            ` : ''}
           </div>
-        ` : ''}
+        `}
       </article>
     `;
   }
@@ -183,7 +201,7 @@ window.DarViews.DarHub = (function () {
         <div class="row-between">
           <div>
             <h3 class="section-title" style="font-size:15.5px;">🏆 فرسان البرّ — الأكثر تفاعلاً</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">أكثر من بادر ونفّذ طلبات الوالدة حفظها الله</p>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">التنافس المحمود على برّ الوالدة — وفي ذلك فليتنافس المتنافسون 💛</p>
           </div>
           <span class="badge badge-success">${totalDone} مُنجز ✓</span>
         </div>
@@ -455,6 +473,88 @@ window.DarViews.DarHub = (function () {
       await DarApp.refreshData(false);
     } catch (err) {
       DarUI.toast(err.message || 'تعذر حذف الطلب');
+    }
+  }
+
+  let pickedMomProofImg = '';
+
+  function openMomUpdateSheet(id) {
+    const r = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(x => String(x.id) === String(id));
+    if (!r) return;
+    pickedMomProofImg = '';
+    const comments = Array.isArray(r.comments) ? r.comments : [];
+
+    DarUI.openSheet({
+      title: 'صورة وتعليقات الطلب 📸💬',
+      subtitle: r.title,
+      html: `
+        <div class="stack-md">
+          ${comments.length === 0 ? `
+            <div class="card card-compact text-xs text-muted" style="text-align:center;">
+              لا توجد صور أو تعليقات بعد — أرفق صورة الطلب (مثلاً الآيس شوكليت ☕) أو اكتب تعليقك الجميل!
+            </div>
+          ` : `
+            <div class="stack-sm">
+              ${comments.map(c => `
+                <div class="card card-compact stack-sm" style="background:var(--bg-subtle);padding:10px 12px;">
+                  <div class="row-between">
+                    <strong class="text-xs" style="color:var(--se-navy-900);">${DarState.esc(c.author)}</strong>
+                    <span class="text-xs text-muted">${DarState.formatRelativeAr(c.at)}</span>
+                  </div>
+                  ${c.imageUrl ? `<img src="${DarState.esc(c.imageUrl)}" alt="صورة الطلب" style="width:100%;max-height:220px;object-fit:cover;border-radius:12px;" loading="lazy" />` : ''}
+                  ${c.text ? `<div class="text-sm" style="line-height:1.55;">${DarState.esc(c.text)}</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          `}
+
+          <form onsubmit="DarViews.DarHub.submitMomUpdate(event, ${r.id})" class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border-subtle);">
+            <label style="display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--border-strong);border-radius:14px;padding:12px;cursor:pointer;background:var(--bg-subtle);">
+              ${DarIcons.get('camera', 18)}
+              <span id="momProofImgLbl" class="text-xs font-bold">إرفاق صورة للطلب (اختياري — تُضغط تلقائياً)</span>
+              <input type="file" accept="image/*" class="hidden" onchange="DarViews.DarHub.onPickMomProofImg(event)" />
+            </label>
+            <div style="display:flex;gap:8px;">
+              <input id="momUpdateText" class="input" placeholder="اكتب تعليقك (مثلاً: بالعافية يا أمي ☕)..." />
+              <button type="submit" id="momUpdateSendBtn" class="btn btn-primary btn-sm">إرسال</button>
+            </div>
+          </form>
+        </div>
+      `
+    });
+  }
+
+  async function onPickMomProofImg(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const lbl = document.getElementById('momProofImgLbl');
+    if (lbl) lbl.textContent = 'جاري تجهيز الصورة...';
+    const { dataUrl } = await DarState.compressImage(file, 960, 0.8);
+    pickedMomProofImg = dataUrl;
+    if (lbl) lbl.textContent = `✓ تم تجهيز الصورة: ${file.name}`;
+  }
+
+  async function submitMomUpdate(e, id) {
+    e.preventDefault();
+    const inp = document.getElementById('momUpdateText');
+    const btn = document.getElementById('momUpdateSendBtn');
+    const text = inp ? inp.value.trim() : '';
+    if (!text && !pickedMomProofImg) {
+      DarUI.toast('أضف صورة أو اكتب تعليقاً أولاً');
+      return;
+    }
+    if (btn) btn.disabled = true;
+    DarUI.toast(pickedMomProofImg ? 'جاري رفع الصورة وإرسال التعليق...' : 'جاري إرسال التعليق...');
+    try {
+      await DarAPI.addMomRequestUpdate(id, { text, imageDataUrl: pickedMomProofImg });
+      pickedMomProofImg = '';
+      DarUI.playSound('correct');
+      await DarApp.refreshData(false);
+      openMomUpdateSheet(id);
+      DarUI.toast('تمت الإضافة بنجاح ✓');
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر الإرسال');
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -807,7 +907,7 @@ window.DarViews.DarHub = (function () {
                     <div class="hosp-row">
                       <span class="text-sm font-bold">${DarState.esc(h.item)}</span>
                       ${h.claimedBy
-                        ? `<button class="badge badge-success" onclick="DarViews.Home.toggleHospitality('${g.id}','${DarState.esc(h.id)}')">عليّ: ${DarState.esc(h.claimedBy)}${h.claimedBy === me ? ' ✕' : ''}</button>`
+                        ? `<button class="badge badge-success" onclick="DarViews.Home.toggleHospitality('${g.id}','${DarState.esc(h.id)}')">تكفّل بها ${DarState.esc(h.claimedBy)}${h.claimedBy === me ? ' ✕' : ''}</button>`
                         : `<button class="btn btn-outline btn-xs" onclick="DarViews.Home.toggleHospitality('${g.id}','${DarState.esc(h.id)}')">أبشر عليّ</button>`}
                     </div>
                   `).join('')}
@@ -881,6 +981,9 @@ window.DarViews.DarHub = (function () {
     releaseMomRequest,
     completeMomRequest,
     deleteMomRequest,
+    openMomUpdateSheet,
+    onPickMomProofImg,
+    submitMomUpdate,
     shareMomRequestWhatsapp,
     openCommentsSheet,
     openNewMemorySheet,
