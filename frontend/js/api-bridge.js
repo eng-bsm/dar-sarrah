@@ -977,14 +977,19 @@ window.DarAPI = (function () {
       } catch (e) {}
     }
 
-    // 2. Try GAS Gemini Proxy (inject live Supabase context so Gemini answers from fresh data, not stale Sheet!)
+    // 2. Try GAS Gemini Proxy (inject full live Supabase ledger so Gemini answers accurately from fresh data!)
     try {
+      const qattatLedger = context.qattat.map(q => {
+        const cnt = (q.participants || []).length || 7;
+        const tot = Math.round(DarState.num(q.amount) * cnt * 100) / 100;
+        return `${q.title} [${q.status}|فرد:${q.amount}|إجمالي:${tot}|تاريخ:${q.date}]`;
+      }).join('؛ ');
       const compactSummary = mode === 'memberChat'
         ? `[بيانات دار سَرَّة الحية الآن — المستخدم: ${context.viewerName}${context.isAdmin ? ' (أدمن)' : ''}]\n` +
           `الأعضاء (${context.members.length}): ${context.members.join('، ')}\n` +
-          `القطات المفتوحة المرئية: ${context.qattat.filter(q => q.status === 'مفتوحة').map(q => `${q.title}(${q.amount}ريال|${(q.participants || []).join(',')})`).join('؛ ') || 'لا يوجد'}\n` +
+          `سجل القطات المرئية (${context.qattat.length}): ${qattatLedger || 'لا يوجد'}\n` +
           `طلبات الوالدة النشطة: ${context.momRequests.filter(r => r.status !== 'تم التنفيذ').map(r => `${r.title}(${r.status})`).join('؛ ') || 'لا يوجد'}\n` +
-          `أجب بود واختصار بالعربية السعودية عن سؤال المستخدم التالي: ${prompt}`
+          `أجب بدقة وحساب صحيح وبالعربية السعودية الودودة عن سؤال المستخدم التالي (استخدم الأرقام الحقيقية أعلاه): ${prompt}`
         : prompt;
 
       const res = await gasPost({

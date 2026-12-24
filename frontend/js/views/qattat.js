@@ -69,6 +69,7 @@ window.DarViews.Qattat = (function () {
     const pct = parts.length > 0 ? Math.round((paidCount / parts.length) * 100) : 0;
 
     const myShare = DarState.getMemberShare(q, me);
+    const totalExpected = parts.reduce((sum, n) => sum + DarState.getMemberShare(q, n), 0);
     const mySt = DarState.getMemberPaymentStatus(q.code, me);
     const isOwner = DarState.canManageQatta(q);
     const isOpen = q.status === 'مفتوحة';
@@ -93,17 +94,17 @@ window.DarViews.Qattat = (function () {
           <span class="text-xs text-muted">${DarState.formatDateAr(q.date)}</span>
         </div>
 
-        <div class="row-between" style="align-items:flex-end;">
-          <div style="min-width:0;">
-            <h3 style="margin:0 0 4px;font-size:15.5px;font-weight:800;color:var(--navy-900);">${DarState.esc(q.title)}</h3>
+        <div class="row-between" style="align-items:flex-start;gap:12px;">
+          <div style="min-width:0;flex:1;">
+            <h3 style="margin:0 0 6px;font-size:15.5px;font-weight:800;color:var(--navy-900);">${DarState.esc(q.title)}</h3>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               ${statusBadge}
               ${isOwner && pendingCount > 0 ? `<span class="badge badge-warning">${pendingCount} إيصال للمراجعة</span>` : ''}
             </div>
           </div>
-          <div style="text-align:left;flex-shrink:0;">
-            <span style="font-size:20px;font-weight:800;color:var(--navy-900);">${DarState.formatMoney(myShare)}</span>
-            <span class="text-xs text-muted"> ر.س</span>
+          <div style="text-align:left;flex-shrink:0;background:var(--bg-subtle);border:1px solid var(--border-subtle);border-radius:12px;padding:7px 11px;">
+            <div style="font-size:10.5px;color:var(--slate-500);font-weight:700;">الإجمالي: <strong style="color:var(--se-navy-900);font-size:13px;">${DarState.formatMoney(totalExpected)}</strong> ر.س</div>
+            <div style="font-size:11px;color:var(--se-blue-600);font-weight:700;margin-top:2px;">للفرد: <strong style="font-size:15px;">${DarState.formatMoney(myShare)}</strong> ر.س</div>
           </div>
         </div>
 
@@ -143,6 +144,11 @@ window.DarViews.Qattat = (function () {
 
     const mySt = DarState.getMemberPaymentStatus(q.code, me);
     const canPay = isOpen && parts.includes(me) && mySt.status !== 'معتمد' && mySt.status !== 'قيد المراجعة';
+    const totalExpected = parts.reduce((sum, n) => sum + DarState.getMemberShare(q, n), 0);
+    const totalCollected = parts.reduce((sum, n) => {
+      const st = DarState.getMemberPaymentStatus(q.code, n);
+      return st.status === 'معتمد' ? sum + DarState.getMemberShare(q, n) : sum;
+    }, 0);
 
     const rowsHtml = parts.map(name => {
       const st = DarState.getMemberPaymentStatus(q.code, name);
@@ -172,12 +178,25 @@ window.DarViews.Qattat = (function () {
       `;
     }).join('');
 
-    const shareMsg = `حياكم الله في دار سَرَّة 🌿\nقطة: ${q.title}\nنصيب الفرد: ${DarState.formatMoney(q.amount)} ريال\nالمشاركون: ${parts.join('، ')}\n${q.ownerPaymentInfo ? 'حساب التحويل: ' + q.ownerPaymentInfo + '\n' : ''}ادخل المنصة لرفع الإيصال:\n${window.DAR_CONFIG.APP_URL}`;
+    const shareMsg = `حياكم الله في دار سَرَّة 🌿\nقطة: ${q.title}\nإجمالي القطة: ${DarState.formatMoney(totalExpected)} ريال\nنصيب الفرد: ${DarState.formatMoney(q.amount)} ريال\nالمشاركون (${parts.length}): ${parts.join('، ')}\n${q.ownerPaymentInfo ? 'حساب التحويل: ' + q.ownerPaymentInfo + '\n' : ''}ادخل المنصة لرفع الإيصال:\n${window.DAR_CONFIG.APP_URL}`;
 
     DarUI.openSheet({
       title: q.title,
       subtitle: `${q.type} • المشرف: ${q.createdBy || 'بسام'} • ${DarState.formatDateAr(q.date)}`,
       html: `
+        <div class="grid-2">
+          <div class="card card-compact" style="background:var(--se-blue-50);border-color:var(--border-gold);text-align:center;">
+            <div class="text-xs text-muted font-bold">إجمالي القطة</div>
+            <div style="font-size:19px;font-weight:800;color:var(--se-navy-900);margin-top:2px;">${DarState.formatMoney(totalExpected)} <span class="text-xs">ر.س</span></div>
+            <div class="text-xs text-muted" style="margin-top:2px;">المحصّل: ${DarState.formatMoney(totalCollected)} ر.س</div>
+          </div>
+          <div class="card card-compact" style="background:var(--bg-subtle);text-align:center;">
+            <div class="text-xs text-muted font-bold">نصيب الفرد</div>
+            <div style="font-size:19px;font-weight:800;color:var(--se-blue-600);margin-top:2px;">${DarState.formatMoney(DarState.getMemberShare(q, me))} <span class="text-xs">ر.س</span></div>
+            <div class="text-xs text-muted" style="margin-top:2px;">عدد المشاركين: ${parts.length}</div>
+          </div>
+        </div>
+
         ${q.ownerPaymentInfo ? `
           <div class="card card-compact" style="background:var(--gold-100);border-color:var(--border-gold);">
             <div class="row-between">
