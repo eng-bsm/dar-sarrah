@@ -1,0 +1,2228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>دار سَرَّة | منصة العائلة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-canvas: #F5F4F0;
+      --surface: #FFFFFF;
+      --surface-muted: #F9F8F5;
+      --ink-primary: #0F1D2E;
+      --ink-secondary: #526378;
+      --gold: #C59B48;
+      --gold-dark: #9A742B;
+      --gold-tint: #FBF6EC;
+      --emerald: #15803D;
+    }
+    * {
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Readex Pro', 'Tajawal', sans-serif;
+    }
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      overflow-x: hidden;
+    }
+    .bg-obsidian { background-color: var(--ink-primary); }
+    .hover\:bg-obsidian-soft:hover { background-color: #1A2F47; }
+    .text-obsidian { color: var(--ink-primary); }
+    .text-muted { color: var(--ink-secondary); }
+    .bg-gold { background-color: var(--gold); }
+    .text-gold { color: var(--gold); }
+    .text-gold-dark { color: var(--gold-dark); }
+    .bg-gold-tint { background-color: var(--gold-tint); }
+    .pro-card {
+      background: var(--surface);
+      border: 1px solid rgba(15, 29, 46, 0.06);
+      box-shadow: 0 8px 28px -10px rgba(15, 29, 46, 0.06);
+    }
+    .soft-canvas {
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(at 92% 4%, rgba(197, 155, 72, 0.10) 0px, transparent 42%),
+        radial-gradient(at 8% 28%, rgba(15, 29, 46, 0.04) 0px, transparent 45%);
+    }
+    .floating-pill-nav {
+      background: rgba(15, 29, 46, 0.96);
+      backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .mic-pulse {
+      background-color: #DC2626 !important;
+      color: #FFFFFF !important;
+      animation: micPulseAnim 1.1s infinite;
+    }
+    @keyframes micPulseAnim {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+  </style>
+</head>
+<body class="soft-canvas min-h-screen antialiased">
+
+  <!-- شاشة الدخول والتسجيل -->
+  <section id="authView" class="min-h-screen w-full flex flex-col justify-between p-4 sm:p-8">
+    <div class="max-w-md w-full mx-auto flex items-center justify-between pt-2">
+      <span class="text-xs font-medium text-muted">منصة العائلة الخاصة</span>
+      <span class="text-[11px] font-semibold px-3 py-1 rounded-full bg-gold-tint text-gold-dark border border-[#C59B48]/25">2026</span>
+    </div>
+
+    <div class="w-full max-w-md mx-auto my-auto py-5">
+      <div class="mb-6 text-center">
+        <div id="authLogoWrap" class="mx-auto mb-3 flex items-center justify-center">
+          <div id="authLogoEmblem" class="w-16 h-16 rounded-2xl bg-obsidian text-[#C59B48] flex items-center justify-center shadow-md border border-[#C59B48]/25">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M4 20V11C4 7.5 7.5 4.5 12 2.5C16.5 4.5 20 7.5 20 11V20" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M9 20V14.5C9 12.8 10.3 11.5 12 11.5C13.7 11.5 15 12.8 15 14.5V20" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <img id="authLogoImg" src="" alt="دار سَرَّة" class="hidden h-28 w-auto object-contain" />
+        </div>
+        <h1 id="authMainTitle" class="text-2xl sm:text-3xl font-bold text-obsidian mb-1.5">دار سَرَّة</h1>
+        <p id="authMainSub" class="text-xs sm:text-sm text-muted max-w-xs mx-auto leading-relaxed">بيت العائلة الرقمي للقطات، التواصل، وصناعة الذكريات</p>
+      </div>
+
+      <div class="pro-card rounded-[28px] p-6 sm:p-7">
+        <div class="grid grid-cols-2 bg-[#F5F4F0] p-1 rounded-2xl mb-6">
+          <button type="button" id="tabLogin" onclick="switchAuthTab('login')" class="py-2.5 text-xs font-bold rounded-xl bg-white text-obsidian shadow-xs">تسجيل الدخول</button>
+          <button type="button" id="tabRegister" onclick="switchAuthTab('register')" class="py-2.5 text-xs font-medium rounded-xl text-muted">عضو جديد</button>
+        </div>
+
+        <form onsubmit="handleAuthSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-obsidian mb-1.5">الاسم الأول</label>
+            <input id="firstNameInput" type="text" required placeholder="مثال: بسام، منصور، فهد..." class="w-full px-4 py-3 bg-[#F9F8F5] border border-slate-200/80 rounded-2xl text-sm text-obsidian focus:outline-none focus:border-[#C59B48] focus:bg-white transition" />
+          </div>
+
+          <div id="phoneFieldWrap" class="hidden">
+            <label class="block text-xs font-semibold text-obsidian mb-1.5">رقم الجوال (اختياري)</label>
+            <input id="phoneInput" type="tel" dir="ltr" placeholder="05xxxxxxxx" class="w-full px-4 py-3 bg-[#F9F8F5] border border-slate-200/80 rounded-2xl text-sm text-right text-obsidian focus:outline-none focus:border-[#C59B48] focus:bg-white transition" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-semibold text-obsidian">الرمز السري (4 أرقام)</label>
+              <span class="text-[11px] text-gold-dark font-medium">أرقام فقط</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2.5" dir="ltr">
+              <input type="password" inputmode="numeric" maxlength="1" class="pin-box h-13 text-center text-lg font-bold bg-[#F9F8F5] border border-slate-200/80 rounded-2xl text-obsidian focus:outline-none focus:border-[#C59B48]" />
+              <input type="password" inputmode="numeric" maxlength="1" class="pin-box h-13 text-center text-lg font-bold bg-[#F9F8F5] border border-slate-200/80 rounded-2xl text-obsidian focus:outline-none focus:border-[#C59B48]" />
+              <input type="password" inputmode="numeric" maxlength="1" class="pin-box h-13 text-center text-lg font-bold bg-[#F9F8F5] border border-slate-200/80 rounded-2xl text-obsidian focus:outline-none focus:border-[#C59B48]" />
+              <input type="password" inputmode="numeric" maxlength="1" class="pin-box h-13 text-center text-lg font-bold bg-[#F9F8F5] border border-slate-200/80 rounded-2xl text-obsidian focus:outline-none focus:border-[#C59B48]" />
+            </div>
+          </div>
+
+          <button type="submit" id="authSubmitBtn" class="w-full py-3.5 rounded-2xl bg-obsidian hover:bg-obsidian-soft text-white font-semibold text-sm shadow-md flex items-center justify-center gap-2 transition">
+            <span id="authBtnLabel">دخول إلى الدار</span>
+            <span class="text-[#C59B48]">←</span>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div class="text-center pb-2">
+      <p id="authBlessing" class="text-xs text-muted">اللهم احفظ الوالدة وبارك في عمرها وجمعنا على خير</p>
+    </div>
+  </section>
+
+  <!-- الشاشة الرئيسية للتطبيق -->
+  <section id="appView" class="hidden min-h-screen pb-40">
+    <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-slate-200/60">
+      <div class="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div id="headerLogoSlot" class="w-10 h-10 rounded-2xl bg-obsidian text-[#C59B48] font-bold text-xs flex items-center justify-center overflow-hidden">دار</div>
+          <div>
+            <p id="headerTitle" class="text-sm font-bold text-obsidian">دار سَرَّة</p>
+            <p class="text-[11px] text-muted">
+              أهلاً، <span id="headerUserName" class="font-semibold text-obsidian"></span>
+              <span id="headerRoleBadge" class="hidden mr-1 px-2 py-0.5 rounded-md bg-gold-tint text-gold-dark border border-[#C59B48]/25 text-[10px] font-semibold">أدمن</span>
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="loadDashboardData(true)" title="تحديث البيانات" class="w-9 h-9 rounded-xl bg-[#F9F8F5] hover:bg-slate-100 border border-slate-200/80 text-obsidian flex items-center justify-center text-sm transition">↻</button>
+          <button onclick="logout()" title="تسجيل الخروج" class="px-3 h-9 rounded-xl bg-[#F9F8F5] hover:bg-rose-50 border border-slate-200/80 text-rose-600 flex items-center justify-center text-xs font-semibold transition">خروج</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-3xl mx-auto px-4 pt-5 space-y-5">
+      <!-- تبويب الرئيسية -->
+      <div id="view-home" class="tab-view space-y-5">
+        <div class="rounded-[28px] bg-obsidian text-white p-6 sm:p-7 shadow-lg border border-[#C59B48]/20">
+          <div class="flex items-center justify-between mb-3">
+            <span class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-medium">العائلة مجتمعة • <span id="membersCountPill">7</span> أعضاء</span>
+            <span id="userCategoryBadge" class="px-3 py-1 rounded-full bg-[#C59B48]/20 text-[#E5C47B] text-[11px] font-semibold">أساسي</span>
+          </div>
+          <p id="heroBlessing" class="text-xs text-[#E5C47B] font-medium mb-1">اللهم احفظ الوالدة وبارك في عمرها وجمعنا على خير</p>
+          <h2 id="darGreeting" class="text-xl sm:text-2xl font-bold mb-1">حياكم الله في دار سَرَّة</h2>
+          <p id="heroSubtitle" class="text-xs sm:text-sm text-white/75">بيت العائلة الرقمي للقطات، التواصل، وصناعة الذكريات</p>
+        </div>
+
+        <!-- القطات المفتوحة للمشارك -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-sm sm:text-base font-bold text-obsidian">القطات المفتوحة لك</h3>
+            <span id="openQattatCountBadge" class="text-xs font-semibold text-gold-dark">0 مفتوحة</span>
+          </div>
+          <div id="openQattatContainer" class="space-y-3.5"></div>
+        </div>
+
+        <!-- ملخص 2026 -->
+        <div class="pro-card rounded-[28px] p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-obsidian">ملخص قطات 2026</h3>
+              <p class="text-[11px] text-muted">خاص بقطاتك ومدفوعاتك فقط</p>
+            </div>
+            <button onclick="switchAppTab('archive')" class="text-xs font-semibold text-gold-dark hover:underline">الأرشيف ←</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3.5 rounded-2xl bg-[#F9F8F5] border border-slate-200/60">
+              <p id="statTotalLabel" class="text-[11px] text-muted mb-1">حصتك في قطاتك</p>
+              <p id="statTotal2026" class="text-base sm:text-lg font-bold text-obsidian">0 <span class="text-[10px] font-normal">ريال</span></p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-gold-tint border border-[#C59B48]/25">
+              <p class="text-[11px] text-gold-dark mb-1">إجمالي مدفوعاتك</p>
+              <p id="statMyPaid" class="text-base sm:text-lg font-bold text-obsidian">0 <span class="text-[10px] font-normal">ريال</span></p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-[#F9F8F5] border border-slate-200/60">
+              <p class="text-[11px] text-muted mb-1">قيد المراجعة</p>
+              <p id="statPendingCount" class="text-base sm:text-lg font-bold text-obsidian">0</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-[#F9F8F5] border border-slate-200/60">
+              <p class="text-[11px] text-muted mb-1">قطات مغلقة</p>
+              <p id="statClosedCount" class="text-base sm:text-lg font-bold text-obsidian">0</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- مساعد Gemini الذكي -->
+        <div class="pro-card rounded-[28px] p-5 sm:p-6 space-y-3">
+          <div>
+            <span class="text-[10px] font-semibold text-gold-dark">مساعد دار سَرَّة الذكي</span>
+            <h3 id="geminiAssistantTitle" class="text-sm sm:text-base font-bold text-obsidian">اسأل Gemini عن المنصة</h3>
+          </div>
+
+          <div class="flex gap-1.5 flex-wrap">
+            <button type="button" onclick="quickAskGemini('كم دفعت من سبتمبر إلى الآن؟')" class="px-3 py-1.5 rounded-xl bg-[#F5F4F0] hover:bg-gold-tint text-[11px] font-semibold text-obsidian transition">مدفوعاتي من سبتمبر</button>
+            <button type="button" onclick="quickAskGemini('كم إجمالي مدفوعاتي إلى الآن؟')" class="px-3 py-1.5 rounded-xl bg-[#F5F4F0] hover:bg-gold-tint text-[11px] font-semibold text-obsidian transition">كم دفعت إلى الآن؟</button>
+            <button type="button" onclick="quickAskGemini('هل عليّ قطات مفتوحة الآن؟')" class="px-3 py-1.5 rounded-xl bg-[#F5F4F0] hover:bg-gold-tint text-[11px] font-semibold text-obsidian transition">القطات المفتوحة عليّ</button>
+            <button type="button" onclick="quickAskGemini('من متصدر الألعاب حالياً؟')" class="px-3 py-1.5 rounded-xl bg-[#F5F4F0] hover:bg-gold-tint text-[11px] font-semibold text-obsidian transition">متصدر الألعاب</button>
+          </div>
+
+          <div class="relative flex items-center bg-[#F9F8F5] border border-slate-200/80 rounded-2xl px-3 py-2 focus-within:border-[#C59B48] focus-within:bg-white gap-1.5 transition">
+            <input id="memberChatInput" type="text" placeholder="اكتب سؤالك أو اضغط المايك وتكلم..." class="w-full bg-transparent text-xs sm:text-sm text-obsidian focus:outline-none" />
+            <button type="button" onclick="clearInputField('memberChatInput')" title="مسح النص" class="w-8 h-8 rounded-xl bg-slate-200/60 hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center shrink-0 text-xs font-bold transition">✕</button>
+            <button type="button" id="memberMicBtn" onclick="toggleSpeechIntoInput('memberChatInput', 'memberMicBtn')" title="تحدث بالصوت" class="w-9 h-9 rounded-xl bg-slate-200/70 text-obsidian flex items-center justify-center shrink-0 text-sm transition">🎤</button>
+            <button type="button" onclick="askMemberGemini()" class="px-4 py-2 rounded-xl bg-obsidian hover:bg-obsidian-soft text-white text-xs font-semibold shrink-0 transition">إرسال</button>
+          </div>
+
+          <div id="memberChatReplyBox" class="hidden p-4 rounded-2xl bg-gold-tint border border-[#C59B48]/25 text-xs sm:text-sm text-obsidian leading-relaxed whitespace-pre-line"></div>
+        </div>
+      </div>
+
+      <!-- تبويب الألعاب (سولو + تحدي الدار + لوحة السكور) -->
+      <div id="view-games" class="tab-view hidden space-y-5">
+        <div class="rounded-[28px] p-6 bg-obsidian text-white shadow-lg border border-[#C59B48]/20 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-xs text-[#E5C47B] font-medium mb-1">ركن الترفيه والمنافسة العائلية</p>
+            <h3 class="text-xl font-bold mb-0.5">ألعاب دار سَرَّة</h3>
+            <p class="text-xs text-white/75">ألعاب سولو فردية في أي وقت + تحديات جماعية بإدارة المنسق</p>
+          </div>
+          <button type="button" id="soundToggleBtn" onclick="toggleSoundMute()" class="px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-xs font-semibold shrink-0 transition">🔊 الصوت مفعل</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="switchGamePanel('solo', this)" class="game-tab-btn py-3 px-2 rounded-2xl bg-obsidian text-white text-xs font-bold shadow-xs">🎮 سولو (فردية)</button>
+          <button type="button" onclick="switchGamePanel('group', this)" class="game-tab-btn py-3 px-2 rounded-2xl bg-white text-obsidian border border-slate-200/70 text-xs font-bold">🏆 تحدي الدار</button>
+          <button type="button" onclick="switchGamePanel('board', this)" class="game-tab-btn py-3 px-2 rounded-2xl bg-white text-obsidian border border-slate-200/70 text-xs font-bold">📊 لوحة السكور</button>
+        </div>
+
+        <!-- القسم الأول: ألعاب سولو -->
+        <div id="gamePanel-solo" class="game-panel space-y-4">
+          <div class="flex gap-2">
+            <button type="button" onclick="switchSoloSub('snake', this)" class="solo-sub-btn px-4 py-2 rounded-xl bg-gold text-obsidian text-xs font-bold">🐍 الثعبان</button>
+            <button type="button" onclick="switchSoloSub('g2048', this)" class="solo-sub-btn px-4 py-2 rounded-xl bg-white text-obsidian border border-slate-200/70 text-xs font-bold">🔢 لعبة 2048</button>
+          </div>
+
+          <!-- لعبة الثعبان -->
+          <div id="soloSub-snake" class="solo-sub pro-card rounded-[28px] p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h4 class="text-base font-bold text-obsidian">لعبة الثعبان</h4>
+                <p class="text-[11px] text-muted">تتحكم بالأسهم أو أزرار اللمس</p>
+              </div>
+              <div class="text-left">
+                <span class="text-xs text-muted">السكور: </span>
+                <span id="snakeScoreDisplay" class="text-lg font-bold text-obsidian">0</span>
+              </div>
+            </div>
+
+            <div class="flex justify-center">
+              <canvas id="snakeCanvas" width="280" height="280" class="rounded-2xl bg-[#0B1420] border border-[#C59B48]/30"></canvas>
+            </div>
+
+            <div class="flex justify-center">
+              <button type="button" onclick="startSnakeGame()" class="px-6 py-2.5 rounded-xl bg-obsidian hover:bg-obsidian-soft text-white text-xs font-bold transition">ابدأ / إعادة اللعب</button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 max-w-[200px] mx-auto" dir="ltr">
+              <div></div>
+              <button type="button" onclick="setSnakeDir(0, -1)" class="h-11 rounded-xl bg-[#F5F4F0] active:bg-obsidian active:text-white font-bold text-base">▲</button>
+              <div></div>
+              <button type="button" onclick="setSnakeDir(-1, 0)" class="h-11 rounded-xl bg-[#F5F4F0] active:bg-obsidian active:text-white font-bold text-base">◀</button>
+              <button type="button" onclick="setSnakeDir(0, 1)" class="h-11 rounded-xl bg-[#F5F4F0] active:bg-obsidian active:text-white font-bold text-base">▼</button>
+              <button type="button" onclick="setSnakeDir(1, 0)" class="h-11 rounded-xl bg-[#F5F4F0] active:bg-obsidian active:text-white font-bold text-base">▶</button>
+            </div>
+
+            <!-- سكور الثعبان مباشرة تحت اللعبة -->
+            <div id="snakeInlineScoreBox" class="p-3.5 rounded-2xl bg-[#F9F8F5] border border-slate-200/70 flex items-center justify-between text-xs">
+              <span class="font-semibold text-muted">أعلى سكور في الثعبان:</span>
+              <span id="snakeTopScoreText" class="font-bold text-obsidian">لا يوجد بعد</span>
+            </div>
+          </div>
+
+          <!-- لعبة 2048 -->
+          <div id="soloSub-g2048" class="solo-sub hidden pro-card rounded-[28px] p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h4 class="text-base font-bold text-obsidian">تحدي الأرقام 2048</h4>
+                <p id="g2048SaveStatus" class="text-[11px] text-emerald-700 font-medium">تقدمك محفوظ تلقائياً حتى بعد تحديث الصفحة</p>
+              </div>
+              <div class="text-left">
+                <span class="text-xs text-muted">السكور: </span>
+                <span id="g2048ScoreDisplay" class="text-lg font-bold text-obsidian">0</span>
+              </div>
+            </div>
+
+            <div id="grid2048Board" dir="ltr" class="grid grid-cols-4 gap-2 max-w-[280px] mx-auto p-3 rounded-2xl bg-[#1E293B]"></div>
+
+            <div class="flex justify-center gap-2 flex-wrap">
+              <button type="button" onclick="reset2048Fresh()" class="px-4 py-2.5 rounded-xl bg-[#F5F4F0] hover:bg-slate-200 text-obsidian text-xs font-bold transition">بداية جديدة</button>
+              <button type="button" onclick="saveCurrent2048Score()" class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition">حفظ السكور في السجل</button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 max-w-[200px] mx-auto" dir="ltr">
+              <div></div>
+              <button type="button" onclick="move2048('up')" class="h-11 rounded-xl bg-[#F5F4F0] active:bg-obsidian active:text-white font-bold text-base">▲</button>
+              <div></div>
+              <button type="button" onclick="move2048('left')" class="h-11 rounded-xl bg-[#F5F4F0] active:bg-obsidian active:text-white font-bold text-base">◀</button>
+              <button type="button" onclick="move2048('down')" class="h-11 rounded-xl bg-[#F5F4F0] active:bg-obsidian active:text-white font-bold text-base">▼</button>
+              <button type="button" onclick="move2048('right')" class="h-11 rounded-xl bg-[#F5F4F0] active:bg-obsidian active:text-white font-bold text-base">▶</button>
+            </div>
+
+            <!-- سكور 2048 مباشرة تحت اللعبة -->
+            <div id="g2048InlineScoreBox" class="p-3.5 rounded-2xl bg-[#F9F8F5] border border-slate-200/70 flex items-center justify-between text-xs">
+              <span class="font-semibold text-muted">أعلى سكور في 2048:</span>
+              <span id="g2048TopScoreText" class="font-bold text-obsidian">لا يوجد بعد</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- القسم الثاني: التحديات الجماعية («تحدي الدار») -->
+        <div id="gamePanel-group" class="game-panel hidden pro-card rounded-[28px] p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <span class="text-[10px] font-semibold text-gold-dark">تحدي جماعي مباشر</span>
+              <h4 class="text-lg font-bold text-obsidian">تحدي الدار</h4>
+              <p class="text-[11px] text-muted">منسق الجلسة الحالي: <strong id="currentCoordinatorName" class="text-obsidian">بسام</strong></p>
+            </div>
+            <button type="button" onclick="syncDarChallengeState(true)" class="px-3 py-1.5 rounded-xl bg-[#F5F4F0] hover:bg-slate-200 text-xs font-bold text-obsidian transition">↻ تحديث الحالة</button>
+          </div>
+
+          <!-- لوحة تحكم المنسق -->
+          <div id="coordinatorControlsBox" class="hidden p-4 rounded-2xl bg-gold-tint border border-[#C59B48]/30 space-y-3">
+            <p class="text-xs font-bold text-gold-dark">لوحة المنسق: اختر المشاركين، ولّد الأسئلة، وتحكم بكشف الإجابة</p>
+
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="generateDarChallengeQuestions('أسئلة دينية وسيرة نبوية')" class="px-3.5 py-2 rounded-xl bg-obsidian text-white text-xs font-bold">توليد 5 أسئلة دينية</button>
+              <button type="button" onclick="generateDarChallengeQuestions('أسئلة ثقافية وتاريخ وأدب ومعلومات عامة')" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">توليد 5 أسئلة ثقافية</button>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-obsidian">المشاركون في هذه الجولة:</span>
+                <div class="flex gap-1.5">
+                  <button type="button" onclick="presetChallengePlayers('all')" class="px-2 py-0.5 rounded-lg bg-white text-[10px] font-bold text-obsidian border border-slate-200">الكل</button>
+                  <button type="button" onclick="presetChallengePlayers('core')" class="px-2 py-0.5 rounded-lg bg-white text-[10px] font-bold text-obsidian border border-slate-200">الأساسيين</button>
+                </div>
+              </div>
+              <div id="challengePlayersChecklist" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-32 overflow-y-auto p-2 rounded-xl bg-white border border-slate-200/70"></div>
+            </div>
+
+            <div id="coordinatorLaunchRow" class="hidden flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#C59B48]/25">
+              <span id="preparedQuestionsCount" class="text-xs font-bold text-obsidian">0 سؤال جاهز</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="launchOrNextDarQuestion()" class="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold">إطلاق / السؤال التالي</button>
+                <button type="button" onclick="revealAnswerAndScoresByCoordinator()" class="px-3.5 py-2 rounded-xl bg-gold text-obsidian text-xs font-bold">كشف الإجابة والسكور</button>
+                <button type="button" onclick="endDarChallengeSession()" class="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">إنهاء الجولة</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- شاشة السؤال / كشف الإجابة والسكور -->
+          <div id="darChallengeStage" class="p-4 rounded-2xl bg-[#F9F8F5] border border-slate-200/70 space-y-3">
+            <p class="text-xs text-muted text-center py-5">لا توجد جولة «تحدي الدار» نشطة لك الآن</p>
+          </div>
+
+          <!-- سكور تحدي الدار مباشرة تحت اللعبة -->
+          <div id="challengeInlineScoreBox" class="p-3.5 rounded-2xl bg-[#F9F8F5] border border-slate-200/70 flex items-center justify-between text-xs">
+            <span class="font-semibold text-muted">متصدر تحدي الدار:</span>
+            <span id="challengeTopScoreText" class="font-bold text-obsidian">لا يوجد بعد</span>
+          </div>
+        </div>
+
+        <!-- القسم الثالث: لوحة السكور الكاملة -->
+        <div id="gamePanel-board" class="game-panel hidden pro-card rounded-[28px] p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-base font-bold text-obsidian">🏆 لوحة صدارة العائلة (أعلى سكور)</h4>
+            <span class="text-[11px] text-muted">سولو + تحدي الدار</span>
+          </div>
+          <div id="gamesLeaderboardContainer" class="space-y-2.5"></div>
+        </div>
+      </div>
+
+      <!-- تبويب الأرشيف -->
+      <div id="view-archive" class="tab-view hidden space-y-5">
+        <div class="pro-card rounded-[28px] p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 class="text-lg font-bold text-obsidian">أرشيف قطات 2026</h2>
+              <p id="archiveSubtitle" class="text-xs text-muted">يعرض القطات الخاصة بمشاركاتك فقط</p>
+            </div>
+            <div class="flex gap-1.5 bg-[#F5F4F0] p-1 rounded-2xl">
+              <button onclick="filterArchive('all', this)" class="archive-filter px-3 py-1.5 rounded-xl text-xs font-bold bg-obsidian text-white">الكل</button>
+              <button onclick="filterArchive('مجدولة', this)" class="archive-filter px-3 py-1.5 rounded-xl text-xs font-medium text-muted">مجدولة</button>
+              <button onclick="filterArchive('غير مجدولة', this)" class="archive-filter px-3 py-1.5 rounded-xl text-xs font-medium text-muted">غير مجدولة</button>
+            </div>
+          </div>
+          <div id="archiveList" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- تبويب التحويل -->
+      <div id="view-transfer" class="tab-view hidden space-y-5">
+        <div class="rounded-[28px] p-6 bg-obsidian text-white shadow-lg border border-[#C59B48]/20">
+          <p class="text-xs text-[#E5C47B] font-medium mb-1">قنوات التحويل المعتمدة</p>
+          <h3 class="text-xl font-bold mb-1">حسابات صندوق دار سَرَّة</h3>
+          <p class="text-xs text-white/75">اختر القناة المناسبة للتحويل ثم ارفع الإيصال من الصفحة الرئيسية</p>
+        </div>
+        <div id="transferChannelsList" class="space-y-3"></div>
+      </div>
+
+      <!-- تبويب الأدمن -->
+      <div id="view-admin" class="tab-view hidden space-y-5">
+        <div class="pro-card rounded-[28px] p-5 sm:p-6 space-y-3">
+          <h3 class="text-base font-bold text-obsidian">منسق الألعاب الجماعية («تحدي الدار»)</h3>
+          <p class="text-xs text-muted">اختر العضو الذي ينوب عنك في إدارة جولات «تحدي الدار»</p>
+          <div class="flex gap-2">
+            <select id="coordinatorSelect" class="flex-1 px-3.5 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-xs font-bold text-obsidian"></select>
+            <button type="button" onclick="saveGameCoordinator()" class="px-4 py-2.5 rounded-xl bg-obsidian text-white text-xs font-bold">اعتماد المنسق</button>
+          </div>
+        </div>
+
+        <div class="pro-card rounded-[28px] p-5 sm:p-6 space-y-3">
+          <h3 class="text-base font-bold text-obsidian">تسجيل سداد مباشر (المشمولون في القطة فقط)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <select id="directPayQattaSelect" onchange="syncDirectPayAmount()" class="px-3 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-xs font-bold text-obsidian"></select>
+            <select id="directPayMemberSelect" class="px-3 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-xs font-bold text-obsidian"></select>
+            <button type="button" onclick="submitDirectManualPaid()" class="py-2.5 px-4 rounded-xl bg-emerald-700 text-white text-xs font-bold">اعتماد كمدفوع الآن</button>
+          </div>
+        </div>
+
+        <div class="pro-card rounded-[28px] p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-base font-bold text-obsidian">إيصالات بانتظار الاعتماد</h3>
+            <span id="adminPendingBadge" class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold">0</span>
+          </div>
+          <div id="pendingReceiptsList" class="space-y-3"></div>
+        </div>
+
+        <div class="pro-card rounded-[28px] p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-base font-bold text-obsidian">إدارة القطات</h3>
+            <button onclick="openNewQattaModal()" class="px-4 py-2 rounded-xl bg-obsidian text-white text-xs font-bold">+ قطة جديدة</button>
+          </div>
+          <div id="adminQattatList" class="space-y-3"></div>
+        </div>
+
+        <div class="pro-card rounded-[28px] p-5 sm:p-6 space-y-4">
+          <div>
+            <span class="text-[10px] font-semibold text-gold-dark">تخصيص مباشر عبر Google Sheets</span>
+            <h3 class="text-base font-bold text-obsidian">نصوص المنصة واللوقو والصوت والإعدادات</h3>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-[#F9F8F5] border border-slate-200/70 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p class="text-xs font-bold text-obsidian">لوقو المنصة (يُحفظ في Google Drive)</p>
+              <p id="adminLogoStatus" class="text-[11px] text-muted">غير مرفوع</p>
+            </div>
+            <div class="flex gap-2">
+              <label class="px-3.5 py-2 rounded-xl bg-obsidian text-white text-xs font-bold cursor-pointer">
+                رفع لوقو جديد
+                <input type="file" accept="image/*" class="hidden" onchange="handleLogoUpload(event)" />
+              </label>
+              <button type="button" onclick="handleLogoDelete()" class="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">حذف</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-obsidian mb-1">عنوان المنصة</label>
+              <input id="set_عنوان_المنصة" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-obsidian mb-1">نص الترحيب</label>
+              <input id="set_نص_الترحيب" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-sm" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-obsidian mb-1">الوصف الفرعي</label>
+              <input id="set_الوصف_الفرعي" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-sm" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-obsidian mb-1">الدعاء</label>
+              <input id="set_الدعاء" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-obsidian mb-1">آيبان الرياض</label>
+              <input id="set_آيبان_الرياض" type="text" dir="ltr" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-sm text-left" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-obsidian mb-1">آيبان الأهلي</label>
+              <input id="set_آيبان_الأهلي" type="text" dir="ltr" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-sm text-left" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-obsidian mb-1">جوال سريع</label>
+              <input id="set_جوال_سريع" type="text" dir="ltr" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-sm text-left" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-obsidian mb-1">رابط صوت مخصص للألعاب (MP3/WAV)</label>
+              <input id="set_رابط_صوت_مخصص" type="text" dir="ltr" placeholder="https://..." class="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F8F5] border border-slate-200/80 text-sm text-left" />
+            </div>
+          </div>
+
+          <button onclick="saveAdminSettings()" class="w-full py-3.5 rounded-2xl bg-gold hover:opacity-95 text-obsidian font-bold text-sm shadow-xs transition">حفظ الإعدادات والنصوص في الشيت</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- شريط التنقل السفلي -->
+    <nav class="fixed bottom-12 left-1/2 -translate-x-1/2 z-40 w-[94%] max-w-lg floating-pill-nav rounded-[24px] p-1.5 shadow-2xl">
+      <div id="bottomNavGrid" class="grid grid-cols-4 gap-1">
+        <button onclick="switchAppTab('home')" data-tab="home" class="nav-btn py-2.5 rounded-2xl bg-white text-obsidian text-xs font-bold">الرئيسية</button>
+        <button onclick="switchAppTab('games')" data-tab="games" class="nav-btn py-2.5 rounded-2xl text-white/75 text-xs font-semibold">الألعاب</button>
+        <button onclick="switchAppTab('archive')" data-tab="archive" class="nav-btn py-2.5 rounded-2xl text-white/75 text-xs font-semibold">الأرشيف</button>
+        <button onclick="switchAppTab('transfer')" data-tab="transfer" class="nav-btn py-2.5 rounded-2xl text-white/75 text-xs font-semibold">التحويل</button>
+        <button id="adminNavTab" onclick="switchAppTab('admin')" data-tab="admin" class="hidden nav-btn py-2.5 rounded-2xl text-white/75 text-xs font-semibold">الأدمن</button>
+      </div>
+    </nav>
+  </section>
+
+  <!-- نافذة رفع الإيصال -->
+  <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-[28px] p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-obsidian">رفع إيصال السداد</h3>
+        <button onclick="closeReceiptModal()" class="w-8 h-8 rounded-full bg-[#F5F4F0] font-bold text-xs">✕</button>
+      </div>
+      <p id="receiptModalTitle" class="text-xs font-medium text-muted"></p>
+      <div>
+        <label class="block text-xs font-semibold text-obsidian mb-1">قناة التحويل المستخدمة</label>
+        <select id="receiptChannelSelect" class="w-full px-3.5 py-3 rounded-2xl bg-[#F9F8F5] border border-slate-200 text-sm">
+          <option value="آيبان الرياض">آيبان الرياض</option>
+          <option value="آيبان الأهلي">آيبان الأهلي</option>
+          <option value="جوال سريع">جوال سريع</option>
+        </select>
+      </div>
+      <label class="block border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center cursor-pointer bg-[#F9F8F5]">
+        <p id="receiptFileLabel" class="text-xs font-bold text-obsidian">اضغط لإرفاق صورة الإيصال</p>
+        <input id="receiptFileInput" type="file" accept="image/*,.pdf" class="hidden" onchange="onReceiptFilePicked(event)" />
+      </label>
+      <button onclick="submitReceipt()" class="w-full py-3.5 rounded-2xl bg-obsidian text-white font-bold text-sm">إرسال الإيصال</button>
+    </div>
+  </div>
+
+  <!-- نافذة قطة جديدة -->
+  <div id="newQattaModal" class="hidden fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-lg rounded-[28px] p-6 shadow-2xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-obsidian">إنشاء قطة جديدة</h3>
+        <button onclick="closeNewQattaModal()" class="w-8 h-8 rounded-full bg-[#F5F4F0] font-bold text-xs">✕</button>
+      </div>
+
+      <div class="p-3.5 rounded-2xl bg-gold-tint border border-[#C59B48]/30 space-y-2.5">
+        <label class="block text-xs font-bold text-gold-dark">الأمر الذكي لـ Gemini (اكتب أو اضغط المايك وتكلم)</label>
+        <div class="relative bg-white border border-[#C59B48]/35 rounded-xl p-2 flex items-start gap-1.5">
+          <textarea id="geminiCommandInput" rows="2" placeholder="مثال: سوي قطة غير مجدولة اسمها شراء فرن للوالدة بـ 2500 ريال ووزعها على الأساسيين" class="w-full bg-transparent text-xs text-obsidian focus:outline-none resize-none"></textarea>
+          <button type="button" onclick="clearInputField('geminiCommandInput')" title="مسح النص" class="w-8 h-8 rounded-xl bg-[#F5F4F0] hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center shrink-0 text-xs font-bold">✕</button>
+          <button type="button" id="qattaMicBtn" onclick="toggleSpeechIntoInput('geminiCommandInput', 'qattaMicBtn')" title="تحدث بالصوت" class="w-9 h-9 rounded-xl bg-[#F5F4F0] text-obsidian flex items-center justify-center shrink-0 text-sm">🎤</button>
+        </div>
+        <button type="button" onclick="parseQattaWithGemini()" class="w-full py-2.5 rounded-xl bg-obsidian text-white font-bold text-xs">تحليل وتعبئة الحقول تلقائياً بـ Gemini</button>
+        <div id="geminiStatusBox" class="hidden p-2.5 rounded-xl bg-white border border-slate-200 text-xs text-obsidian whitespace-pre-line space-y-2"></div>
+        <button type="button" id="copyWhatsappBtn" onclick="copyGeneratedWhatsapp()" class="hidden w-full py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">نسخ رسالة الواتساب</button>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-obsidian mb-1">اسم القطة</label>
+        <input id="newQattaTitle" type="text" placeholder="مثال: شراء فرن للوالدة" class="w-full px-3.5 py-3 rounded-2xl bg-[#F9F8F5] border border-slate-200 text-sm" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-obsidian mb-1">النوع</label>
+          <select id="newQattaType" onchange="onQattaTypeOrSelectionChange()" class="w-full px-3 py-3 rounded-2xl bg-[#F9F8F5] border border-slate-200 text-sm">
+            <option value="مجدولة">مجدولة</option>
+            <option value="غير مجدولة">غير مجدولة</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-obsidian mb-1">طريقة إدخال المبلغ</label>
+          <select id="amountInputMode" onchange="recalcQattaShare()" class="w-full px-3 py-3 rounded-2xl bg-[#F9F8F5] border border-slate-200 text-sm">
+            <option value="total">مبلغ إجمالي (يُقسم تلقائياً)</option>
+            <option value="perPerson">مبلغ ثابت لكل مشارك</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 items-end">
+        <div>
+          <label id="amountInputLabel" class="block text-xs font-semibold text-obsidian mb-1">المبلغ الإجمالي (ريال)</label>
+          <input id="newQattaAmountInput" type="number" step="0.01" oninput="recalcQattaShare()" placeholder="2500" class="w-full px-3.5 py-3 rounded-2xl bg-[#F9F8F5] border border-slate-200 text-sm" />
+        </div>
+        <div class="p-3 rounded-2xl bg-gold-tint border border-[#C59B48]/25">
+          <p class="text-[11px] text-gold-dark font-semibold">نصيب الفرد المحسوب</p>
+          <p id="calculatedSharePreview" class="text-base font-bold text-obsidian mt-0.5">0 ريال</p>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <label class="text-xs font-semibold text-obsidian">المشاركون في هذه القطة (<span id="selectedCountLabel">0</span>)</label>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="selectParticipantsPreset('core')" class="px-2.5 py-1 rounded-lg bg-[#F5F4F0] text-[11px] font-bold text-obsidian">الأساسيين</button>
+            <button type="button" onclick="selectParticipantsPreset('all')" class="px-2.5 py-1 rounded-lg bg-[#F5F4F0] text-[11px] font-bold text-obsidian">الكل</button>
+            <button type="button" onclick="selectParticipantsPreset('none')" class="px-2.5 py-1 rounded-lg bg-[#F5F4F0] text-[11px] font-bold text-muted">إلغاء</button>
+          </div>
+        </div>
+        <div id="participantsChecklist" class="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2 rounded-2xl bg-[#F9F8F5] border border-slate-200"></div>
+      </div>
+
+      <button onclick="submitNewQatta()" class="w-full py-3.5 rounded-2xl bg-obsidian text-white font-bold text-sm">نشر القطة</button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-[90] pointer-events-none opacity-0 transition-all duration-300">
+    <div class="bg-[#0F1D2E] text-white px-5 py-3 rounded-full shadow-xl text-xs font-semibold flex items-center gap-2 border border-white/10">
+      <span class="w-2 h-2 rounded-full bg-[#C59B48]"></span>
+      <span id="toastMsg"></span>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycby7QBRznFzT4G6MLcHkOyGgXZu06MorTT22NaFHEzuI_ZX6wFAFDVKe_ZQ--_EeNzS0/exec';
+    const SESSION_KEY = 'darSarrahSession_v3';
+    const SESSION_COOKIE = 'darSarrahSessionCookie_v3';
+    const CACHE_KEY = 'darSarrahDataCache_v3';
+    const LOGO_CACHE_KEY = 'darSarrahLogoCache_v3';
+    const G2048_SAVE_KEY = 'darSarrah2048Save_v3';
+
+    let authMode = 'login';
+    let currentUser = null;
+    let appData = { members: [], qattat: [], payments: [], games: [], settings: {} };
+    let activeReceiptQatta = null;
+    let pickedReceiptBase64 = '';
+    let pickedReceiptMime = '';
+    let pickedReceiptName = '';
+    let computedPerPersonAmount = 0;
+    let lastWhatsappText = '';
+    let activeRecognition = null;
+    let soundMuted = false;
+
+    function setCookie(name, value, days) {
+      try {
+        const exp = new Date(Date.now() + days * 864e5).toUTCString();
+        document.cookie = name + '=' + encodeURIComponent(value) + '; expires=' + exp + '; path=/; SameSite=Lax';
+      } catch (e) {}
+    }
+
+    function getCookie(name) {
+      try {
+        const match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+        return match ? decodeURIComponent(match[1]) : '';
+      } catch (e) { return ''; }
+    }
+
+    function deleteCookie(name) {
+      try {
+        document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+      } catch (e) {}
+    }
+
+    function saveSession(userObj) {
+      const str = JSON.stringify(userObj);
+      try { localStorage.setItem(SESSION_KEY, str); } catch (e) {}
+      setCookie(SESSION_COOKIE, str, 30);
+    }
+
+    function loadSavedSession() {
+      let raw = '';
+      try { raw = localStorage.getItem(SESSION_KEY) || ''; } catch (e) {}
+      if (!raw) raw = getCookie(SESSION_COOKIE);
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+
+    function toggleSoundMute() {
+      soundMuted = !soundMuted;
+      const btn = document.getElementById('soundToggleBtn');
+      if (btn) btn.textContent = soundMuted ? '🔇 الصوت مكتوم' : '🔊 الصوت مفعل';
+    }
+
+    function playTone(freq, duration, type = 'sine', volume = 0.08) {
+      if (soundMuted) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(volume, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playSoundEvent(kind) {
+      if (soundMuted) return;
+      const customUrl = (appData.settings && appData.settings['رابط_صوت_مخصص'] || '').trim();
+      if (kind === 'challengeStart' && customUrl) {
+        try {
+          const aud = new Audio(customUrl);
+          aud.volume = 0.7;
+          aud.play().catch(() => playTone(660, 0.25, 'triangle', 0.1));
+          return;
+        } catch (e) {}
+      }
+      if (kind === 'point') playTone(740, 0.12, 'triangle', 0.09);
+      else if (kind === 'correct') { playTone(587, 0.1, 'sine', 0.1); setTimeout(() => playTone(880, 0.18, 'sine', 0.1), 90); }
+      else if (kind === 'wrong') playTone(210, 0.22, 'sawtooth', 0.07);
+      else if (kind === 'challengeStart') { playTone(523, 0.12, 'triangle', 0.1); setTimeout(() => playTone(784, 0.2, 'triangle', 0.1), 110); }
+    }
+
+    async function callGasGet(paramsObj) {
+      const qs = new URLSearchParams(paramsObj).toString();
+      const res = await fetch(API_URL + '?' + qs, { method: 'GET', redirect: 'follow' });
+      const text = await res.text();
+      return JSON.parse(text);
+    }
+
+    async function callGasPost(payloadObj) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payloadObj)
+      });
+      const text = await res.text();
+      return JSON.parse(text);
+    }
+
+    function isSuccessResponse(res) {
+      return res && (res.ok === true || res.status === 'ok' || res.member || res.user);
+    }
+
+    function clearInputField(inputId) {
+      const el = document.getElementById(inputId);
+      if (el) {
+        el.value = '';
+        el.focus();
+      }
+    }
+
+    function toggleSpeechIntoInput(inputId, btnId) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showToast('المتصفح لا يدعم الإملاء الصوتي المباشر، استخدم مايك الكيبورد');
+        return;
+      }
+
+      const btn = document.getElementById(btnId);
+      const inputEl = document.getElementById(inputId);
+
+      if (activeRecognition) {
+        activeRecognition.stop();
+        activeRecognition = null;
+        if (btn) btn.classList.remove('mic-pulse');
+        return;
+      }
+
+      const rec = new SpeechRec();
+      rec.lang = 'ar-SA';
+      rec.interimResults = true;
+      rec.continuous = false;
+      activeRecognition = rec;
+
+      const baseText = inputEl.value ? (inputEl.value.trim() + ' ') : '';
+      if (btn) btn.classList.add('mic-pulse');
+      showToast('تحدث الآن...');
+
+      rec.onresult = (event) => {
+        let interim = '';
+        let finalStr = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finalStr += piece;
+          else interim += piece;
+        }
+        inputEl.value = (baseText + finalStr + interim).trim();
+      };
+
+      rec.onerror = () => {
+        showToast('تعذر التقاط الصوت، جرّب مرة أخرى');
+      };
+
+      rec.onend = () => {
+        activeRecognition = null;
+        if (btn) btn.classList.remove('mic-pulse');
+      };
+
+      rec.start();
+    }
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      const tabLogin = document.getElementById('tabLogin');
+      const tabRegister = document.getElementById('tabRegister');
+      const phoneWrap = document.getElementById('phoneFieldWrap');
+      const btnLabel = document.getElementById('authBtnLabel');
+
+      if (mode === 'login') {
+        tabLogin.className = 'py-2.5 text-xs font-bold rounded-xl bg-white text-obsidian shadow-xs';
+        tabRegister.className = 'py-2.5 text-xs font-medium rounded-xl text-muted';
+        phoneWrap.classList.add('hidden');
+        btnLabel.textContent = 'دخول إلى الدار';
+      } else {
+        tabRegister.className = 'py-2.5 text-xs font-bold rounded-xl bg-white text-obsidian shadow-xs';
+        tabLogin.className = 'py-2.5 text-xs font-medium rounded-xl text-muted';
+        phoneWrap.classList.remove('hidden');
+        btnLabel.textContent = 'إنشاء حساب جديد';
+      }
+    }
+
+    function getPinValue() {
+      return Array.from(document.querySelectorAll('.pin-box')).map(i => i.value.trim()).join('');
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('firstNameInput').value.trim();
+      const pin = getPinValue();
+      const phone = document.getElementById('phoneInput').value.trim();
+
+      if (!name) { showToast('يرجى إدخال الاسم'); return; }
+      if (!/^\d{4}$/.test(pin)) { showToast('يرجى إدخال 4 أرقام للرمز السري'); return; }
+
+      const btn = document.getElementById('authSubmitBtn');
+      btn.disabled = true;
+      showToast('جاري التحقق...');
+
+      try {
+        const res = await callGasGet({ action: authMode, name, pin, phone });
+        if (!isSuccessResponse(res)) {
+          showToast(res.error || res.message || 'تأكد من الاسم والرمز السري');
+          btn.disabled = false;
+          return;
+        }
+        const member = res.member || res.user;
+        currentUser = {
+          name: member['الاسم'] || name,
+          role: member['الدور'] || (name === 'بسام' ? 'أدمن' : 'عضو'),
+          category: member['الفئة'] || 'أساسي'
+        };
+        saveSession(currentUser);
+        enterApp();
+      } catch (err) {
+        showToast('تعذر الاتصال بالسيرفر، حاول مرة أخرى');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function enterApp() {
+      document.getElementById('authView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      document.getElementById('headerUserName').textContent = currentUser.name;
+      document.getElementById('userCategoryBadge').textContent = currentUser.category || 'أساسي';
+
+      const isAdmin = currentUser.role === 'أدمن' || currentUser.name === 'بسام';
+      const roleBadge = document.getElementById('headerRoleBadge');
+      const adminTab = document.getElementById('adminNavTab');
+      const navGrid = document.getElementById('bottomNavGrid');
+      const gemTitle = document.getElementById('geminiAssistantTitle');
+
+      if (isAdmin) {
+        roleBadge.classList.remove('hidden');
+        adminTab.classList.remove('hidden');
+        navGrid.className = 'grid grid-cols-5 gap-1';
+        if (gemTitle) gemTitle.textContent = 'اسأل Gemini عن كل بيانات المنصة والأعضاء';
+      } else {
+        roleBadge.classList.add('hidden');
+        adminTab.classList.add('hidden');
+        navGrid.className = 'grid grid-cols-4 gap-1';
+        if (gemTitle) gemTitle.textContent = 'اسأل Gemini عن إحصائياتك والألعاب';
+      }
+
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) {
+        try {
+          appData = JSON.parse(cached);
+          applySettingsToUI();
+          renderAllViews();
+        } catch (e) {}
+      }
+
+      loadOrInit2048();
+      drawSnakeInitial();
+      await loadDashboardData(false);
+    }
+
+    function logout() {
+      try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+      deleteCookie(SESSION_COOKIE);
+      currentUser = null;
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('authView').classList.remove('hidden');
+    }
+
+    async function loadDashboardData(notify) {
+      try {
+        const res = await callGasGet({ action: 'getData', viewerName: currentUser ? currentUser.name : '' });
+        if (isSuccessResponse(res)) {
+          appData = {
+            members: res.members || [],
+            qattat: res.qattat || [],
+            payments: res.payments || [],
+            games: res.games || [],
+            settings: res.settings || {}
+          };
+          try { localStorage.setItem(CACHE_KEY, JSON.stringify(appData)); } catch (e) {}
+          if (appData.settings['رابط_اللوقو']) {
+            try { localStorage.setItem(LOGO_CACHE_KEY, appData.settings['رابط_اللوقو']); } catch (e) {}
+          }
+          applySettingsToUI();
+          renderAllViews();
+          if (notify) showToast('تم تحديث البيانات بنجاح');
+        }
+      } catch (err) {
+        if (notify) showToast('تعذر تحديث البيانات');
+      }
+    }
+
+    function renderAllViews() {
+      renderHome();
+      renderGamesLeaderboard();
+      renderDarChallengeUI();
+      renderArchive('all');
+      renderTransferChannels();
+      renderAdminPanel();
+    }
+
+    function applySettingsToUI(overrideLogoUrl) {
+      const s = appData.settings || {};
+      const title = s['عنوان_المنصة'] !== undefined ? s['عنوان_المنصة'] : 'دار سَرَّة';
+      const sub = s['الوصف_الفرعي'] !== undefined ? s['الوصف_الفرعي'] : 'بيت العائلة الرقمي للقطات، التواصل، وصناعة الذكريات';
+      const greeting = s['نص_الترحيب'] !== undefined ? s['نص_الترحيب'] : 'حياكم الله في دار سَرَّة';
+      const blessing = s['الدعاء'] !== undefined ? s['الدعاء'] : 'اللهم احفظ الوالدة وبارك في عمرها وجمعنا على خير';
+      const logoUrl = overrideLogoUrl !== undefined
+        ? overrideLogoUrl
+        : ((s['رابط_اللوقو'] || '').trim() || (localStorage.getItem(LOGO_CACHE_KEY) || '').trim());
+
+      setTextOrHide('authMainTitle', title);
+      setTextOrHide('headerTitle', title);
+      setTextOrHide('authMainSub', sub);
+      setTextOrHide('heroSubtitle', sub);
+      setTextOrHide('darGreeting', greeting);
+      setTextOrHide('authBlessing', blessing);
+      setTextOrHide('heroBlessing', blessing);
+
+      const authEmblem = document.getElementById('authLogoEmblem');
+      const authImg = document.getElementById('authLogoImg');
+      const headerSlot = document.getElementById('headerLogoSlot');
+      const logoStatus = document.getElementById('adminLogoStatus');
+
+      if (logoUrl) {
+        authEmblem.classList.add('hidden');
+        authImg.src = logoUrl;
+        authImg.classList.remove('hidden');
+        headerSlot.innerHTML = `<img src="${logoUrl}" class="w-full h-full object-contain bg-white" />`;
+        if (logoStatus) logoStatus.textContent = 'مرفوع ومفعّل';
+      } else {
+        authEmblem.classList.remove('hidden');
+        authImg.classList.add('hidden');
+        headerSlot.textContent = 'دار';
+        if (logoStatus) logoStatus.textContent = 'غير مرفوع';
+      }
+
+      ['عنوان_المنصة', 'نص_الترحيب', 'الوصف_الفرعي', 'الدعاء', 'آيبان_الرياض', 'آيبان_الأهلي', 'جوال_سريع', 'رابط_صوت_مخصص'].forEach(key => {
+        const el = document.getElementById('set_' + key);
+        if (el) el.value = s[key] || '';
+      });
+    }
+
+    function setTextOrHide(id, text) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!String(text || '').trim()) {
+        el.classList.add('hidden');
+      } else {
+        el.textContent = text;
+        el.classList.remove('hidden');
+      }
+    }
+
+    function isUserIncludedInQatta(q) {
+      const isAdmin = currentUser && (currentUser.role === 'أدمن' || currentUser.name === 'بسام');
+      if (isAdmin) return true;
+      const rawList = String(q['المشاركون'] || '').trim();
+      if (!rawList) {
+        return String(q['النوع'] || '').trim() === 'مجدولة' && (currentUser.category === 'أساسي' || !currentUser.category);
+      }
+      const names = rawList.split(',').map(s => s.trim()).filter(Boolean);
+      return names.includes(currentUser.name);
+    }
+
+    function renderHome() {
+      const myQattat = appData.qattat.filter(q => isUserIncludedInQatta(q));
+      const openQattat = myQattat.filter(q => String(q['الحالة']).trim() === 'مفتوحة');
+      const closedQattat = myQattat.filter(q => String(q['الحالة']).trim() !== 'مفتوحة');
+      document.getElementById('openQattatCountBadge').textContent = openQattat.length + ' مفتوحة';
+      document.getElementById('membersCountPill').textContent = Math.max(appData.members.length, 7);
+
+      const container = document.getElementById('openQattatContainer');
+      if (openQattat.length === 0) {
+        container.innerHTML = `
+          <div class="pro-card rounded-[28px] p-8 text-center">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-xl mb-3">✓</div>
+            <p class="text-sm font-bold text-obsidian">لا توجد قطات مفتوحة لك حالياً</p>
+            <p class="text-xs text-muted mt-1">يمكنك استعراض سجل قطاتك من تبويب الأرشيف</p>
+          </div>`;
+      } else {
+        const coreNames = ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'];
+        container.innerHTML = openQattat.map(q => {
+          const qId = String(q.ID || '').trim();
+          const myPay = appData.payments.find(p => String(p['رقم_القطة']).trim() === qId && String(p['اسم_العضو']).trim() === currentUser.name);
+          const status = myPay ? String(myPay['الحالة']) : 'لم يُسدد بعد';
+          const statusColor = status === 'معتمد' ? 'text-emerald-700' : status === 'قيد المراجعة' ? 'text-amber-700' : 'text-rose-600';
+
+          const rawParticipants = String(q['المشاركون'] || '').trim();
+          const pList = rawParticipants
+            ? rawParticipants.split(',').map(s => s.trim()).filter(Boolean)
+            : coreNames;
+
+          const paidSet = new Set(
+            appData.payments
+              .filter(p => String(p['رقم_القطة']).trim() === qId && String(p['الحالة']).trim() === 'معتمد')
+              .map(p => String(p['اسم_العضو']).trim())
+          );
+
+          const paidCount = pList.filter(name => paidSet.has(name)).length;
+          const pct = pList.length > 0 ? Math.round((paidCount / pList.length) * 100) : 0;
+
+          const badgesHtml = pList.map(name => {
+            const done = paidSet.has(name);
+            return `<span class="px-2 py-0.5 rounded-lg text-[10px] font-semibold ${done ? 'bg-emerald-50 text-emerald-700' : 'bg-[#F5F4F0] text-muted'}">${done ? '✅' : '⏳'} ${name}</span>`;
+          }).join('');
+
+          return `
+            <div class="pro-card rounded-[28px] p-5 sm:p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold">مفتوحة • ${q['النوع'] || 'مجدولة'}</span>
+                <span class="text-xs text-muted">${q['التاريخ'] || ''}</span>
+              </div>
+              <div class="flex items-end justify-between gap-3">
+                <div>
+                  <h4 class="text-base sm:text-lg font-bold text-obsidian">${q['اسم_القطة']}</h4>
+                  <p class="text-xs font-semibold ${statusColor} mt-1">حالتك: ${status}</p>
+                </div>
+                <div class="text-left">
+                  <span class="text-xl sm:text-2xl font-bold text-obsidian">${q['المبلغ']}</span>
+                  <span class="text-xs text-muted"> ريال</span>
+                </div>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-semibold text-muted">
+                  <span>التحصيل: ${paidCount} من ${pList.length}</span>
+                  <span>${pct}%</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-[#F5F4F0] overflow-hidden">
+                  <div class="h-full bg-[#C59B48] transition-all duration-300" style="width:${pct}%"></div>
+                </div>
+                <div class="flex flex-wrap gap-1.5 pt-1">${badgesHtml}</div>
+              </div>
+
+              <button onclick="openReceiptModal('${q.ID}', '${q['اسم_القطة']}', '${q['المبلغ']}')" class="w-full py-3 rounded-2xl bg-obsidian hover:bg-obsidian-soft text-white text-xs font-bold transition">رفع إيصال السداد</button>
+            </div>`;
+        }).join('');
+      }
+
+      const isAdmin = currentUser.role === 'أدمن' || currentUser.name === 'بسام';
+      const approvedPayments = appData.payments.filter(p => String(p['الحالة']).trim() === 'معتمد');
+      const totalAmountBase = isAdmin
+        ? approvedPayments.reduce((sum, p) => sum + (parseFloat(String(p['المبلغ']).replace(/[^\d.]/g, '')) || 0), 0)
+        : myQattat.reduce((sum, q) => sum + (parseFloat(String(q['المبلغ']).replace(/[^\d.]/g, '')) || 0), 0);
+
+      document.getElementById('statTotalLabel').textContent = isAdmin ? 'إجمالي 2026' : 'حصتك في قطاتك';
+      const myPaid = approvedPayments
+        .filter(p => String(p['اسم_العضو']).trim() === currentUser.name)
+        .reduce((sum, p) => sum + (parseFloat(String(p['المبلغ']).replace(/[^\d.]/g, '')) || 0), 0);
+      const pendingCount = appData.payments.filter(p => String(p['الحالة']).trim() === 'قيد المراجعة' && (isAdmin || String(p['اسم_العضو']).trim() === currentUser.name)).length;
+
+      document.getElementById('statTotal2026').innerHTML = `${totalAmountBase.toLocaleString()} <span class="text-[10px] font-normal">ريال</span>`;
+      document.getElementById('statMyPaid').innerHTML = `${myPaid.toLocaleString()} <span class="text-[10px] font-normal">ريال</span>`;
+      document.getElementById('statPendingCount').textContent = pendingCount;
+      document.getElementById('statClosedCount').textContent = closedQattat.length;
+    }
+
+    function renderArchive(filterType) {
+      const list = document.getElementById('archiveList');
+      let items = appData.qattat.filter(q => isUserIncludedInQatta(q));
+      if (filterType !== 'all') {
+        items = items.filter(q => String(q['النوع']).trim() === filterType);
+      }
+      list.innerHTML = items.map(q => `
+        <div class="flex items-center justify-between p-4 rounded-2xl bg-[#F9F8F5] border border-slate-200/60">
+          <div>
+            <h4 class="text-sm font-bold text-obsidian">${q['اسم_القطة']}</h4>
+            <p class="text-[11px] text-muted mt-1">${q['التاريخ']} • ${q['النوع']}</p>
+          </div>
+          <div class="text-left">
+            <span class="block text-sm font-bold text-obsidian">${q['المبلغ']} ريال</span>
+            <span class="inline-block mt-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">${q['الحالة']}</span>
+          </div>
+        </div>`).join('');
+    }
+
+    function filterArchive(type, btn) {
+      document.querySelectorAll('.archive-filter').forEach(b => {
+        b.className = 'archive-filter px-3 py-1.5 rounded-xl text-xs font-medium text-muted';
+      });
+      btn.className = 'archive-filter px-3 py-1.5 rounded-xl text-xs font-bold bg-obsidian text-white';
+      renderArchive(type);
+    }
+
+    function renderTransferChannels() {
+      const s = appData.settings || {};
+      const channels = [
+        { label: 'مصرف الراجحي / الرياض (آيبان)', val: s['آيبان_الرياض'] || '' },
+        { label: 'البنك الأهلي السعودي (آيبان)', val: s['آيبان_الأهلي'] || '' },
+        { label: 'التحويل السريع (رقم الجوال)', val: s['جوال_سريع'] || '' }
+      ].filter(c => c.val);
+
+      document.getElementById('transferChannelsList').innerHTML = channels.map(c => `
+        <div class="pro-card rounded-2xl p-5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-xs font-semibold text-muted mb-1">${c.label}</p>
+            <p dir="ltr" class="text-sm font-bold text-obsidian truncate text-right">${c.val}</p>
+          </div>
+          <button onclick="copyValue('${c.val}')" class="px-4 py-2.5 rounded-xl bg-gold-tint text-gold-dark text-xs font-bold shrink-0">نسخ</button>
+        </div>`).join('');
+    }
+
+    function renderAdminPanel() {
+      const openQattat = appData.qattat.filter(q => String(q['الحالة']).trim() === 'مفتوحة');
+      const qSelect = document.getElementById('directPayQattaSelect');
+      if (qSelect) {
+        qSelect.innerHTML = openQattat.length
+          ? openQattat.map(q => `<option value="${q.ID}">${q['اسم_القطة']} (${q['المبلغ']} ريال)</option>`).join('')
+          : '<option value="">لا توجد قطات مفتوحة</option>';
+      }
+
+      syncDirectPayAmount();
+
+      const coordSelect = document.getElementById('coordinatorSelect');
+      if (coordSelect) {
+        const names = (appData.members || []).map(m => String(m['الاسم'] || '').trim()).filter(Boolean);
+        const list = names.length ? names : ['بسام', 'علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد'];
+        const activeCoord = getGameCoordinatorName();
+        coordSelect.innerHTML = list.map(n => `<option value="${n}" ${n === activeCoord ? 'selected' : ''}>${n}</option>`).join('');
+      }
+
+      const pending = appData.payments.filter(p => String(p['الحالة']).trim() === 'قيد المراجعة');
+      document.getElementById('adminPendingBadge').textContent = pending.length;
+      const pendingEl = document.getElementById('pendingReceiptsList');
+
+      if (pending.length === 0) {
+        pendingEl.innerHTML = '<p class="text-xs text-muted">لا توجد إيصالات بانتظار المراجعة حالياً</p>';
+      } else {
+        pendingEl.innerHTML = pending.map(p => `
+          <div class="p-4 rounded-2xl bg-[#F9F8F5] border border-slate-200/70 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p class="text-sm font-bold text-obsidian">${p['اسم_العضو']} • ${p['المبلغ']} ريال</p>
+              <p class="text-[11px] text-muted">قطة: ${p['رقم_القطة']} | القناة: ${p['قناة_الدفع']}</p>
+              ${p['رابط_الإيصال'] ? `<a href="${p['رابط_الإيصال']}" target="_blank" class="text-xs font-bold text-gold-dark underline">عرض صورة الإيصال</a>` : ''}
+            </div>
+            <div class="flex gap-2">
+              <button onclick="handleReviewPayment('${p.ID}', 'معتمد')" class="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold">اعتماد</button>
+              <button onclick="handleReviewPayment('${p.ID}', 'مرفوض')" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">رفض</button>
+            </div>
+          </div>`).join('');
+      }
+
+      document.getElementById('adminQattatList').innerHTML = appData.qattat.slice().reverse().slice(0, 10).map(q => {
+        const isOpen = String(q['الحالة']).trim() === 'مفتوحة';
+        const safeTitle = String(q['اسم_القطة'] || '').replace(/'/g, '');
+        return `
+          <div class="p-3.5 rounded-2xl bg-[#F9F8F5] border border-slate-200/60 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-obsidian truncate">${q['اسم_القطة']}</p>
+              <p class="text-[11px] text-muted">${q['المبلغ']} ريال • ${q['الحالة']}${q['المشاركون'] ? ' • ' + q['المشاركون'] : ''}</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="handleToggleQatta('${q.ID}', '${isOpen ? 'مغلقة' : 'مفتوحة'}')" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ${isOpen ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+                ${isOpen ? 'إغلاق' : 'فتح'}
+              </button>
+              <button onclick="handleDeleteQatta('${q.ID}', '${safeTitle}')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-rose-50 text-rose-600 border border-rose-200">
+                حذف
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function saveGameCoordinator() {
+      const coordName = document.getElementById('coordinatorSelect').value;
+      if (!coordName) return;
+      showToast('جاري اعتماد المنسق...');
+      const res = await callGasPost({ action: 'saveSettings', settings: { 'منسق_الالعاب': coordName } });
+      if (isSuccessResponse(res)) {
+        showToast('تم تحديد ' + coordName + ' منسقاً لتحدي الدار');
+        await loadDashboardData(false);
+      }
+    }
+
+    function getGameCoordinatorName() {
+      const fromSheet = (appData.settings && appData.settings['منسق_الالعاب']) ? String(appData.settings['منسق_الالعاب']).trim() : '';
+      return fromSheet || 'بسام';
+    }
+
+    function canManageDarChallenge() {
+      if (!currentUser) return false;
+      return currentUser.name === 'بسام' || currentUser.role === 'أدمن' || currentUser.name === getGameCoordinatorName();
+    }
+
+    function syncDirectPayAmount() {
+      const qSelect = document.getElementById('directPayQattaSelect');
+      const mSelect = document.getElementById('directPayMemberSelect');
+      if (!qSelect || !mSelect) return;
+
+      const qattaId = String(qSelect.value || '').trim();
+      const qObj = appData.qattat.find(q => String(q.ID).trim() === qattaId);
+
+      if (!qObj) {
+        mSelect.innerHTML = '<option value="">لا يوجد مشاركون</option>';
+        return;
+      }
+
+      const rawPart = String(qObj['المشاركون'] || '').trim();
+      const participants = rawPart
+        ? rawPart.split(',').map(s => s.trim()).filter(Boolean)
+        : ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'];
+
+      const paidSet = new Set(
+        appData.payments
+          .filter(p => String(p['رقم_القطة']).trim() === qattaId && String(p['الحالة']).trim() === 'معتمد')
+          .map(p => String(p['اسم_العضو']).trim())
+      );
+
+      mSelect.innerHTML = participants.map(name => {
+        const isPaid = paidSet.has(name);
+        return `<option value="${name}">${name}${isPaid ? ' (مسدد)' : ''}</option>`;
+      }).join('');
+    }
+
+    async function submitDirectManualPaid() {
+      const qattaId = document.getElementById('directPayQattaSelect').value;
+      const memberName = document.getElementById('directPayMemberSelect').value;
+      if (!qattaId || !memberName) { showToast('اختر القطة والمشارك'); return; }
+      const qObj = appData.qattat.find(q => String(q.ID).trim() === String(qattaId).trim());
+      const amount = qObj ? (parseFloat(String(qObj['المبلغ']).replace(/[^\d.]/g, '')) || 0) : 0;
+
+      showToast('جاري تسجيل السداد...');
+      const res = await callGasPost({
+        action: 'manualMarkPaid',
+        qattaId,
+        memberName,
+        amount,
+        channel: 'اعتماد مباشر (أدمن)'
+      });
+      if (isSuccessResponse(res)) {
+        showToast(res.autoClosed ? `تم اعتماد ${memberName} وإغلاق القطة لاكتمال السداد` : `تم اعتماد سداد ${memberName} بنجاح`);
+        await loadDashboardData(false);
+      } else {
+        showToast(res.error || 'تعذر تسجيل السداد');
+      }
+    }
+
+    async function handleDeleteQatta(qattaId, title) {
+      if (!confirm(`هل أنت متأكد من حذف قطة "${title}" وجميع مدفوعاتها نهائياً؟`)) return;
+      showToast('جاري حذف القطة ومدفوعاتها...');
+      const res = await callGasPost({ action: 'deleteQatta', qattaId });
+      if (isSuccessResponse(res)) {
+        showToast('تم حذف القطة ومدفوعاتها من السجل والإحصائيات');
+        await loadDashboardData(false);
+      } else {
+        showToast(res.error || 'تعذر حذف القطة');
+      }
+    }
+
+    function quickAskGemini(question) {
+      document.getElementById('memberChatInput').value = question;
+      askMemberGemini();
+    }
+
+    async function askMemberGemini() {
+      const promptText = document.getElementById('memberChatInput').value.trim();
+      const box = document.getElementById('memberChatReplyBox');
+      if (!promptText) { showToast('اكتب سؤالك أولاً'); return; }
+
+      box.classList.remove('hidden');
+      box.textContent = 'جاري تجهيز الرد...';
+
+      try {
+        const res = await callGasPost({
+          action: 'geminiAssist',
+          mode: 'memberChat',
+          memberName: currentUser ? currentUser.name : '',
+          prompt: promptText
+        });
+        box.textContent = isSuccessResponse(res) ? (res.reply || 'لم يرد Gemini بنص') : (res.error || 'تعذر الاتصال بـ Gemini');
+      } catch (e) {
+        box.textContent = 'تعذر الاتصال بـ Gemini';
+      }
+    }
+
+    // ================= الألعاب والسكور =================
+    function switchGamePanel(panelName, btn) {
+      document.querySelectorAll('.game-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('gamePanel-' + panelName).classList.remove('hidden');
+      document.querySelectorAll('.game-tab-btn').forEach(b => {
+        b.className = 'game-tab-btn py-3 px-2 rounded-2xl bg-white text-obsidian border border-slate-200/70 text-xs font-bold';
+      });
+      btn.className = 'game-tab-btn py-3 px-2 rounded-2xl bg-obsidian text-white text-xs font-bold shadow-xs';
+      if (panelName === 'group') {
+        renderChallengePlayersChecklist();
+        syncDarChallengeState(false);
+      }
+      if (panelName === 'board') renderGamesLeaderboard();
+    }
+
+    function switchSoloSub(subName, btn) {
+      document.querySelectorAll('.solo-sub').forEach(s => s.classList.add('hidden'));
+      document.getElementById('soloSub-' + subName).classList.remove('hidden');
+      document.querySelectorAll('.solo-sub-btn').forEach(b => {
+        b.className = 'solo-sub-btn px-4 py-2 rounded-xl bg-white text-obsidian border border-slate-200/70 text-xs font-bold';
+      });
+      btn.className = 'solo-sub-btn px-4 py-2 rounded-xl bg-gold text-obsidian text-xs font-bold';
+    }
+
+    function getTopEntryForGame(gameName) {
+      const entries = (appData.games || [])
+        .filter(g => String(g['اللعبة']).trim() === gameName)
+        .sort((a, b) => Number(b['السكور'] || 0) - Number(a['السكور'] || 0));
+      return entries.length > 0 ? entries[0] : null;
+    }
+
+    function updateInlineGameScores() {
+      const topSnake = getTopEntryForGame('الثعبان');
+      const top2048 = getTopEntryForGame('لعبة 2048');
+      const topChallenge = getTopEntryForGame('تحدي الدار');
+
+      const snakeEl = document.getElementById('snakeTopScoreText');
+      const g2048El = document.getElementById('g2048TopScoreText');
+      const chEl = document.getElementById('challengeTopScoreText');
+
+      if (snakeEl) snakeEl.textContent = topSnake ? `${topSnake['السكور']} (${topSnake['اسم_العضو']})` : 'لا يوجد بعد';
+      if (g2048El) g2048El.textContent = top2048 ? `${top2048['السكور']} (${top2048['اسم_العضو']})` : 'لا يوجد بعد';
+      if (chEl) chEl.textContent = topChallenge ? `${topChallenge['السكور']} (${topChallenge['اسم_العضو']})` : 'لا يوجد بعد';
+    }
+
+    async function submitGameScoreToSheet(gameName, score, details) {
+      if (!currentUser || score <= 0) return;
+      try {
+        const res = await callGasPost({
+          action: 'saveGameScore',
+          game: gameName,
+          memberName: currentUser.name,
+          score,
+          details
+        });
+        if (isSuccessResponse(res) && res.updated) {
+          playSoundEvent('correct');
+          showToast(`رقم قياسي جديد لك في ${gameName}: ${score}`);
+          await loadDashboardData(false);
+        }
+      } catch (e) {}
+    }
+
+    function renderGamesLeaderboard() {
+      updateInlineGameScores();
+      const box = document.getElementById('gamesLeaderboardContainer');
+      if (!box) return;
+      const gamesList = appData.games || [];
+      if (gamesList.length === 0) {
+        box.innerHTML = '<p class="text-xs text-muted">لا توجد نتائج مسجلة بعد — كن أول من يسجل أعلى سكور!</p>';
+        return;
+      }
+
+      const gameNames = ['الثعبان', 'لعبة 2048', 'تحدي الدار'];
+      const html = gameNames.map(gName => {
+        const entries = gamesList
+          .filter(g => String(g['اللعبة']).trim() === gName)
+          .sort((a, b) => Number(b['السكور'] || 0) - Number(a['السكور'] || 0));
+
+        if (entries.length === 0) return '';
+        const topHtml = entries.map((e, idx) => `
+          <span class="px-2.5 py-1 rounded-xl text-[11px] font-bold ${idx === 0 ? 'bg-gold-tint text-gold-dark border border-[#C59B48]/35' : 'bg-[#F5F4F0] text-obsidian'}">
+            ${idx === 0 ? '🥇' : idx === 1 ? '🥈' : '•'} ${e['اسم_العضو']}: ${e['السكور']}
+          </span>`).join('');
+
+        return `
+          <div class="p-3.5 rounded-2xl bg-[#F9F8F5] border border-slate-200/60 space-y-2">
+            <p class="text-xs font-bold text-obsidian">${gName}</p>
+            <div class="flex flex-wrap gap-1.5">${topHtml}</div>
+          </div>`;
+      }).join('');
+
+      box.innerHTML = html || '<p class="text-xs text-muted">لا توجد نتائج مسجلة بعد</p>';
+    }
+
+    // 1. لعبة الثعبان
+    let snakeInterval = null;
+    let snakeBody = [];
+    let snakeDir = { x: 1, y: 0 };
+    let snakeFood = { x: 10, y: 10 };
+    let snakeScore = 0;
+
+    function drawSnakeInitial() {
+      const canvas = document.getElementById('snakeCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#0B1420';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#C59B48';
+      ctx.font = 'bold 13px Tajawal, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('اضغط «ابدأ / إعادة اللعب»', canvas.width / 2, canvas.height / 2);
+    }
+
+    function setSnakeDir(dx, dy) {
+      if (snakeDir.x === -dx && snakeDir.y === -dy) return;
+      snakeDir = { x: dx, y: dy };
+    }
+
+    function startSnakeGame() {
+      if (snakeInterval) clearInterval(snakeInterval);
+      snakeBody = [{ x: 6, y: 7 }, { x: 5, y: 7 }, { x: 4, y: 7 }];
+      snakeDir = { x: 1, y: 0 };
+      snakeFood = { x: 10, y: 7 };
+      snakeScore = 0;
+      document.getElementById('snakeScoreDisplay').textContent = '0';
+      playSoundEvent('point');
+
+      snakeInterval = setInterval(() => {
+        const head = { x: snakeBody[0].x + snakeDir.x, y: snakeBody[0].y + snakeDir.y };
+        if (head.x < 0 || head.x >= 14 || head.y < 0 || head.y >= 14 || snakeBody.some(s => s.x === head.x && s.y === head.y)) {
+          clearInterval(snakeInterval);
+          snakeInterval = null;
+          playSoundEvent('wrong');
+          showToast('انتهت الجولة! السكور: ' + snakeScore);
+          submitGameScoreToSheet('الثعبان', snakeScore, 'نهاية جولة');
+          return;
+        }
+
+        snakeBody.unshift(head);
+        if (head.x === snakeFood.x && head.y === snakeFood.y) {
+          snakeScore += 10;
+          playSoundEvent('point');
+          document.getElementById('snakeScoreDisplay').textContent = snakeScore;
+          snakeFood = { x: Math.floor(Math.random() * 14), y: Math.floor(Math.random() * 14) };
+        } else {
+          snakeBody.pop();
+        }
+
+        const canvas = document.getElementById('snakeCanvas');
+        const ctx = canvas.getContext('2d');
+        const cell = 20;
+        ctx.fillStyle = '#0B1420';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.arc(snakeFood.x * cell + 10, snakeFood.y * cell + 10, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        snakeBody.forEach((seg, i) => {
+          ctx.fillStyle = i === 0 ? '#C59B48' : '#38BDF8';
+          ctx.fillRect(seg.x * cell + 1, seg.y * cell + 1, cell - 2, cell - 2);
+        });
+      }, 175);
+    }
+
+    // 2. لعبة 2048 مع الحفظ التلقائي للتقدم
+    let board2048 = [];
+    let score2048 = 0;
+
+    function persist2048State() {
+      try {
+        localStorage.setItem(G2048_SAVE_KEY, JSON.stringify({ board: board2048, score: score2048 }));
+        const st = document.getElementById('g2048SaveStatus');
+        if (st) st.textContent = 'محفوظ تلقائياً (السكور الحالي: ' + score2048 + ')';
+      } catch (e) {}
+    }
+
+    function loadOrInit2048() {
+      try {
+        const raw = localStorage.getItem(G2048_SAVE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.board) && parsed.board.length === 4) {
+            board2048 = parsed.board;
+            score2048 = Number(parsed.score || 0);
+            render2048();
+            return;
+          }
+        }
+      } catch (e) {}
+      reset2048Fresh();
+    }
+
+    function reset2048Fresh() {
+      board2048 = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+      score2048 = 0;
+      addRandomTile2048();
+      addRandomTile2048();
+      persist2048State();
+      render2048();
+    }
+
+    function addRandomTile2048() {
+      const empty = [];
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          if (board2048[r][c] === 0) empty.push({ r, c });
+        }
+      }
+      if (empty.length === 0) return;
+      const pick = empty[Math.floor(Math.random() * empty.length)];
+      board2048[pick.r][pick.c] = Math.random() < 0.85 ? 2 : 4;
+    }
+
+    function render2048() {
+      const grid = document.getElementById('grid2048Board');
+      const scoreEl = document.getElementById('g2048ScoreDisplay');
+      if (!grid) return;
+      if (scoreEl) scoreEl.textContent = score2048;
+
+      grid.innerHTML = board2048.flat().map(val => {
+        const bg = val === 0 ? 'bg-slate-700/70 text-transparent'
+          : val <= 4 ? 'bg-amber-50 text-obsidian'
+          : val <= 16 ? 'bg-amber-200 text-obsidian'
+          : val <= 64 ? 'bg-[#C59B48] text-white'
+          : 'bg-emerald-700 text-white';
+        return `<div class="h-14 rounded-xl ${bg} font-bold text-base flex items-center justify-center">${val || 0}</div>`;
+      }).join('');
+    }
+
+    function slideRow2048(row) {
+      const filtered = row.filter(v => v !== 0);
+      let mergedAny = false;
+      for (let i = 0; i < filtered.length - 1; i++) {
+        if (filtered[i] === filtered[i + 1]) {
+          filtered[i] *= 2;
+          score2048 += filtered[i];
+          filtered[i + 1] = 0;
+          mergedAny = true;
+        }
+      }
+      if (mergedAny) playSoundEvent('point');
+      const merged = filtered.filter(v => v !== 0);
+      while (merged.length < 4) merged.push(0);
+      return merged;
+    }
+
+    function move2048(dir) {
+      const before = JSON.stringify(board2048);
+      if (dir === 'left') {
+        for (let r = 0; r < 4; r++) board2048[r] = slideRow2048(board2048[r]);
+      } else if (dir === 'right') {
+        for (let r = 0; r < 4; r++) board2048[r] = slideRow2048(board2048[r].slice().reverse()).reverse();
+      } else if (dir === 'up') {
+        for (let c = 0; c < 4; c++) {
+          const col = [board2048[0][c], board2048[1][c], board2048[2][c], board2048[3][c]];
+          const next = slideRow2048(col);
+          for (let r = 0; r < 4; r++) board2048[r][c] = next[r];
+        }
+      } else if (dir === 'down') {
+        for (let c = 0; c < 4; c++) {
+          const col = [board2048[3][c], board2048[2][c], board2048[1][c], board2048[0][c]];
+          const next = slideRow2048(col);
+          for (let r = 0; r < 4; r++) board2048[3 - r][c] = next[r];
+        }
+      }
+      if (JSON.stringify(board2048) !== before) {
+        addRandomTile2048();
+        persist2048State();
+        render2048();
+      }
+    }
+
+    function saveCurrent2048Score() {
+      if (score2048 <= 0) { showToast('العب أولاً لتسجيل سكور'); return; }
+      submitGameScoreToSheet('لعبة 2048', score2048, 'حفظ نتيجة');
+    }
+
+    // 3. تحدي الدار (بيد المنسق + اختيار المشاركين + كشف الإجابة والسكور بعد كل سؤال)
+    let preparedChallengeQuestions = [];
+    let activeChallengeSession = null;
+    let challengePollTimer = null;
+    let challengeCountdownTimer = null;
+    let answeredQuestionKey = '';
+
+    function renderChallengePlayersChecklist() {
+      const box = document.getElementById('challengePlayersChecklist');
+      if (!box) return;
+      const membersList = (appData.members && appData.members.length > 0)
+        ? appData.members.map(m => String(m['الاسم'] || '').trim()).filter(Boolean)
+        : ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'];
+
+      const prevSelected = new Set(getSelectedChallengePlayers());
+      box.innerHTML = membersList.map(name => {
+        const isChecked = prevSelected.size > 0 ? prevSelected.has(name) : true;
+        return `
+          <label class="flex items-center gap-1.5 p-1.5 rounded-lg bg-[#F9F8F5] text-[11px] font-semibold text-obsidian cursor-pointer">
+            <input type="checkbox" value="${name}" ${isChecked ? 'checked' : ''} class="challenge-player-cb rounded accent-[#0F1D2E]" />
+            <span class="truncate">${name}</span>
+          </label>`;
+      }).join('');
+    }
+
+    function presetChallengePlayers(mode) {
+      const coreSet = new Set(['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام']);
+      document.querySelectorAll('.challenge-player-cb').forEach(cb => {
+        cb.checked = mode === 'all' ? true : coreSet.has(cb.value.trim());
+      });
+    }
+
+    function getSelectedChallengePlayers() {
+      return Array.from(document.querySelectorAll('.challenge-player-cb:checked')).map(cb => cb.value.trim()).filter(Boolean);
+    }
+
+    async function generateDarChallengeQuestions(topic) {
+      showToast('جاري توليد أسئلة «تحدي الدار» عبر Gemini...');
+      try {
+        const res = await callGasPost({ action: 'geminiAssist', mode: 'quizGen', topic, count: 5 });
+        if (!isSuccessResponse(res) || !res.quiz || !Array.isArray(res.quiz.questions)) {
+          showToast('تعذر توليد الأسئلة');
+          return;
+        }
+        preparedChallengeQuestions = res.quiz.questions;
+        document.getElementById('coordinatorLaunchRow').classList.remove('hidden');
+        document.getElementById('preparedQuestionsCount').textContent = preparedChallengeQuestions.length + ' سؤال جاهز (' + topic + ')';
+        playSoundEvent('correct');
+        showToast('تم تجهيز الأسئلة، اختر المشاركين ثم اضغط «إطلاق / السؤال التالي»');
+      } catch (e) {
+        showToast('تعذر الاتصال بـ Gemini');
+      }
+    }
+
+    async function launchOrNextDarQuestion() {
+      if (!preparedChallengeQuestions.length) { showToast('ولّد الأسئلة أولاً'); return; }
+      const players = getSelectedChallengePlayers();
+      if (players.length === 0) { showToast('اختر مشاركاً واحداً على الأقل'); return; }
+
+      const nextIdx = activeChallengeSession && activeChallengeSession.active
+        ? Number(activeChallengeSession.currentIndex || 0) + 1
+        : 0;
+
+      if (nextIdx >= preparedChallengeQuestions.length) {
+        await endDarChallengeSession();
+        return;
+      }
+
+      const sessionObj = {
+        active: true,
+        currentIndex: nextIdx,
+        revealAnswer: false,
+        durationSec: 20,
+        startedAtMs: Date.now(),
+        participants: players,
+        questions: preparedChallengeQuestions
+      };
+      activeChallengeSession = sessionObj;
+      showToast('جاري إطلاق السؤال ' + (nextIdx + 1) + ' للمشاركين...');
+      await callGasPost({ action: 'saveDarChallengeState', sessionState: sessionObj });
+      playSoundEvent('challengeStart');
+      renderDarChallengeUI();
+    }
+
+    async function revealAnswerAndScoresByCoordinator() {
+      if (!activeChallengeSession || !activeChallengeSession.active) {
+        showToast('لا توجد جولة نشطة حالياً');
+        return;
+      }
+      const updated = Object.assign({}, activeChallengeSession, { revealAnswer: true });
+      activeChallengeSession = updated;
+      showToast('جاري كشف الإجابة الصحيحة والسكور...');
+      await callGasPost({ action: 'saveDarChallengeState', sessionState: updated });
+      await loadDashboardData(false);
+      renderDarChallengeUI();
+    }
+
+    async function endDarChallengeSession() {
+      const sessionObj = { active: false, currentIndex: 0, revealAnswer: false, participants: [], questions: [] };
+      activeChallengeSession = sessionObj;
+      preparedChallengeQuestions = [];
+      document.getElementById('coordinatorLaunchRow').classList.add('hidden');
+      await callGasPost({ action: 'saveDarChallengeState', sessionState: sessionObj });
+      await loadDashboardData(false);
+      renderDarChallengeUI();
+      showToast('تم إنهاء جولة «تحدي الدار» واعتماد النتائج');
+    }
+
+    async function syncDarChallengeState(notify) {
+      await loadDashboardData(false);
+      const raw = appData.settings && appData.settings['تحدي_الدار_الجلسة'];
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          const prevIdx = activeChallengeSession ? activeChallengeSession.currentIndex : -1;
+          const prevReveal = activeChallengeSession ? Boolean(activeChallengeSession.revealAnswer) : false;
+          activeChallengeSession = parsed;
+          if (parsed.active && (parsed.currentIndex !== prevIdx || Boolean(parsed.revealAnswer) !== prevReveal)) {
+            playSoundEvent('challengeStart');
+          }
+        } catch (e) {}
+      }
+      renderDarChallengeUI();
+      if (notify) showToast('تمت مزامنة حالة التحدي');
+    }
+
+    function renderDarChallengeUI() {
+      const coordName = getGameCoordinatorName();
+      const coordEl = document.getElementById('currentCoordinatorName');
+      if (coordEl) coordEl.textContent = coordName;
+
+      const ctrlBox = document.getElementById('coordinatorControlsBox');
+      const isMgr = canManageDarChallenge();
+      if (ctrlBox) {
+        if (isMgr) {
+          ctrlBox.classList.remove('hidden');
+          renderChallengePlayersChecklist();
+        } else {
+          ctrlBox.classList.add('hidden');
+        }
+      }
+
+      if (challengePollTimer) { clearInterval(challengePollTimer); challengePollTimer = null; }
+      if (challengeCountdownTimer) { clearInterval(challengeCountdownTimer); challengeCountdownTimer = null; }
+
+      const stage = document.getElementById('darChallengeStage');
+      if (!stage) return;
+
+      const raw = appData.settings && appData.settings['تحدي_الدار_الجلسة'];
+      if (!activeChallengeSession && raw) {
+        try { activeChallengeSession = JSON.parse(raw); } catch (e) {}
+      }
+
+      if (!activeChallengeSession || !activeChallengeSession.active || !Array.isArray(activeChallengeSession.questions) || activeChallengeSession.questions.length === 0) {
+        stage.innerHTML = '<p class="text-xs text-muted text-center py-5">لا توجد جولة «تحدي الدار» نشطة الآن — بانتظار إطلاقها من المنسق (' + coordName + ')</p>';
+        return;
+      }
+
+      const sessionPlayers = Array.isArray(activeChallengeSession.participants) && activeChallengeSession.participants.length > 0
+        ? activeChallengeSession.participants
+        : [];
+      const isPlayerIncluded = isMgr || !currentUser || sessionPlayers.length === 0 || sessionPlayers.includes(currentUser.name);
+
+      if (!isPlayerIncluded) {
+        stage.innerHTML = '<p class="text-xs text-muted text-center py-5">هذه الجولة مخصصة لمشاركين محددين من قبل المنسق (' + coordName + ')</p>';
+        return;
+      }
+
+      const idx = Number(activeChallengeSession.currentIndex || 0);
+      const qObj = activeChallengeSession.questions[idx];
+      if (!qObj) return;
+
+      const isRevealed = Boolean(activeChallengeSession.revealAnswer);
+      const duration = Number(activeChallengeSession.durationSec || 20);
+      const elapsedSec = Math.floor((Date.now() - Number(activeChallengeSession.startedAtMs || Date.now())) / 1000);
+      const remaining = Math.max(0, duration - elapsedSec);
+      const qKey = idx + '_' + (activeChallengeSession.startedAtMs || '');
+      const alreadyAnswered = answeredQuestionKey === qKey;
+
+      const challengeScores = (appData.games || [])
+        .filter(g => String(g['اللعبة']).trim() === 'تحدي الدار')
+        .sort((a, b) => Number(b['السكور'] || 0) - Number(a['السكور'] || 0));
+
+      const scoresHtml = challengeScores.length
+        ? challengeScores.map((s, rIdx) => `<span class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white border border-slate-200 text-obsidian">${rIdx === 0 ? '🥇' : '•'} ${s['اسم_العضو']}: ${s['السكور']}</span>`).join('')
+        : '<span class="text-xs text-muted">لا يوجد سكور مسجل بعد</span>';
+
+      stage.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-obsidian">السؤال ${idx + 1} من ${activeChallengeSession.questions.length}</span>
+            <span id="challengeTimerBadge" class="px-3 py-1 rounded-full bg-amber-100 text-amber-800">${isRevealed ? 'تم كشف النتيجة' : '⏱ ' + remaining + ' ث'}</span>
+          </div>
+          <p class="text-sm font-bold text-obsidian">${qObj.q}</p>
+          <div class="grid grid-cols-1 gap-2">
+            ${qObj.options.map((opt, oIdx) => {
+              const isCorrectOpt = oIdx === Number(qObj.answerIndex);
+              const highlightCls = isRevealed && isCorrectOpt
+                ? 'bg-emerald-50 border-emerald-500 text-emerald-800 font-bold'
+                : 'bg-white border-slate-200 text-obsidian font-semibold';
+              return `
+                <button type="button" ${alreadyAnswered || remaining === 0 || isRevealed ? 'disabled' : ''} onclick="answerDarChallenge('${qKey}', ${idx}, ${oIdx}, ${Number(qObj.answerIndex)}, ${remaining}, ${duration})" class="w-full text-right px-4 py-3 rounded-xl border disabled:opacity-75 text-xs ${highlightCls}">
+                  ${opt} ${isRevealed && isCorrectOpt ? ' ✅' : ''}
+                </button>`;
+            }).join('')}
+          </div>
+
+          ${isRevealed ? `
+            <div class="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-2">
+              <p class="text-xs font-bold text-emerald-800">الإجابة الصحيحة: ${qObj.options[Number(qObj.answerIndex)]}</p>
+              <p class="text-[11px] font-bold text-obsidian">سكور المشاركين بعد هذا السؤال:</p>
+              <div class="flex flex-wrap gap-1.5">${scoresHtml}</div>
+            </div>
+          ` : (alreadyAnswered ? '<p class="text-xs font-semibold text-emerald-700 text-center pt-1">تم تسجيل إجابتك — بانتظار كشف الإجابة والسكور من المنسق</p>' : '')}
+        </div>`;
+
+      if (!isRevealed) {
+        challengeCountdownTimer = setInterval(() => {
+          const rem = Math.max(0, duration - Math.floor((Date.now() - Number(activeChallengeSession.startedAtMs || Date.now())) / 1000));
+          const badge = document.getElementById('challengeTimerBadge');
+          if (badge) badge.textContent = '⏱ ' + rem + ' ث';
+          if (rem <= 0) {
+            clearInterval(challengeCountdownTimer);
+            stage.querySelectorAll('button').forEach(b => b.disabled = true);
+          }
+        }, 1000);
+      }
+
+      challengePollTimer = setInterval(() => {
+        syncDarChallengeState(false);
+      }, 6500);
+    }
+
+    async function answerDarChallenge(qKey, qIdx, chosenIdx, correctIdx, remainingSec, totalSec) {
+      if (answeredQuestionKey === qKey) return;
+      answeredQuestionKey = qKey;
+
+      let earned = 0;
+      if (chosenIdx === correctIdx) {
+        const speedBonus = Math.round((remainingSec / Math.max(1, totalSec)) * 50);
+        earned = 100 + speedBonus;
+        playSoundEvent('correct');
+        showToast('إجابة صحيحة! +' + earned + ' نقطة');
+      } else {
+        playSoundEvent('wrong');
+        showToast('تم تسجيل إجابتك — انتظر كشف الإجابة من المنسق');
+      }
+
+      renderDarChallengeUI();
+      if (earned > 0 && currentUser) {
+        await callGasPost({
+          action: 'submitDarChallengeAnswer',
+          memberName: currentUser.name,
+          points: earned,
+          questionIndex: qIdx
+        });
+      }
+    }
+
+    function compressLogoFile(file, callback) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 420;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/png', 0.9);
+          callback(dataUrl, 'image/png');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function handleLogoUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      showToast('جاري تجهيز ورفع اللوقو...');
+      compressLogoFile(file, async (base64Url, mimeType) => {
+        try { localStorage.setItem(LOGO_CACHE_KEY, base64Url); } catch (err) {}
+        applySettingsToUI(base64Url);
+        try {
+          const res = await callGasPost({
+            action: 'uploadLogo',
+            base64: base64Url,
+            mimeType,
+            fileName: 'dar-sarrah-logo.png'
+          });
+          if (isSuccessResponse(res)) {
+            showToast('تم رفع اللوقو وحفظه في الشيت بنجاح');
+            await loadDashboardData(false);
+          } else {
+            showToast(res.error || 'فشل رفع اللوقو');
+          }
+        } catch (err) {
+          showToast('حدث خطأ أثناء رفع اللوقو');
+        }
+      });
+    }
+
+    async function handleLogoDelete() {
+      try { localStorage.removeItem(LOGO_CACHE_KEY); } catch (e) {}
+      showToast('جاري حذف اللوقو...');
+      const res = await callGasPost({ action: 'deleteLogo' });
+      if (isSuccessResponse(res)) {
+        showToast('تم حذف اللوقو');
+        await loadDashboardData(false);
+      }
+    }
+
+    async function saveAdminSettings() {
+      const settingsObj = {};
+      ['عنوان_المنصة', 'نص_الترحيب', 'الوصف_الفرعي', 'الدعاء', 'آيبان_الرياض', 'آيبان_الأهلي', 'جوال_سريع', 'رابط_صوت_مخصص'].forEach(key => {
+        const el = document.getElementById('set_' + key);
+        if (el) settingsObj[key] = el.value.trim();
+      });
+      showToast('جاري حفظ الإعدادات...');
+      const res = await callGasPost({ action: 'saveSettings', settings: settingsObj });
+      if (isSuccessResponse(res)) {
+        showToast('تم حفظ جميع الإعدادات في الشيت');
+        await loadDashboardData(false);
+      }
+    }
+
+    function openNewQattaModal() {
+      document.getElementById('geminiCommandInput').value = '';
+      document.getElementById('geminiStatusBox').classList.add('hidden');
+      document.getElementById('copyWhatsappBtn').classList.add('hidden');
+      document.getElementById('newQattaTitle').value = '';
+      document.getElementById('newQattaAmountInput').value = '';
+      lastWhatsappText = '';
+      renderParticipantsChecklist('core');
+      document.getElementById('newQattaModal').classList.remove('hidden');
+    }
+
+    function closeNewQattaModal() {
+      document.getElementById('newQattaModal').classList.add('hidden');
+    }
+
+    function onQattaTypeOrSelectionChange() {
+      const type = document.getElementById('newQattaType').value;
+      if (type === 'مجدولة') {
+        selectParticipantsPreset('core');
+      }
+      recalcQattaShare();
+    }
+
+    function renderParticipantsChecklist(preset) {
+      const box = document.getElementById('participantsChecklist');
+      const membersList = appData.members && appData.members.length > 0
+        ? appData.members
+        : ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'].map(n => ({ 'الاسم': n, 'الفئة': 'أساسي' }));
+
+      box.innerHTML = membersList.map(m => {
+        const name = String(m['الاسم'] || '').trim();
+        const cat = String(m['الفئة'] || '').trim();
+        let checked = false;
+        if (preset === 'all') checked = true;
+        else if (preset === 'core') checked = (cat === 'أساسي' || ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'].includes(name));
+        return `
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-white border border-slate-100 text-xs font-bold text-obsidian cursor-pointer">
+            <input type="checkbox" value="${name}" ${checked ? 'checked' : ''} onchange="recalcQattaShare()" class="participant-cb rounded accent-[#0F1D2E]" />
+            <span class="truncate">${name}</span>
+          </label>`;
+      }).join('');
+
+      recalcQattaShare();
+    }
+
+    function selectParticipantsPreset(preset) {
+      const cbs = document.querySelectorAll('.participant-cb');
+      cbs.forEach(cb => {
+        const name = cb.value;
+        const memberObj = (appData.members || []).find(m => String(m['الاسم'] || '').trim() === name);
+        const cat = memberObj ? String(memberObj['الفئة'] || '').trim() : '';
+        if (preset === 'all') cb.checked = true;
+        else if (preset === 'none') cb.checked = false;
+        else if (preset === 'core') cb.checked = (cat === 'أساسي' || ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'].includes(name));
+      });
+      recalcQattaShare();
+    }
+
+    function getSelectedParticipants() {
+      return Array.from(document.querySelectorAll('.participant-cb:checked')).map(cb => cb.value.trim()).filter(Boolean);
+    }
+
+    function recalcQattaShare() {
+      const selected = getSelectedParticipants();
+      document.getElementById('selectedCountLabel').textContent = selected.length;
+
+      const mode = document.getElementById('amountInputMode').value;
+      const rawVal = parseFloat(document.getElementById('newQattaAmountInput').value) || 0;
+      const labelEl = document.getElementById('amountInputLabel');
+      const previewEl = document.getElementById('calculatedSharePreview');
+
+      if (mode === 'total') {
+        labelEl.textContent = 'المبلغ الإجمالي (ريال)';
+        computedPerPersonAmount = selected.length > 0 ? Math.round((rawVal / selected.length) * 100) / 100 : 0;
+      } else {
+        labelEl.textContent = 'المبلغ لكل مشارك (ريال)';
+        computedPerPersonAmount = Math.round(rawVal * 100) / 100;
+      }
+
+      previewEl.textContent = `${computedPerPersonAmount.toLocaleString()} ريال`;
+    }
+
+    async function parseQattaWithGemini() {
+      const promptText = document.getElementById('geminiCommandInput').value.trim();
+      const box = document.getElementById('geminiStatusBox');
+      const copyBtn = document.getElementById('copyWhatsappBtn');
+      if (!promptText) { showToast('اكتب أمر القطة أو تحدث بالمايك أولاً'); return; }
+
+      box.classList.remove('hidden');
+      box.textContent = 'جاري تحليل أمرك وتجهيز القطة عبر Gemini...';
+      copyBtn.classList.add('hidden');
+
+      try {
+        const res = await callGasPost({
+          action: 'geminiAssist',
+          mode: 'parseQatta',
+          prompt: promptText
+        });
+        if (!isSuccessResponse(res) || !res.parsedQatta) {
+          box.textContent = res.error || res.message || 'تعذر تحليل الأمر';
+          return;
+        }
+        const pq = res.parsedQatta;
+        if (pq.title) document.getElementById('newQattaTitle').value = pq.title;
+        if (pq.type === 'مجدولة' || pq.type === 'غير مجدولة') {
+          document.getElementById('newQattaType').value = pq.type;
+        }
+        if (pq.amountMode === 'total' || pq.amountMode === 'perPerson') {
+          document.getElementById('amountInputMode').value = pq.amountMode;
+        }
+        if (pq.amount) {
+          document.getElementById('newQattaAmountInput').value = pq.amount;
+        }
+        if (Array.isArray(pq.participants) && pq.participants.length > 0) {
+          const targetSet = new Set(pq.participants.map(n => String(n).trim()));
+          document.querySelectorAll('.participant-cb').forEach(cb => {
+            cb.checked = targetSet.has(cb.value.trim());
+          });
+        }
+        recalcQattaShare();
+        lastWhatsappText = pq.message || '';
+        box.textContent = 'تمت التعبئة بنجاح! راجع الحقول بالأسفل ثم اضغط «نشر القطة».' + (lastWhatsappText ? '\n\nرسالة الواتساب:\n' + lastWhatsappText : '');
+        if (lastWhatsappText) copyBtn.classList.remove('hidden');
+      } catch (e) {
+        box.textContent = 'تعذر الاتصال بـ Gemini';
+      }
+    }
+
+    function copyGeneratedWhatsapp() {
+      const title = document.getElementById('newQattaTitle').value.trim();
+      const participants = getSelectedParticipants();
+      const text = lastWhatsappText || `قطة جديدة: ${title}\nنصيب الفرد: ${computedPerPersonAmount} ريال\nالمشاركون: ${participants.join('، ')}\nhttps://eng-bsm.github.io/dar-sarrah/`;
+      copyValue(text);
+    }
+
+    async function submitNewQatta() {
+      const title = document.getElementById('newQattaTitle').value.trim();
+      const type = document.getElementById('newQattaType').value;
+      const participants = getSelectedParticipants();
+      recalcQattaShare();
+
+      if (!title) { showToast('أدخل اسم القطة'); return; }
+      if (participants.length === 0) { showToast('اختر مشاركاً واحداً على الأقل'); return; }
+      if (computedPerPersonAmount <= 0) { showToast('أدخل مبلغاً صحيحاً'); return; }
+
+      showToast('جاري نشر القطة...');
+      const res = await callGasPost({
+        action: 'createQatta',
+        title,
+        amount: computedPerPersonAmount,
+        type,
+        participants
+      });
+      if (isSuccessResponse(res)) {
+        closeNewQattaModal();
+        showToast('تم إنشاء القطة وحفظ المشاركين');
+        await loadDashboardData(false);
+      } else {
+        showToast(res.error || 'تعذر إنشاء القطة');
+      }
+    }
+
+    function openReceiptModal(id, title, amount) {
+      activeReceiptQatta = { id, title, amount };
+      document.getElementById('receiptModalTitle').textContent = `${title} • ${amount} ريال`;
+      document.getElementById('receiptModal').classList.remove('hidden');
+    }
+
+    function closeReceiptModal() {
+      document.getElementById('receiptModal').classList.add('hidden');
+    }
+
+    function onReceiptFilePicked(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      pickedReceiptName = file.name;
+      pickedReceiptMime = file.type;
+      document.getElementById('receiptFileLabel').textContent = file.name;
+      const reader = new FileReader();
+      reader.onload = () => { pickedReceiptBase64 = reader.result; };
+      reader.readAsDataURL(file);
+    }
+
+    async function submitReceipt() {
+      if (!activeReceiptQatta) return;
+      const channel = document.getElementById('receiptChannelSelect').value;
+      showToast('جاري رفع الإيصال...');
+      const res = await callGasPost({
+        action: 'uploadPayment',
+        qattaId: activeReceiptQatta.id,
+        memberName: currentUser.name,
+        amount: activeReceiptQatta.amount,
+        channel,
+        receiptBase64: pickedReceiptBase64,
+        receiptMime: pickedReceiptMime,
+        receiptName: pickedReceiptName
+      });
+      if (isSuccessResponse(res)) {
+        closeReceiptModal();
+        showToast('تم إرسال الإيصال بنجاح');
+        await loadDashboardData(false);
+      } else {
+        showToast(res.error || 'تعذر إرسال الإيصال');
+      }
+    }
+
+    async function handleReviewPayment(paymentId, status) {
+      const res = await callGasPost({ action: 'reviewPayment', paymentId, status });
+      if (isSuccessResponse(res)) {
+        showToast(res.autoClosed ? 'تم اعتماد الإيصال وإغلاق القطة تلقائياً' : 'تم تحديث حالة الإيصال');
+        await loadDashboardData(false);
+      }
+    }
+
+    async function handleToggleQatta(qattaId, status) {
+      const res = await callGasPost({ action: 'toggleQattaStatus', qattaId, status });
+      if (isSuccessResponse(res)) {
+        showToast('تم تحديث حالة القطة');
+        await loadDashboardData(false);
+      }
+    }
+
+    function switchAppTab(tabName) {
+      document.querySelectorAll('.tab-view').forEach(v => v.classList.add('hidden'));
+      document.getElementById('view-' + tabName).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.classList.add('bg-white', 'text-obsidian');
+          btn.classList.remove('text-white/75');
+        } else {
+          btn.classList.remove('bg-white', 'text-obsidian');
+          btn.classList.add('text-white/75');
+        }
+      });
+    }
+
+    function copyValue(val) {
+      navigator.clipboard.writeText(val).then(() => showToast('تم النسخ'));
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      t.classList.remove('opacity-0');
+      t.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        t.classList.add('opacity-0');
+        t.classList.remove('opacity-100');
+      }, 3000);
+    }
+
+    const pinBoxes = document.querySelectorAll('.pin-box');
+    pinBoxes.forEach((box, idx) => {
+      box.addEventListener('input', e => {
+        if (e.target.value.length === 1 && idx < pinBoxes.length - 1) pinBoxes[idx + 1].focus();
+      });
+      box.addEventListener('keydown', e => {
+        if (e.key === 'Backspace' && !e.target.value && idx > 0) pinBoxes[idx - 1].focus();
+      });
+    });
+
+    window.onload = async () => {
+      let savedLogo = '';
+      try { savedLogo = localStorage.getItem(LOGO_CACHE_KEY) || ''; } catch (e) {}
+      if (savedLogo) applySettingsToUI(savedLogo);
+
+      let cached = '';
+      try { cached = localStorage.getItem(CACHE_KEY) || ''; } catch (e) {}
+      if (cached) {
+        try {
+          appData = JSON.parse(cached);
+          applySettingsToUI();
+        } catch (e) {}
+      }
+
+      const saved = loadSavedSession();
+      if (saved && saved.name) {
+        currentUser = saved;
+        enterApp();
+      } else {
+        try {
+          const res = await callGasGet({ action: 'getData' });
+          if (isSuccessResponse(res) && res.settings) {
+            appData.settings = res.settings;
+            if (res.settings['رابط_اللوقو']) {
+              try { localStorage.setItem(LOGO_CACHE_KEY, res.settings['رابط_اللوقو']); } catch (e) {}
+            }
+            applySettingsToUI();
+          }
+        } catch (e) {}
+      }
+    };
+  </script>
+</body>
+</html>
