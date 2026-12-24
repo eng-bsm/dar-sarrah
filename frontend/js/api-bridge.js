@@ -713,7 +713,11 @@ window.DarAPI = (function () {
 
   async function updateMember(memberId, patch) {
     if (isSupabase()) {
-      const { error } = await sbClient.from('members').update(patch).eq('id', memberId);
+      const { error } = await sbClient.rpc('dar_update_member', {
+        p_member_id: memberId,
+        p_category: patch.category || '',
+        p_phone: patch.phone || ''
+      });
       if (error) throw new Error(error.message);
       return { ok: true };
     }

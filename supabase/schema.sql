@@ -232,6 +232,21 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.dar_update_member(p_member_id BIGINT, p_category TEXT, p_phone TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+  UPDATE public.members
+  SET
+    category = CASE WHEN p_category IN ('أساسي', 'مشارك') THEN p_category ELSE category END,
+    phone = trim(COALESCE(p_phone, ''))
+  WHERE id = p_member_id;
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+
 -- Keep-Alive RPC called by GitHub Actions twice weekly to prevent Free Tier 7-day auto-pause
 CREATE OR REPLACE FUNCTION public.dar_keepalive()
 RETURNS JSONB
@@ -257,6 +272,7 @@ GRANT SELECT ON public.members_public TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.dar_login(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.dar_register(TEXT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.dar_reset_pin(BIGINT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.dar_update_member(BIGINT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.dar_keepalive() TO anon, authenticated;
 
 -- Family Private Workspace Policies (tables accessible via anon key over HTTPS)
