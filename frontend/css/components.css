@@ -2414,6 +2414,7 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
 /* ================= Daily Challenges Games (v14) ================= */
 .puzzle-grid-3x3 {
   display: grid;
+  direction: ltr;
   grid-template-columns: repeat(3, 1fr);
   gap: 5px;
   width: 100%;

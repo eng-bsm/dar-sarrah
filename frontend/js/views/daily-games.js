@@ -259,7 +259,7 @@ window.DarDailyGames = (function () {
             <h3 style="margin:0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);">🧩 بازل دار سَرَّة اليومي</h3>
             <p class="text-xs text-muted" style="margin:2px 0 0;">المس قطعتين لتبديل مكانهما حتى تكتمل صورة اليوم</p>
           </div>
-          <span class="badge badge-gold">${getTodayKey()}</span>
+          <span class="badge badge-gold" style="white-space:nowrap;flex-shrink:0;">${getTodayKey()}</span>
         </div>
 
         <div class="row-between" style="background:var(--bg-subtle);padding:9px 12px;border-radius:12px;">
@@ -564,7 +564,7 @@ window.DarDailyGames = (function () {
             <h3 style="margin:0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);">🔗 روابط الدار اليومية</h3>
             <p class="text-xs text-muted" style="margin:2px 0 0;">اختر 4 كلمات مترابطة ثم اضغط «تأكيد» (بدون كتابة!)</p>
           </div>
-          <span class="badge badge-gold">${getTodayKey()}</span>
+          <span class="badge badge-gold" style="white-space:nowrap;flex-shrink:0;">${getTodayKey()}</span>
         </div>
 
         <div class="row-between" style="background:var(--bg-subtle);padding:8px 12px;border-radius:12px;">
