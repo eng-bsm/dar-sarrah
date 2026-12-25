@@ -18,17 +18,30 @@ window.DarDailyGames = (function () {
   let sprintTimer = null;
   let memLock = false;
   let memTimer = null;
-  let pickedPuzzlePhoto = '';
+
+  // Unified Admin Photo Library Sheet UI state
+  let libTab = 'puzzle';        // 'puzzle' | 'memory' | 'upload'
+  let libDate = '';             // YYYY-MM-DD (defaults to Saudi today)
+  let libFilter = 'all';        // 'all' | 'new'
+  let libMemDraft = [];         // Selected up to 6 photo IDs for Memory
+  let libUploadBusy = false;
 
   // ================= Saudi Date & Deterministic Seeded PRNG =================
+  function getDateKeyOffset(offsetDays = 0) {
+    if (window.DarAPI && DarAPI.getSaudiDateKey) return DarAPI.getSaudiDateKey(offsetDays);
+    return new Date(Date.now() + (3 * 3600000) + offsetDays * 86400000).toISOString().slice(0, 10);
+  }
+
   function getTodayKey() {
-    if (window.DarAPI && DarAPI.getSaudiDateKey) return DarAPI.getSaudiDateKey(0);
-    return new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+    return getDateKeyOffset(0);
+  }
+
+  function getTomorrowKey() {
+    return getDateKeyOffset(1);
   }
 
   function getYesterdayKey() {
-    if (window.DarAPI && DarAPI.getSaudiDateKey) return DarAPI.getSaudiDateKey(-1);
-    return new Date(Date.now() + 3 * 3600000 - 86400000).toISOString().slice(0, 10);
+    return getDateKeyOffset(-1);
   }
 
   function hashSeed(str) {
@@ -217,7 +230,115 @@ window.DarDailyGames = (function () {
     if (window.DarViews && DarViews.Games) DarViews.Games.render();
   }
 
-  // ================= 1) بازل دار سَرَّة اليومي (Daily Jigsaw + Family Photo Album) =================
+  // ================= Unified Family Photo Library & Date Schedule (v26) =================
+  const ALBUM_SETTING_KEY = 'ألبوم_صور_العائلة';
+  const LEGACY_ALBUM_KEY = 'صور_بازل_اليوم';
+  const SCHEDULE_SETTING_KEY = 'جدول_صور_الألعاب';
+
+  function getUnifiedPhotoAlbum() {
+    try {
+      const raw = DarState.getSetting(ALBUM_SETTING_KEY, '');
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) return list.filter(x => x && x.id && x.url);
+      }
+      // Graceful migration read from legacy key (never auto-displays!)
+      const legacyRaw = DarState.getSetting(LEGACY_ALBUM_KEY, '');
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw);
+        if (Array.isArray(legacy)) {
+          return legacy
+            .filter(x => x && x.id && x.url)
+            .map(x => ({
+              id: String(x.id),
+              title: String(x.title || '').trim(),
+              url: String(x.url),
+              uploadedAt: x.uploadedAt || ''
+            }));
+        }
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function getGamePhotoSchedule() {
+    try {
+      const raw = DarState.getSetting(SCHEDULE_SETTING_KEY, '');
+      const parsed = raw ? JSON.parse(raw) : {};
+      return {
+        puzzle: (parsed && parsed.puzzle && typeof parsed.puzzle === 'object') ? parsed.puzzle : {},
+        memory: (parsed && parsed.memory && typeof parsed.memory === 'object') ? parsed.memory : {}
+      };
+    } catch (e) {
+      return { puzzle: {}, memory: {} };
+    }
+  }
+
+  async function saveUnifiedAlbumAndSchedule(album, schedule) {
+    const payload = {};
+    if (album !== undefined) payload[ALBUM_SETTING_KEY] = JSON.stringify(album);
+    if (schedule !== undefined) payload[SCHEDULE_SETTING_KEY] = JSON.stringify(schedule);
+    await DarAPI.saveSettings(payload);
+  }
+
+  function getPhotoUsageInfo(photoId, schedule = null) {
+    const sch = schedule || getGamePhotoSchedule();
+    const today = getTodayKey();
+    const puzzleDates = [];
+    const memoryDates = [];
+    Object.entries(sch.puzzle || {}).forEach(([d, pid]) => {
+      if (pid === photoId) puzzleDates.push(d);
+    });
+    Object.entries(sch.memory || {}).forEach(([d, ids]) => {
+      if (Array.isArray(ids) && ids.includes(photoId)) memoryDates.push(d);
+    });
+    puzzleDates.sort();
+    memoryDates.sort();
+
+    const allDates = Array.from(new Set(puzzleDates.concat(memoryDates))).sort();
+    const pastDates = allDates.filter(d => d < today);
+    const futureDates = allDates.filter(d => d > today);
+    const isPuzzleToday = sch.puzzle && sch.puzzle[today] === photoId;
+    const isMemoryToday = Array.isArray(sch.memory && sch.memory[today]) && sch.memory[today].includes(photoId);
+
+    return {
+      isNew: allDates.length === 0,
+      isPuzzleToday,
+      isMemoryToday,
+      puzzleDates,
+      memoryDates,
+      pastDates,
+      futureDates,
+      lastShownDate: pastDates.length ? pastDates[pastDates.length - 1] : ''
+    };
+  }
+
+  function compressSquareImage(file, size = 720, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          const minSide = Math.min(img.width, img.height);
+          const sx = Math.floor((img.width - minSide) / 2);
+          const sy = Math.floor((img.height - minSide) / 2);
+          const outDim = Math.min(size, minSide);
+          const canvas = document.createElement('canvas');
+          canvas.width = outDim;
+          canvas.height = outDim;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, outDim, outDim);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // ================= 1) بازل دار سَرَّة اليومي (Daily Jigsaw + Explicit Family Photo Schedule) =================
   function makeSvgArt(bg1, bg2, accent, title, emoji, sub) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360">
       <defs>
@@ -248,24 +369,27 @@ window.DarDailyGames = (function () {
     { id: 'b7', title: 'ورد الطائف العطر', url: makeSvgArt('#831843', '#BE185D', '#FBCFE8', 'ورد الطائف', '🌹', 'عبق وجمال') }
   ];
 
-  function getPuzzleAlbum() {
-    try {
-      const raw = DarState.getSetting('صور_بازل_اليوم', '');
-      const list = raw ? JSON.parse(raw) : [];
-      return Array.isArray(list) ? list : [];
-    } catch (e) {
-      return [];
+  // STRICT RULE: Never auto-pick from Admin album! Only display a family photo if explicitly scheduled for todayKey.
+  function getTodayPuzzleItem(dateKey = null) {
+    const dk = dateKey || getTodayKey();
+    const schedule = getGamePhotoSchedule();
+    const chosenId = schedule.puzzle && schedule.puzzle[dk];
+    if (chosenId) {
+      const album = getUnifiedPhotoAlbum();
+      const found = album.find(x => x.id === chosenId && x.url);
+      if (found) {
+        return {
+          id: found.id,
+          title: found.title || 'صورة من ذكريات دار سَرَّة',
+          url: found.url,
+          isFamily: true
+        };
+      }
     }
-  }
-
-  function getTodayPuzzleItem() {
-    const album = getPuzzleAlbum();
-    const pinned = album.find(x => x.isToday);
-    if (pinned && pinned.url) return pinned;
-    if (album.length > 0) {
-      return album[Math.abs(dayIndex()) % album.length];
-    }
-    return BUILTIN_PUZZLES[Math.abs(dayIndex()) % BUILTIN_PUZZLES.length];
+    const parts = dk.split('-').map(Number);
+    const idx = Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
+    const fallback = BUILTIN_PUZZLES[Math.abs(idx) % BUILTIN_PUZZLES.length];
+    return Object.assign({}, fallback, { isFamily: false });
   }
 
   function loadPuzzleState() {
@@ -316,7 +440,7 @@ window.DarDailyGames = (function () {
     const st = loadPuzzleState();
     const isAdmin = DarState.isAdmin();
     const solved = st.status === 'won';
-    const albumCount = getPuzzleAlbum().length;
+    const albumCount = getUnifiedPhotoAlbum().length;
 
     const tilesHtml = st.order.map((origIdx, slotIdx) => {
       const col = origIdx % 3;
@@ -343,6 +467,10 @@ window.DarDailyGames = (function () {
           </div>
           <span class="badge badge-gold" style="white-space:nowrap;flex-shrink:0;">${getTodayKey()}</span>
         </div>
+
+        ${item.isFamily ? `
+          <div class="family-edition-pill">📸 صورة عائلية خاصة اليوم — ركّبها واكتشفها!</div>
+        ` : ''}
 
         <div class="row-between" style="background:var(--bg-subtle);padding:9px 12px;border-radius:12px;">
           <span class="text-xs font-bold" style="color:var(--se-navy-900);">الحركات: <strong>${st.moves}</strong></span>
@@ -372,8 +500,8 @@ window.DarDailyGames = (function () {
 
         ${isAdmin ? `
           <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed var(--border-strong);">
-            <button class="btn btn-primary btn-xs" style="flex:1;" onclick="DarDailyGames.openPuzzleAlbumSheet()">
-              📸 صور العائلة للبازل (${albumCount})
+            <button class="btn btn-primary btn-xs" style="flex:1;" onclick="DarDailyGames.openPhotoLibrarySheet('puzzle')">
+              📸 مكتبة صور الألعاب (${albumCount})
             </button>
             <button class="btn btn-soft btn-xs" onclick="DarDailyGames.resetTodayForAdminTest('puzzle')">
               ↺ إعادة للتجربة
@@ -438,101 +566,410 @@ window.DarDailyGames = (function () {
     DarUI.openWhatsappShare(msg);
   }
 
-  // Admin Family Photo Album for Daily Puzzle
-  function openPuzzleAlbumSheet() {
+  // ================= Unified Admin Family Photo Library Sheet (Puzzle + Memory + Scheduling) =================
+  function syncMemDraftForDate(dateKey) {
+    const album = getUnifiedPhotoAlbum();
+    const validIds = new Set(album.map(x => x.id));
+    const sch = getGamePhotoSchedule();
+    const existing = Array.isArray(sch.memory && sch.memory[dateKey]) ? sch.memory[dateKey] : [];
+    libMemDraft = existing.filter(id => validIds.has(id)).slice(0, 6);
+  }
+
+  function openPhotoLibrarySheet(initialTab = 'puzzle', dateKey = '') {
     if (!DarState.isAdmin()) return;
-    pickedPuzzlePhoto = '';
-    const album = getPuzzleAlbum();
+    libTab = ['puzzle', 'memory', 'upload'].includes(initialTab) ? initialTab : 'puzzle';
+    libDate = dateKey || getTodayKey();
+    syncMemDraftForDate(libDate);
+    renderPhotoLibrarySheet();
+  }
 
-    DarUI.openSheet({
-      title: 'ألبوم صور العائلة — بازل اليوم 📸',
-      subtitle: 'ارفع صوراً عائلية وحدد «صورة اليوم» ليتسابق الجميع على تركيبها!',
-      html: `
-        <div class="stack-md">
-          <form onsubmit="DarDailyGames.addFamilyPuzzlePhoto(event)" class="card card-compact stack-sm" style="background:var(--bg-subtle);">
-            <strong class="text-sm" style="color:var(--se-navy-900);">➕ إضافة صورة جديدة للبازل</strong>
-            <input id="puzPhotoTitle" class="input" required placeholder="عنوان المفاجأة بعد الحل (مثال: مين هذا البطل وهو صغير؟ 😄)" />
-            <input id="puzPhotoFile" type="file" accept="image/*" class="input" required onchange="DarDailyGames.onPuzzleFilePick(event)" />
-            <div id="puzPhotoPreview" class="hidden" style="text-align:center;"></div>
-            <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--se-navy-900);">
-              <input id="puzSetToday" type="checkbox" checked />
-              <span>تعيينها كـ «صورة اليوم» مباشرة</span>
-            </label>
-            <button type="submit" id="puzSaveBtn" class="btn btn-primary btn-sm btn-block">رفع وحفظ الصورة 📸</button>
-          </form>
+  function openPuzzleAlbumSheet() {
+    openPhotoLibrarySheet('puzzle');
+  }
 
-          <div class="stack-sm">
-            <strong class="text-sm" style="color:var(--se-navy-900);">الصور المرفوعة (${album.length})</strong>
-            ${album.length === 0
-              ? '<p class="text-xs text-muted" style="margin:0;text-align:center;padding:12px;">لم ترفع صور عائلية بعد — حالياً يعمل البازل بالصور السعودية الجاهزة.</p>'
-              : album.map(p => `
-                  <div class="hosp-row" style="gap:10px;">
-                    <img src="${DarState.esc(p.url)}" alt="" style="width:52px;height:52px;border-radius:12px;object-fit:cover;flex-shrink:0;" />
-                    <div style="flex:1;min-width:0;">
-                      <div class="font-bold text-sm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(p.title)}</div>
-                      <div class="text-xs text-muted">${p.isToday ? '⭐ صورة اليوم الحالية' : 'في الألبوم'}</div>
-                    </div>
-                    <div style="display:flex;gap:5px;flex-shrink:0;">
-                      ${!p.isToday ? `<button class="btn btn-primary btn-xs" onclick="DarDailyGames.pinPuzzlePhoto('${DarState.esc(p.id)}')">صورة اليوم</button>` : '<span class="badge badge-success">اليوم</span>'}
-                      <button class="btn btn-danger-soft btn-xs" onclick="DarDailyGames.deletePuzzlePhoto('${DarState.esc(p.id)}')">حذف</button>
+  function formatDateBadgeAr(dk) {
+    if (dk === getTodayKey()) return `اليوم (${dk})`;
+    if (dk === getTomorrowKey()) return `غداً (${dk})`;
+    return dk;
+  }
+
+  function renderPhotoLibrarySheet() {
+    if (!DarState.isAdmin()) return;
+    const album = getUnifiedPhotoAlbum();
+    const schedule = getGamePhotoSchedule();
+    const today = getTodayKey();
+    const tomorrow = getTomorrowKey();
+    if (!libDate) libDate = today;
+
+    const albumMap = new Map(album.map(p => [p.id, p]));
+    const assignedPuzzleId = schedule.puzzle && schedule.puzzle[libDate];
+    const assignedPuzzlePhoto = assignedPuzzleId ? albumMap.get(assignedPuzzleId) : null;
+    const assignedMemIds = Array.isArray(schedule.memory && schedule.memory[libDate])
+      ? schedule.memory[libDate].filter(id => albumMap.has(id))
+      : [];
+    const hasActiveMemForDate = assignedMemIds.length === 6;
+
+    // Build upcoming scheduled summary (today and future)
+    const upcomingDates = Array.from(new Set(
+      Object.keys(schedule.puzzle || {}).concat(Object.keys(schedule.memory || {}))
+    )).filter(d => d >= today).sort();
+
+    const filteredAlbum = album.filter(p => {
+      if (libFilter === 'new') return getPhotoUsageInfo(p.id, schedule).isNew;
+      return true;
+    });
+
+    const newCount = album.filter(p => getPhotoUsageInfo(p.id, schedule).isNew).length;
+
+    const dateBarHtml = libTab === 'upload' ? '' : `
+      <div class="album-date-bar">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;">
+          <button type="button" class="btn ${libDate === today ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarDailyGames.setLibDate('${today}')">اليوم</button>
+          <button type="button" class="btn ${libDate === tomorrow ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarDailyGames.setLibDate('${tomorrow}')">غداً</button>
+          <input type="date" class="input album-date-input" value="${DarState.esc(libDate)}" min="${today}" onchange="DarDailyGames.setLibDate(this.value)" />
+        </div>
+        <div class="text-xs text-muted" style="margin-top:4px;">
+          ⏰ ينتهي العرض تلقائياً الساعة 12:00 ص بتوقيت السعودية ويرجع لوضع النظام ما لم تختر لليوم التالي.
+        </div>
+      </div>
+    `;
+
+    let tabBodyHtml = '';
+
+    if (libTab === 'upload') {
+      tabBodyHtml = `
+        <div class="card card-compact stack-md" style="background:var(--bg-subtle);">
+          <div>
+            <strong class="text-sm" style="color:var(--se-navy-900);">⬆️ رفع دفعة صور عائلية للألبوم الموحّد</strong>
+            <p class="text-xs text-muted" style="margin:3px 0 0;line-height:1.6;">
+              اختر صورة واحدة أو <strong>مجموعة صور دفعة واحدة</strong> من جوالك. تُحفظ في ألبومك الخاص فقط (مقصوصة بشكل مربع احترافي) <strong>ولا تظهر في أي لعبة إلا إذا اخترتها بنفسك ليوم محدد 🔒</strong>.
+            </p>
+          </div>
+          <label class="album-upload-dropzone">
+            <span style="font-size:30px;">📸</span>
+            <strong class="text-sm" style="color:var(--se-navy-900);">${libUploadBusy ? 'جاري الرفع...' : 'اضغط لاختيار صورة أو عدة صور من جوالك'}</strong>
+            <span class="text-xs text-muted">يدعم اختيار عدة صور معاً • تُجهّز تلقائياً للبازل والذاكرة</span>
+            <input id="libMultiFileInput" type="file" accept="image/*" multiple class="hidden" ${libUploadBusy ? 'disabled' : ''} onchange="DarDailyGames.uploadAlbumPhotos(event)" />
+          </label>
+          <div id="libUploadProgress" class="hidden text-xs font-bold" style="text-align:center;color:var(--se-blue-600);padding:6px 10px;background:#EFF6FF;border-radius:10px;"></div>
+        </div>
+      `;
+    } else {
+      const statusBoxHtml = libTab === 'puzzle'
+        ? (assignedPuzzlePhoto ? `
+            <div class="album-status-card active">
+              <img src="${DarState.esc(assignedPuzzlePhoto.url)}" alt="" class="album-status-thumb" />
+              <div style="flex:1;min-width:0;">
+                <div class="text-xs font-bold" style="color:var(--success-700);">⭐ بازل ${formatDateBadgeAr(libDate)}</div>
+                <div class="text-sm font-bold" style="color:var(--se-navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(assignedPuzzlePhoto.title || 'صورة من ذكريات دار سَرَّة')}</div>
+                <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-soft btn-xs" onclick="DarDailyGames.editAlbumPhotoTitle('${DarState.esc(assignedPuzzlePhoto.id)}')">✏️ عنوان المفاجأة</button>
+                  <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarDailyGames.clearPuzzleDate('${DarState.esc(libDate)}')">🔄 رجوع للوضع التلقائي</button>
+                </div>
+              </div>
+            </div>
+          ` : `
+            <div class="album-status-card auto">
+              <div class="text-sm font-bold" style="color:var(--se-navy-900);">⚙️ الوضع التلقائي مفعّل — بازل ${formatDateBadgeAr(libDate)}</div>
+              <p class="text-xs text-muted" style="margin:2px 0 0;">ستظهر صورة سعودية جاهزة (مثل الدرعية أو القهوة السعودية). المس أي صورة بالأسفل لتعيينها لهذا اليوم!</p>
+            </div>
+          `)
+        : `
+            <div class="album-status-card ${hasActiveMemForDate ? 'active' : 'auto'}">
+              <div style="width:100%;">
+                <div class="row-between" style="gap:6px;">
+                  <strong class="text-xs" style="color:${hasActiveMemForDate ? 'var(--success-700)' : 'var(--se-navy-900)'};">
+                    ${hasActiveMemForDate ? `⭐ ذاكرة ${formatDateBadgeAr(libDate)} (6 صور عائلية مفعّلة)` : `⚙️ ذاكرة ${formatDateBadgeAr(libDate)} — الوضع التلقائي (رموز النظام)`}
+                  </strong>
+                  <span class="badge ${libMemDraft.length === 6 ? 'badge-success' : 'badge-navy'}">${libMemDraft.length} / 6</span>
+                </div>
+                ${libMemDraft.length > 0 ? `
+                  <div class="album-mem-strip">
+                    ${libMemDraft.map((pid, idx) => {
+                      const ph = albumMap.get(pid);
+                      return ph ? `<div class="album-mem-mini" onclick="DarDailyGames.toggleMemoryDraftPhoto('${DarState.esc(pid)}')" title="إزالة"><img src="${DarState.esc(ph.url)}" alt="" /><span>${idx + 1}</span></div>` : '';
+                    }).join('')}
+                  </div>
+                ` : '<p class="text-xs text-muted" style="margin:4px 0 0;">اختر <strong>6 صور بالضبط</strong> من الألبوم بالأسفل لتتحول بطاقات الذاكرة الـ 12 إلى صور عائلية!</p>'}
+                <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-xs" style="flex:1;" ${libMemDraft.length !== 6 ? 'disabled' : ''} onclick="DarDailyGames.saveMemorySchedule()">
+                    ✅ اعتماد الـ 6 صور (${libMemDraft.length}/6)
+                  </button>
+                  ${libMemDraft.length > 0 ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarDailyGames.clearMemoryDraft()">مسح الاختيار</button>` : ''}
+                  ${hasActiveMemForDate ? `<button type="button" class="btn btn-danger-soft btn-xs" onclick="DarDailyGames.clearMemoryDate('${DarState.esc(libDate)}')">🔄 رجوع للرموز</button>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+
+      const gridHtml = album.length === 0 ? `
+        <div class="card card-compact stack-sm" style="text-align:center;padding:18px 14px;background:var(--bg-subtle);">
+          <div style="font-size:32px;">🖼️</div>
+          <strong class="text-sm" style="color:var(--se-navy-900);">ألبوم صور العائلة فارغ حالياً</strong>
+          <p class="text-xs text-muted" style="margin:0;">ارفع دفعة صور الآن لتختار منها للبازل أو ذاكرة البطاقات متى ما حبيت.</p>
+          <button type="button" class="btn btn-primary btn-sm" onclick="DarDailyGames.setLibTab('upload')">⬆️ رفع صور الآن</button>
+        </div>
+      ` : `
+        <div class="row-between" style="gap:6px;">
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="btn ${libFilter === 'all' ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarDailyGames.setLibFilter('all')">الكل (${album.length})</button>
+            <button type="button" class="btn ${libFilter === 'new' ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarDailyGames.setLibFilter('new')">🆕 جديدة (${newCount})</button>
+          </div>
+          <button type="button" class="btn btn-soft btn-xs" onclick="DarDailyGames.setLibTab('upload')">➕ رفع المزيد</button>
+        </div>
+
+        ${filteredAlbum.length === 0
+          ? '<p class="text-xs text-muted" style="text-align:center;padding:12px 0;margin:0;">كل الصور في الألبوم سبق استخدامها أو جدولتها — اضغط «الكل» لعرضها.</p>'
+          : `<div class="album-photo-grid">
+              ${filteredAlbum.map(p => {
+                const usage = getPhotoUsageInfo(p.id, schedule);
+                const isSelPuzzle = libTab === 'puzzle' && assignedPuzzleId === p.id;
+                const memIdx = libTab === 'memory' ? libMemDraft.indexOf(p.id) : -1;
+                const isSel = isSelPuzzle || memIdx > -1;
+
+                let statusBadge = '<span class="album-tag tag-new">🆕 جديدة</span>';
+                if (usage.isPuzzleToday && usage.isMemoryToday) statusBadge = '<span class="album-tag tag-live">⭐ اليوم ×2</span>';
+                else if (usage.isPuzzleToday) statusBadge = '<span class="album-tag tag-live">🧩 اليوم</span>';
+                else if (usage.isMemoryToday) statusBadge = '<span class="album-tag tag-live">🃏 اليوم</span>';
+                else if (usage.futureDates.length) statusBadge = `<span class="album-tag tag-sched">📅 ${usage.futureDates[0].slice(5)}</span>`;
+                else if (usage.lastShownDate) statusBadge = `<span class="album-tag tag-used">✓ ${usage.lastShownDate.slice(5)}</span>`;
+
+                const tapAction = libTab === 'puzzle'
+                  ? `DarDailyGames.assignPuzzlePhoto('${DarState.esc(p.id)}')`
+                  : `DarDailyGames.toggleMemoryDraftPhoto('${DarState.esc(p.id)}')`;
+
+                return `
+                  <div class="album-photo-tile ${isSel ? 'selected' : ''}">
+                    <button type="button" class="album-photo-tap" onclick="${tapAction}">
+                      <img src="${DarState.esc(p.url)}" alt="${DarState.esc(p.title || '')}" loading="lazy" />
+                      ${statusBadge}
+                      ${isSelPuzzle ? '<span class="album-sel-badge">✓</span>' : ''}
+                      ${memIdx > -1 ? `<span class="album-sel-badge">${memIdx + 1}</span>` : ''}
+                    </button>
+                    <div class="album-tile-actions">
+                      <button type="button" title="تعديل العنوان" onclick="DarDailyGames.editAlbumPhotoTitle('${DarState.esc(p.id)}')">✏️</button>
+                      <button type="button" title="حذف الصورة" onclick="DarDailyGames.deleteAlbumPhoto('${DarState.esc(p.id)}')">🗑️</button>
                     </div>
                   </div>
-                `).join('')}
+                `;
+              }).join('')}
+            </div>`}
+      `;
+
+      tabBodyHtml = `
+        ${statusBoxHtml}
+        ${gridHtml}
+      `;
+    }
+
+    const upcomingHtml = upcomingDates.length ? `
+      <div class="stack-sm" style="padding-top:8px;border-top:1px dashed var(--border-strong);">
+        <strong class="text-xs text-muted">📅 الأيام المجدولة حالياً (اضغط للتعديل):</strong>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${upcomingDates.map(d => {
+            const hasP = Boolean(schedule.puzzle && schedule.puzzle[d] && albumMap.has(schedule.puzzle[d]));
+            const hasM = Array.isArray(schedule.memory && schedule.memory[d]) && schedule.memory[d].filter(id => albumMap.has(id)).length === 6;
+            if (!hasP && !hasM) return '';
+            const icons = (hasP ? '🧩' : '') + (hasM ? '🃏' : '');
+            return `<button type="button" class="btn ${d === libDate ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarDailyGames.jumpToScheduledDate('${d}', '${hasP ? 'puzzle' : 'memory'}')">${icons} ${d === today ? 'اليوم' : d === tomorrow ? 'غداً' : d}</button>`;
+          }).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    DarUI.openSheet({
+      title: 'مكتبة صور العائلة للألعاب 📸',
+      subtitle: 'ألبوم موحّد خاص بالأدمن — لا تُعرض أي صورة إلا إذا اخترتها بنفسك ليوم محدد',
+      html: `
+        <div class="stack-md">
+          <div class="album-mode-tabs">
+            <button type="button" class="album-mode-tab ${libTab === 'puzzle' ? 'active' : ''}" onclick="DarDailyGames.setLibTab('puzzle')">🧩 بازل اليوم</button>
+            <button type="button" class="album-mode-tab ${libTab === 'memory' ? 'active' : ''}" onclick="DarDailyGames.setLibTab('memory')">🃏 ذاكرة اليوم</button>
+            <button type="button" class="album-mode-tab ${libTab === 'upload' ? 'active' : ''}" onclick="DarDailyGames.setLibTab('upload')">⬆️ رفع صور</button>
           </div>
+
+          ${dateBarHtml}
+          ${tabBodyHtml}
+          ${upcomingHtml}
         </div>
       `
     });
   }
 
-  async function onPuzzleFilePick(e) {
-    const file = e.target && e.target.files && e.target.files[0];
-    if (!file) return;
+  function setLibTab(tab) {
+    libTab = ['puzzle', 'memory', 'upload'].includes(tab) ? tab : 'puzzle';
+    if (libTab === 'memory') syncMemDraftForDate(libDate || getTodayKey());
+    renderPhotoLibrarySheet();
+  }
+
+  function setLibDate(dateKey) {
+    if (!dateKey) return;
+    libDate = dateKey;
+    syncMemDraftForDate(libDate);
+    renderPhotoLibrarySheet();
+  }
+
+  function setLibFilter(filter) {
+    libFilter = filter === 'new' ? 'new' : 'all';
+    renderPhotoLibrarySheet();
+  }
+
+  function jumpToScheduledDate(dateKey, targetTab) {
+    libDate = dateKey;
+    libTab = targetTab === 'memory' ? 'memory' : 'puzzle';
+    syncMemDraftForDate(libDate);
+    renderPhotoLibrarySheet();
+  }
+
+  async function uploadAlbumPhotos(e) {
+    const files = Array.from((e.target && e.target.files) || []);
+    if (!files.length || libUploadBusy) return;
+    libUploadBusy = true;
+    const progEl = document.getElementById('libUploadProgress');
+    if (progEl) {
+      progEl.classList.remove('hidden');
+      progEl.textContent = `جاري تجهيز ورفع 1 من ${files.length}...`;
+    }
+
+    const album = getUnifiedPhotoAlbum().slice();
+    let uploadedCount = 0;
+    const baseTs = Date.now();
+
     try {
-      pickedPuzzlePhoto = await DarUI.compressImage(file, 720, 0.82);
-      const prev = document.getElementById('puzPhotoPreview');
-      if (prev) {
-        prev.innerHTML = `<img src="${pickedPuzzlePhoto}" style="width:140px;height:140px;object-fit:cover;border-radius:14px;border:2px solid var(--se-blue-600);" />`;
-        prev.classList.remove('hidden');
+      for (let i = 0; i < files.length; i++) {
+        if (progEl) progEl.textContent = `جاري تجهيز ورفع ${i + 1} من ${files.length}...`;
+        const dataUrl = await compressSquareImage(files[i], 720, 0.82);
+        const uid = `alb_${baseTs}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+        const url = await DarAPI.uploadMedia(dataUrl, 'daily-album', `${uid}.jpg`);
+        album.unshift({
+          id: uid,
+          title: '',
+          url,
+          uploadedAt: new Date().toISOString()
+        });
+        uploadedCount += 1;
+      }
+
+      if (uploadedCount > 0) {
+        await saveUnifiedAlbumAndSchedule(album, undefined);
+        DarUI.toast(`✅ تم رفع ${uploadedCount} ${uploadedCount === 1 ? 'صورة' : 'صور'} للألبوم (غير معروضة حتى تختارها)`);
+        libTab = 'puzzle';
       }
     } catch (err) {
-      DarUI.toast('تعذر قراءة الصورة');
-    }
-  }
-
-  async function addFamilyPuzzlePhoto(e) {
-    e.preventDefault();
-    if (!pickedPuzzlePhoto) { DarUI.toast('اختر صورة أولاً'); return; }
-    const title = (document.getElementById('puzPhotoTitle')?.value || '').trim() || 'صورة من ذكريات دار سَرَّة';
-    const setToday = Boolean(document.getElementById('puzSetToday')?.checked);
-    const btn = document.getElementById('puzSaveBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'جاري الرفع...'; }
-    try {
-      const url = await DarAPI.uploadMedia(pickedPuzzlePhoto, 'puzzle', `puz_${Date.now()}.jpg`);
-      const album = getPuzzleAlbum().map(x => setToday ? Object.assign({}, x, { isToday: false }) : x);
-      album.unshift({ id: 'fam_' + Date.now(), title, url, isToday: setToday });
-      await DarAPI.saveSettings({ 'صور_بازل_اليوم': JSON.stringify(album) });
-      DarUI.toast('تم حفظ صورة البازل بنجاح ✓');
-      openPuzzleAlbumSheet();
+      if (uploadedCount > 0) {
+        await saveUnifiedAlbumAndSchedule(album, undefined).catch(() => {});
+      }
+      DarUI.toast(err.message || 'تعذر رفع بعض الصور — حاول مرة أخرى');
+    } finally {
+      libUploadBusy = false;
+      renderPhotoLibrarySheet();
       if (window.DarViews && DarViews.Games) DarViews.Games.render();
-    } catch (err) {
-      DarUI.toast(err.message || 'تعذر رفع الصورة');
-      if (btn) { btn.disabled = false; btn.textContent = 'رفع وحفظ الصورة 📸'; }
     }
   }
 
-  async function pinPuzzlePhoto(id) {
-    const album = getPuzzleAlbum().map(x => Object.assign({}, x, { isToday: x.id === id }));
-    await DarAPI.saveSettings({ 'صور_بازل_اليوم': JSON.stringify(album) });
-    DarUI.toast('تم تعيينها كـ «صورة اليوم» ✓');
-    openPuzzleAlbumSheet();
+  async function assignPuzzlePhoto(photoId) {
+    if (!DarState.isAdmin()) return;
+    const dk = libDate || getTodayKey();
+    const schedule = getGamePhotoSchedule();
+    schedule.puzzle = Object.assign({}, schedule.puzzle, { [dk]: photoId });
+    await saveUnifiedAlbumAndSchedule(undefined, schedule);
+    DarUI.toast(`✅ تم تعيين الصورة لـ 🧩 بازل ${formatDateBadgeAr(dk)}`);
+    renderPhotoLibrarySheet();
     if (window.DarViews && DarViews.Games) DarViews.Games.render();
   }
 
-  async function deletePuzzlePhoto(id) {
-    const album = getPuzzleAlbum().filter(x => x.id !== id);
-    await DarAPI.saveSettings({ 'صور_بازل_اليوم': JSON.stringify(album) });
-    DarUI.toast('تم حذف الصورة ✓');
-    openPuzzleAlbumSheet();
+  async function clearPuzzleDate(dateKey) {
+    if (!DarState.isAdmin()) return;
+    const dk = dateKey || libDate || getTodayKey();
+    const schedule = getGamePhotoSchedule();
+    if (schedule.puzzle) delete schedule.puzzle[dk];
+    await saveUnifiedAlbumAndSchedule(undefined, schedule);
+    DarUI.toast(`🔄 عاد بازل ${formatDateBadgeAr(dk)} لصور النظام التلقائية ✓`);
+    renderPhotoLibrarySheet();
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
+  function toggleMemoryDraftPhoto(photoId) {
+    const idx = libMemDraft.indexOf(photoId);
+    if (idx > -1) {
+      libMemDraft.splice(idx, 1);
+    } else {
+      if (libMemDraft.length >= 6) {
+        DarUI.toast('اكتملت الـ 6 صور! اضغط «اعتماد» أو أزل صورة لاختيار بديلة');
+        return;
+      }
+      libMemDraft.push(photoId);
+    }
+    renderPhotoLibrarySheet();
+  }
+
+  function clearMemoryDraft() {
+    libMemDraft = [];
+    renderPhotoLibrarySheet();
+  }
+
+  async function saveMemorySchedule() {
+    if (!DarState.isAdmin()) return;
+    if (libMemDraft.length !== 6) {
+      DarUI.toast('يجب اختيار 6 صور بالضبط لتفعيل بطاقات الذاكرة');
+      return;
+    }
+    const dk = libDate || getTodayKey();
+    const schedule = getGamePhotoSchedule();
+    schedule.memory = Object.assign({}, schedule.memory, { [dk]: libMemDraft.slice() });
+    await saveUnifiedAlbumAndSchedule(undefined, schedule);
+    DarUI.toast(`✅ تم اعتماد الـ 6 صور لـ 🃏 ذاكرة ${formatDateBadgeAr(dk)}`);
+    renderPhotoLibrarySheet();
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
+  async function clearMemoryDate(dateKey) {
+    if (!DarState.isAdmin()) return;
+    const dk = dateKey || libDate || getTodayKey();
+    const schedule = getGamePhotoSchedule();
+    if (schedule.memory) delete schedule.memory[dk];
+    libMemDraft = [];
+    await saveUnifiedAlbumAndSchedule(undefined, schedule);
+    DarUI.toast(`🔄 عادت ذاكرة ${formatDateBadgeAr(dk)} للرموز التلقائية ✓`);
+    renderPhotoLibrarySheet();
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
+  async function editAlbumPhotoTitle(photoId) {
+    if (!DarState.isAdmin()) return;
+    const album = getUnifiedPhotoAlbum().slice();
+    const item = album.find(x => x.id === photoId);
+    if (!item) return;
+    const next = window.prompt('اكتب عنوان المفاجأة الذي يظهر بعد حل البازل (اتركه فارغاً للافتراضي):', item.title || '');
+    if (next === null) return;
+    item.title = next.trim();
+    await saveUnifiedAlbumAndSchedule(album, undefined);
+    DarUI.toast('تم تحديث عنوان الصورة ✓');
+    renderPhotoLibrarySheet();
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
+  async function deleteAlbumPhoto(photoId) {
+    if (!DarState.isAdmin()) return;
+    if (!window.confirm('هل تريد حذف هذه الصورة نهائياً من الألبوم؟')) return;
+    const album = getUnifiedPhotoAlbum().filter(x => x.id !== photoId);
+    const schedule = getGamePhotoSchedule();
+    // Clean any puzzle/memory schedule references to deleted photo
+    Object.keys(schedule.puzzle || {}).forEach(d => {
+      if (schedule.puzzle[d] === photoId) delete schedule.puzzle[d];
+    });
+    Object.keys(schedule.memory || {}).forEach(d => {
+      const arr = schedule.memory[d];
+      if (Array.isArray(arr) && arr.includes(photoId)) {
+        const cleaned = arr.filter(id => id !== photoId);
+        if (cleaned.length < 6) delete schedule.memory[d];
+        else schedule.memory[d] = cleaned;
+      }
+    });
+    libMemDraft = libMemDraft.filter(id => id !== photoId);
+    await saveUnifiedAlbumAndSchedule(album, schedule);
+    DarUI.toast('تم حذف الصورة من الألبوم ✓');
+    renderPhotoLibrarySheet();
     if (window.DarViews && DarViews.Games) DarViews.Games.render();
   }
 
@@ -948,22 +1385,83 @@ window.DarDailyGames = (function () {
     DarUI.openWhatsappShare(msg);
   }
 
-  // ================= 4) ذاكرة اليوم (Daily Seeded 12-Card Memory Match) =================
+  // ================= 4) ذاكرة اليوم (Daily Seeded 12-Card Memory Match + 6 Family Photos Option) =================
   const MEMORY_SETS = [
     ['☕', '🌴', '🐪', '🏰', '🌙', '🦅'],
     ['🌹', '🎁', '🏆', '💎', '⭐', '🍉'],
     ['🍯', '🫖', '🧭', '⛺', '🌅', '🦁']
   ];
 
+  // STRICT RULE: Only use family photos if Admin explicitly scheduled exact 6 valid photos for dateKey!
+  function getTodayMemoryDeck(dateKey = null) {
+    const dk = dateKey || getTodayKey();
+    const schedule = getGamePhotoSchedule();
+    const chosenIds = Array.isArray(schedule.memory && schedule.memory[dk]) ? schedule.memory[dk] : [];
+    if (chosenIds.length === 6) {
+      const album = getUnifiedPhotoAlbum();
+      const albumMap = new Map(album.map(p => [p.id, p]));
+      const uniqueValid = [];
+      const seen = new Set();
+      chosenIds.forEach(id => {
+        if (!seen.has(id) && albumMap.has(id) && albumMap.get(id).url) {
+          seen.add(id);
+          uniqueValid.push(albumMap.get(id));
+        }
+      });
+      if (uniqueValid.length === 6) {
+        const items = uniqueValid.map(p => ({ key: p.id, type: 'photo', url: p.url, title: p.title || '' }));
+        return {
+          mode: 'photo',
+          sig: 'photo:' + uniqueValid.map(p => p.id).join(','),
+          items
+        };
+      }
+    }
+    const parts = dk.split('-').map(Number);
+    const idx = Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
+    const setIdx = Math.abs(idx) % MEMORY_SETS.length;
+    const icons = MEMORY_SETS[setIdx];
+    return {
+      mode: 'emoji',
+      sig: 'emoji:' + setIdx,
+      items: icons.map(ico => ({ key: ico, type: 'emoji', icon: ico }))
+    };
+  }
+
   function loadMemoryState() {
-    const key = `${userKeyPrefix()}_memory_${getTodayKey()}`;
+    const today = getTodayKey();
+    const key = `${userKeyPrefix()}_memory_${today}`;
+    const todayDeck = getTodayMemoryDeck(today);
     try {
       const saved = JSON.parse(localStorage.getItem(key) || 'null');
-      if (saved && saved.date === getTodayKey() && Array.isArray(saved.deck) && saved.deck.length === 12) return saved;
+      if (
+        saved &&
+        saved.date === today &&
+        saved.deckSig === todayDeck.sig &&
+        Array.isArray(saved.deck) &&
+        saved.deck.length === 12 &&
+        saved.deck[0] &&
+        typeof saved.deck[0] === 'object' &&
+        saved.deck[0].key
+      ) {
+        return saved;
+      }
     } catch (e) {}
-    const icons = MEMORY_SETS[Math.abs(dayIndex()) % MEMORY_SETS.length];
-    const deck = seededShuffle(icons.concat(icons), `mem_${getTodayKey()}`);
-    const init = { date: getTodayKey(), deck, matched: [], flipped: [], flips: 0, seconds: 0, started: false, status: 'playing' };
+
+    const pairs = todayDeck.items.concat(todayDeck.items).map(c => Object.assign({}, c));
+    const deck = seededShuffle(pairs, `mem_${today}_${todayDeck.sig}`);
+    const init = {
+      date: today,
+      deckMode: todayDeck.mode,
+      deckSig: todayDeck.sig,
+      deck,
+      matched: [],
+      flipped: [],
+      flips: 0,
+      seconds: 0,
+      started: false,
+      status: 'playing'
+    };
     try { localStorage.setItem(key, JSON.stringify(init)); } catch (e) {}
     return init;
   }
@@ -1008,7 +1506,9 @@ window.DarDailyGames = (function () {
 
     st.flips += 1;
     const [a, b] = st.flipped;
-    if (st.deck[a] === st.deck[b]) {
+    const keyA = st.deck[a] && st.deck[a].key;
+    const keyB = st.deck[b] && st.deck[b].key;
+    if (keyA && keyA === keyB) {
       st.matched.push(a, b);
       st.flipped = [];
       DarUI.playSound('correct');
@@ -1039,6 +1539,13 @@ window.DarDailyGames = (function () {
   function renderMemory() {
     const st = loadMemoryState();
     const isAdmin = DarState.isAdmin();
+    const isPhotoMode = st.deckMode === 'photo';
+    const albumCount = getUnifiedPhotoAlbum().length;
+
+    // Preload unique family photo URLs invisibly for zero-flicker card flips
+    const preloadHtml = isPhotoMode
+      ? `<div class="hidden" aria-hidden="true">${Array.from(new Set(st.deck.map(c => c.url).filter(Boolean))).map(u => `<img src="${DarState.esc(u)}" alt="" />`).join('')}</div>`
+      : '';
 
     return `
       <div class="card stack-md">
@@ -1050,19 +1557,31 @@ window.DarDailyGames = (function () {
           <span class="badge badge-gold">${getTodayKey()}</span>
         </div>
 
+        ${isPhotoMode ? `
+          <div class="family-edition-pill">📸 بطاقات صور عائلية خاصة اليوم — اختبر ذاكرتك!</div>
+        ` : ''}
+
         <div class="row-between" style="background:var(--bg-subtle);padding:9px 12px;border-radius:12px;">
           <span class="text-xs font-bold" style="color:var(--se-navy-900);">القلبات: <strong>${st.flips}</strong></span>
           <span class="text-xs font-bold" style="color:var(--se-blue-600);">⏱ <strong id="dailyMemTimer">${formatSec(st.seconds)}</strong></span>
           <span class="text-xs font-bold" style="color:var(--success-700);">الأزواج: ${st.matched.length / 2}/6</span>
         </div>
 
+        ${preloadHtml}
+
         <div class="mem-grid-4x3">
-          ${st.deck.map((ico, idx) => {
+          ${st.deck.map((card, idx) => {
             const isMatched = st.matched.includes(idx);
             const isOpen = isMatched || st.flipped.includes(idx);
+            const isPhotoCard = card && card.type === 'photo' && card.url;
+            const innerHtml = isOpen
+              ? (isPhotoCard
+                  ? `<img src="${DarState.esc(card.url)}" alt="" class="mem-card-img" />`
+                  : `<span>${DarState.esc(card.icon || card.key)}</span>`)
+              : '<span>✦</span>';
             return `
-              <button type="button" class="mem-card ${isOpen ? 'open' : ''} ${isMatched ? 'matched' : ''}" onclick="DarDailyGames.flipMemoryCard(${idx})">
-                <span>${isOpen ? ico : '✦'}</span>
+              <button type="button" class="mem-card ${isOpen ? 'open' : ''} ${isMatched ? 'matched' : ''} ${isOpen && isPhotoCard ? 'has-photo' : ''}" onclick="DarDailyGames.flipMemoryCard(${idx})">
+                ${innerHtml}
               </button>
             `;
           }).join('')}
@@ -1080,8 +1599,13 @@ window.DarDailyGames = (function () {
         ` : ''}
 
         ${isAdmin ? `
-          <div style="padding-top:6px;border-top:1px dashed var(--border-strong);text-align:center;">
-            <button class="btn btn-soft btn-xs" onclick="DarDailyGames.resetTodayForAdminTest('memory')">↺ إعادة للتجربة (أدمن)</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed var(--border-strong);">
+            <button class="btn btn-primary btn-xs" style="flex:1;" onclick="DarDailyGames.openPhotoLibrarySheet('memory')">
+              📸 مكتبة صور الألعاب (${albumCount})
+            </button>
+            <button class="btn btn-soft btn-xs" onclick="DarDailyGames.resetTodayForAdminTest('memory')">
+              ↺ إعادة للتجربة
+            </button>
           </div>
         ` : ''}
       </div>
@@ -1225,17 +1749,32 @@ window.DarDailyGames = (function () {
     markDailyDone,
     clearDailyTimers,
     resetTodayForAdminTest,
+    getUnifiedPhotoAlbum,
+    getGamePhotoSchedule,
+    getPhotoUsageInfo,
+    getTodayPuzzleItem,
+    getTodayMemoryDeck,
     renderDailyCategoryScreen,
     renderPuzzle,
     startPuzzleClockIfNeeded,
     tapPuzzleTile,
     peekPuzzle,
     sharePuzzleWhatsapp,
+    openPhotoLibrarySheet,
     openPuzzleAlbumSheet,
-    onPuzzleFilePick,
-    addFamilyPuzzlePhoto,
-    pinPuzzlePhoto,
-    deletePuzzlePhoto,
+    setLibTab,
+    setLibDate,
+    setLibFilter,
+    jumpToScheduledDate,
+    uploadAlbumPhotos,
+    assignPuzzlePhoto,
+    clearPuzzleDate,
+    toggleMemoryDraftPhoto,
+    clearMemoryDraft,
+    saveMemorySchedule,
+    clearMemoryDate,
+    editAlbumPhotoTitle,
+    deleteAlbumPhoto,
     renderConnections,
     toggleConnWord,
     clearConnSelection,

@@ -227,11 +227,11 @@ window.DarViews.Admin = (function () {
         </button>
       </section>
 
-      <!-- 1.8 إدارة قسم تحديات اليوم وصور البازل -->
+      <!-- 1.8 إدارة قسم تحديات اليوم ومكتبة صور الألعاب -->
       <section class="card stack-sm">
         <div class="row-between">
           <div>
-            <h3 class="section-title">🔥 تحديات اليوم وبازل الصور</h3>
+            <h3 class="section-title">🔥 تحديات اليوم ومكتبة الصور</h3>
             <p class="text-xs text-muted" style="margin:2px 0 0;">
               الحالة الحالية: <strong>${dailyPublic ? '🚀 مُطلقة لجميع الأعضاء' : '🔒 قريباً للأعضاء (مفتوحة لك للتجربة فقط)'}</strong>
             </p>
@@ -242,8 +242,8 @@ window.DarViews.Admin = (function () {
           <button class="btn ${dailyPublic ? 'btn-soft' : 'btn-success'} btn-sm" onclick="DarViews.Admin.toggleDailyGamesPublic()">
             ${dailyPublic ? '🔒 إعادة لوضع قريباً' : '🚀 إطلاقها للجميع'}
           </button>
-          <button class="btn btn-primary btn-sm" onclick="DarDailyGames.openPuzzleAlbumSheet()">
-            📸 صور العائلة للبازل
+          <button class="btn btn-primary btn-sm" onclick="DarDailyGames.openPhotoLibrarySheet('puzzle')">
+            📸 مكتبة صور الألعاب
           </button>
         </div>
       </section>

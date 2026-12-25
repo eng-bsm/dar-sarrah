@@ -2906,6 +2906,276 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   color: rgba(255, 255, 255, 0.84);
 }
 
+/* ================= Unified Admin Photo Library & Memory Photo Cards (v26) ================= */
+.family-edition-pill {
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #FEF3C7 0%, #FFFBEB 100%);
+  border: 1px solid #F59E0B;
+  color: #92400E;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.mem-card.has-photo {
+  padding: 0;
+  overflow: hidden;
+  background: #FFFFFF;
+}
+
+.mem-card.has-photo.matched {
+  border-color: #10B981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);
+}
+
+.mem-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.album-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: var(--bg-subtle);
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+}
+
+.album-mode-tab {
+  border: none;
+  background: transparent;
+  color: var(--slate-600);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 9px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 140ms ease;
+}
+
+.album-mode-tab.active {
+  background: var(--se-navy-900);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px -6px rgba(0, 31, 94, 0.65);
+}
+
+.album-date-bar {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 10px 11px;
+}
+
+.album-date-input {
+  flex: 1;
+  min-width: 126px;
+  padding: 6px 10px !important;
+  font-size: 12px !important;
+  height: 32px;
+}
+
+.album-upload-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 22px 14px;
+  border-radius: 16px;
+  border: 2px dashed var(--se-blue-600);
+  background: #FFFFFF;
+  text-align: center;
+  cursor: pointer;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.album-upload-dropzone:active {
+  transform: scale(0.99);
+  background: #EFF6FF;
+}
+
+.album-status-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 15px;
+  border: 1.5px solid var(--border-subtle);
+}
+
+.album-status-card.active {
+  background: #ECFDF5;
+  border-color: #6EE7B7;
+}
+
+.album-status-card.auto {
+  background: #F8FAFC;
+  border-color: var(--border-strong);
+}
+
+.album-status-thumb {
+  width: 62px;
+  height: 62px;
+  border-radius: 13px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid #10B981;
+}
+
+.album-mem-strip {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.album-mem-mini {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 2px solid var(--se-blue-600);
+  cursor: pointer;
+}
+
+.album-mem-mini img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.album-mem-mini span {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--se-navy-900);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.album-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.album-photo-tile {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid var(--border-subtle);
+  background: #FFFFFF;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.album-photo-tile.selected {
+  border-color: #10B981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);
+}
+
+.album-photo-tap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  background: #0F172A;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.album-photo-tap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.album-tag {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.album-tag.tag-new {
+  background: #001F5E;
+  color: #00FF86;
+}
+
+.album-tag.tag-live {
+  background: #10B981;
+  color: #FFFFFF;
+}
+
+.album-tag.tag-sched {
+  background: #F59E0B;
+  color: #FFFFFF;
+}
+
+.album-tag.tag-used {
+  background: rgba(15, 23, 42, 0.78);
+  color: #E2E8F0;
+}
+
+.album-sel-badge {
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #10B981;
+  color: #FFFFFF;
+  border: 2px solid #FFFFFF;
+  font-size: 12px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.album-tile-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--border-subtle);
+  background: #F8FAFC;
+}
+
+.album-tile-actions button {
+  border: none;
+  background: transparent;
+  padding: 5px 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.album-tile-actions button:first-child {
+  border-left: 1px solid var(--border-subtle);
+}
+
+
 
 
 
