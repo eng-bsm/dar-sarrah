@@ -73,12 +73,12 @@ window.DarViews.DarHub = (function () {
         </div>
 
         <div>
-          <h3 style="margin:0 0 4px;font-size:17px;font-weight:700;color:var(--se-navy-900);line-height:1.45;${isDone ? 'text-decoration:line-through;opacity:0.6;' : ''}">
+          <h3 style="margin:0 0 4px;font-size:17px;font-weight:700;color:var(--se-navy-900);line-height:1.45;${isDone ? 'text-decoration:line-through;opacity:0.65;' : ''}">
             ${DarState.esc(r.title)}
           </h3>
-          ${r.notes ? `<p class="text-xs text-muted" style="margin:0;">${DarState.esc(r.notes)}</p>` : ''}
+          ${r.notes ? `<p class="text-xs text-muted" style="margin:0;line-height:1.55;">${DarState.esc(r.notes)}</p>` : ''}
           <p class="text-xs text-muted" style="margin:4px 0 0;">
-            بواسطة: <strong>${DarState.esc(r.createdByName)}</strong>${isDone && r.claimedByName ? ` • <strong style="color:var(--success-700);">✓ تكفّل بها ${DarState.esc(r.claimedByName)}</strong>` : ''}
+            بواسطة: <strong>${DarState.esc(r.createdByName)}</strong>${isDone && r.claimedByName ? ` • <strong style="color:var(--success-700);">✓ تكفّل بها ${DarState.esc(r.claimedByName)}</strong>` : (isDone && isAdmin ? ` • <strong style="color:#B45309;">⚠️ غير مسند لأحد (اضغط تعديل)</strong>` : '')}
           </p>
         </div>
 
@@ -124,6 +124,12 @@ window.DarViews.DarHub = (function () {
               <span>صورة / تعليق${r.comments && r.comments.length ? ` (${r.comments.length})` : ''}</span>
             </button>
 
+            ${isAdmin ? `
+              <button class="btn btn-soft btn-xs" title="تعديل نص الطلب أو حالته أو المُنفّذ" onclick="DarViews.DarHub.openEditMomRequestSheet(${r.id})">
+                ✏️ تعديل
+              </button>
+            ` : ''}
+
             ${!r.hasQatta && r.claimedByName && (r.claimedByName === me || isAdmin) ? `
               <button class="btn btn-soft btn-xs" onclick="DarViews.DarHub.releaseMomRequest(${r.id})">
                 اعتذار وإتاحة لغيري
@@ -153,11 +159,18 @@ window.DarViews.DarHub = (function () {
             ` : ''}
           </div>
         ` : `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:2px;">
-            <button class="btn btn-soft btn-xs" onclick="DarViews.DarHub.openMomUpdateSheet(${r.id})">
-              ${DarIcons.get('camera', 14)}
-              <span>الصور والتعليقات (${(r.comments || []).length})</span>
-            </button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding-top:2px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-soft btn-xs" onclick="DarViews.DarHub.openMomUpdateSheet(${r.id})">
+                ${DarIcons.get('camera', 14)}
+                <span>الصور والتعليقات (${(r.comments || []).length})</span>
+              </button>
+              ${isAdmin ? `
+                <button class="btn btn-gold btn-xs" onclick="DarViews.DarHub.openEditMomRequestSheet(${r.id})">
+                  ✏️ تعديل السجل
+                </button>
+              ` : ''}
+            </div>
             ${canClose ? `
               <button class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.deleteMomRequest(${r.id}, ${JSON.stringify(r.title).replace(/"/g, '&quot;')})">
                 حذف من السجل
@@ -297,7 +310,7 @@ window.DarViews.DarHub = (function () {
             ✅ الطلبات المُنجزة سابقاً (${doneReqs.length})
           </summary>
           <div class="stack-sm" style="margin-top:12px;">
-            ${doneReqs.slice(0, 10).map(renderMomCard).join('')}
+            ${doneReqs.slice(0, 30).map(renderMomCard).join('')}
           </div>
         </details>
       ` : ''}
@@ -455,6 +468,13 @@ window.DarViews.DarHub = (function () {
       DarUI.toast('إقفال الطلب مخصص للوالدة أو الأدمن فقط');
       return;
     }
+    const r = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(x => String(x.id) === String(id));
+    if (r) {
+      const msg = r.claimedByName
+        ? `هل تأكّدين استلام «${r.title}» من ${r.claimedByName} وإقفال الطلب؟`
+        : `تنبيه: لم يتكفّل أحد بطلب «${r.title}» في المنصة بعد.\nهل وصلكِ الطلب فعلاً وتريدين إقفاله؟`;
+      if (!confirm(msg)) return;
+    }
     try {
       await DarAPI.completeMomRequest(id);
       DarUI.celebrate();
@@ -462,6 +482,95 @@ window.DarViews.DarHub = (function () {
       await DarApp.refreshData(false);
     } catch (err) {
       DarUI.toast(err.message || 'تعذر إقفال الطلب');
+    }
+  }
+
+  function openEditMomRequestSheet(id) {
+    if (!DarState.isAdmin()) {
+      DarUI.toast('تعديل الطلبات والسجل مخصص للأدمن فقط');
+      return;
+    }
+    const r = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(x => String(x.id) === String(id));
+    if (!r) return;
+
+    const members = (DarState.state.data.members || []).map(m => m.name);
+    if (r.claimedByName && !members.includes(r.claimedByName)) members.unshift(r.claimedByName);
+
+    DarUI.openSheet({
+      title: '✏️ تعديل طلب الوالدة / السجل',
+      subtitle: 'تعديل النص والوصف والحالة ومن تكفّل بالطلب',
+      html: `
+        <form onsubmit="DarViews.DarHub.submitEditMomRequest(event, ${r.id})" class="stack-md">
+          <div class="field">
+            <label class="field-label">نص الطلب (العنوان)</label>
+            <textarea id="editMomTitle" class="textarea" required style="min-height:80px;font-size:15px;line-height:1.6;">${DarState.esc(r.title)}</textarea>
+          </div>
+
+          <div class="field">
+            <label class="field-label">وصف أو ملاحظات إضافية (اختياري)</label>
+            <textarea id="editMomNotes" class="textarea" style="min-height:60px;font-size:13.5px;" placeholder="مثال: نوع محدد أو تفاصيل إضافية...">${DarState.esc(r.notes || '')}</textarea>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label">نوع الطلب</label>
+              <select id="editMomKind" class="select">
+                <option value="خفيف" ${r.kind !== 'قطة' ? 'selected' : ''}>🛍️ طلب خفيف</option>
+                <option value="قطة" ${r.kind === 'قطة' ? 'selected' : ''}>💰 يحتاج قطة</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label">مدة المهلة</label>
+              <select id="editMomHours" class="select">
+                ${[3, 6, 12, 24, 48, 72].map(h => `
+                  <option value="${h}" ${Number(r.durationHours || 24) === h ? 'selected' : ''}>${DarState.formatDurationLabelAr(h)}</option>
+                `).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label">حالة الطلب</label>
+            <select id="editMomStatus" class="select">
+              <option value="مفتوح" ${r.status === 'مفتوح' ? 'selected' : ''}>⏳ مفتوح (إعادة فتح للجميع)</option>
+              <option value="قيد التنفيذ" ${r.status === 'قيد التنفيذ' ? 'selected' : ''}>✋ قيد التنفيذ (تكفّل به عضو)</option>
+              <option value="تم التنفيذ" ${r.status === 'تم التنفيذ' ? 'selected' : ''}>✅ تم التنفيذ (مُنجز ومُقفل)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field-label">من تكفّل بالطلب؟ (يُحسب في فرسان البرّ)</label>
+            <select id="editMomClaimer" class="select">
+              <option value="">— غير محدد —</option>
+              ${members.map(n => `<option value="${DarState.esc(n)}" ${r.claimedByName === n ? 'selected' : ''}>${DarState.esc(n)}</option>`).join('')}
+            </select>
+            <p class="text-xs text-muted" style="margin:4px 0 0;">ملاحظة: اختيار الحالة «مفتوح» يمسح الحجز تلقائياً ليتاح للجميع من جديد.</p>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block">💾 حفظ التعديلات</button>
+        </form>
+      `
+    });
+  }
+
+  async function submitEditMomRequest(e, id) {
+    e.preventDefault();
+    const title = document.getElementById('editMomTitle')?.value.trim() || '';
+    const notes = document.getElementById('editMomNotes')?.value.trim() || '';
+    const kind = document.getElementById('editMomKind')?.value || 'خفيف';
+    const durationHours = Number(document.getElementById('editMomHours')?.value || 24);
+    const status = document.getElementById('editMomStatus')?.value || 'مفتوح';
+    const claimedByName = document.getElementById('editMomClaimer')?.value || '';
+
+    if (!title) { DarUI.toast('يرجى كتابة نص الطلب'); return; }
+    try {
+      await DarAPI.editMomRequestFull(id, { title, notes, kind, durationHours, status, claimedByName });
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast('تم حفظ تعديلات الطلب وتحديث فرسان البرّ ✓');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر حفظ التعديلات');
     }
   }
 
@@ -984,6 +1093,8 @@ window.DarViews.DarHub = (function () {
     claimMomRequest,
     releaseMomRequest,
     completeMomRequest,
+    openEditMomRequestSheet,
+    submitEditMomRequest,
     deleteMomRequest,
     openMomUpdateSheet,
     onPickMomProofImg,

@@ -405,7 +405,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v17');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v18');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -445,9 +445,31 @@ window.DarApp = (function () {
     } catch (e) {}
   }
 
+  function dismissNotifPrompt() {
+    try { localStorage.setItem('darNotifPromptDismissed', '1'); } catch (e) {}
+    DarViews.Home.render();
+  }
+
+  function openIosNotifGuideSheet() {
+    DarUI.openSheet({
+      title: '📱 تفعيل إشعارات دار سَرَّة على الآيفون',
+      subtitle: 'بسبب نظام آبل، الإشعارات تعمل بعد إضافة المنصة للشاشة الرئيسية',
+      html: `
+        <div class="stack-md">
+          <div class="card card-compact stack-sm" style="background:var(--bg-subtle);font-size:13.5px;line-height:1.8;">
+            <div><strong>1.</strong> اضغط زر <strong>المشاركة (⬆️)</strong> أسفل متصفح سفاري.</div>
+            <div><strong>2.</strong> انزل تحت واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong> ثم اضغط «إضافة».</div>
+            <div><strong>3.</strong> افتح أيقونة <strong>دار سَرَّة</strong> الجديدة من شاشة جوالك واضغط <strong>«تفعيل الإشعارات»</strong> — وستصلك الإشعارات مثل التطبيقات تماماً!</div>
+          </div>
+          <button class="btn btn-primary btn-block" onclick="DarUI.closeSheet()">فهمت، بسويها الآن ✓</button>
+        </div>
+      `
+    });
+  }
+
   async function enableBrowserNotifications() {
     if (!('Notification' in window)) {
-      DarUI.toast('لإشعارات الآيفون كالتطبيقات: اضغط مشاركة ⬆️ ثم «إضافة إلى الشاشة الرئيسية»');
+      openIosNotifGuideSheet();
       return;
     }
     try {
@@ -456,6 +478,7 @@ window.DarApp = (function () {
         DarUI.playSound('correct');
         DarUI.toast('تم تفعيل إشعارات الجوال بنجاح ✓');
         sendBrowserNotification('دار سَرَّة 🌿', 'تم تفعيل الإشعارات الفورية للقطات وطلبات الوالدة بنجاح ✓', { tab: 'home' });
+        DarViews.Home.render();
         openNotificationsSheet();
       } else {
         DarUI.toast('تم رفض إذن الإشعارات — يمكنك تفعيله من إعدادات المتصفح');
@@ -604,11 +627,65 @@ window.DarApp = (function () {
     DarViews.Admin.render();
   }
 
+  function detectAndNotifyNewItems() {
+    const user = DarState.state.currentUser;
+    if (!user || !user.name) return;
+    const me = user.name;
+    const momKey = `darSeenAlertMomIds_${me}`;
+    const qattaKey = `darSeenAlertQattaCodes_${me}`;
+
+    const openMoms = (DarState.state.data.momRequests || []).filter(r => r.status !== 'تم التنفيذ');
+    const visibleOpenQattat = DarState.getVisibleQattat(DarState.isAdmin()).filter(q => q.status === 'مفتوحة');
+
+    try {
+      const prevMomRaw = localStorage.getItem(momKey);
+      const prevQattaRaw = localStorage.getItem(qattaKey);
+      const curMomIds = openMoms.map(r => String(r.id));
+      const curQattaCodes = visibleOpenQattat.map(q => String(q.code));
+
+      if (prevMomRaw) {
+        const seenMom = new Set(JSON.parse(prevMomRaw));
+        const newMom = openMoms.find(r => !seenMom.has(String(r.id)) && r.createdByName !== me);
+        if (newMom) {
+          showLiveAlert({
+            key: `mom_new_${newMom.id}`,
+            icon: '💛',
+            title: 'طلب جديد للوالدة',
+            text: newMom.title,
+            urgent: newMom.priority === 'عاجل',
+            tab: 'dar',
+            subTab: 'mom'
+          });
+        }
+      }
+
+      if (prevQattaRaw) {
+        const seenQ = new Set(JSON.parse(prevQattaRaw));
+        const newQ = visibleOpenQattat.find(q => !seenQ.has(String(q.code)) && q.createdBy !== me);
+        if (newQ) {
+          showLiveAlert({
+            key: `qatta_${newQ.code}`,
+            icon: '💳',
+            title: 'قطة جديدة لك',
+            text: `${newQ.title} (${DarState.formatMoney(newQ.amount)} ر.س)`,
+            urgent: true,
+            tab: 'qattat',
+            qattaCode: newQ.code
+          });
+        }
+      }
+
+      localStorage.setItem(momKey, JSON.stringify(curMomIds));
+      localStorage.setItem(qattaKey, JSON.stringify(curQattaCodes));
+    } catch (e) {}
+  }
+
   async function refreshData(notify = false) {
     const refBtn = document.getElementById('refreshDataBtn');
     if (refBtn) refBtn.classList.add('spinning');
     try {
       await DarAPI.loadAll();
+      detectAndNotifyNewItems();
       // Auto-reopen any Mom request whose deadline expired without Mom/Admin closing it
       const reopened = await DarAPI.checkAndReopenExpiredMomRequests();
       if (reopened && reopened.length) {
@@ -689,6 +766,7 @@ window.DarApp = (function () {
     if (document.visibilityState === 'visible') {
       lastEngageTick = Date.now();
       DarAPI.updatePresenceTab(DarState.state.activeTab || 'home');
+      refreshData(false);
     } else {
       const now = Date.now();
       const elapsed = Math.min(90, Math.max(0, Math.round((now - lastEngageTick) / 1000)));
@@ -734,6 +812,8 @@ window.DarApp = (function () {
     toggleMomFontScale,
     getTabLabelAr,
     enableBrowserNotifications,
+    dismissNotifPrompt,
+    openIosNotifGuideSheet,
     testAppNotification,
     navigateToActivity,
     showLiveAlert,

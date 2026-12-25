@@ -277,7 +277,55 @@ window.DarViews.Home = (function () {
       </section>
     `;
 
+    const notifPromptHtml = (function () {
+      try {
+        if (localStorage.getItem('darNotifPromptDismissed') === '1') return '';
+      } catch (e) {}
+      const hasNotifApi = typeof window !== 'undefined' && 'Notification' in window;
+      if (hasNotifApi && Notification.permission === 'granted') return '';
+      if (hasNotifApi && Notification.permission === 'denied') return '';
+      if (hasNotifApi && Notification.permission === 'default') {
+        return `
+          <div class="card card-compact row-between" style="background:#FFFBEB;border:1.5px solid #F59E0B;gap:8px;padding:10px 12px;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span style="font-size:19px;">🔔</span>
+              <div style="min-width:0;">
+                <div class="text-xs font-extrabold" style="color:#92400E;">فعّل إشعارات الجوال الفورية</div>
+                <div class="text-xs text-muted" style="font-size:11px;">تصلك فور نزول قطة جديدة أو طلب للوالدة</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:5px;flex-shrink:0;">
+              <button class="btn btn-gold btn-xs" onclick="DarApp.enableBrowserNotifications()">تفعيل الآن</button>
+              <button class="btn btn-soft btn-xs" aria-label="إخفاء" onclick="DarApp.dismissNotifPrompt()">✕</button>
+            </div>
+          </div>
+        `;
+      }
+      // iOS Safari (not yet added to Home Screen)
+      const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/i.test(navigator.userAgent || '');
+      if (isIos) {
+        return `
+          <div class="card card-compact row-between" style="background:#EFF6FF;border:1.5px solid #93C5FD;gap:8px;padding:10px 12px;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span style="font-size:19px;">📱</span>
+              <div style="min-width:0;">
+                <div class="text-xs font-extrabold" style="color:var(--se-navy-900);">لإشعارات مثل التطبيقات على الآيفون</div>
+                <div class="text-xs text-muted" style="font-size:11px;">أضف دار سَرَّة للشاشة الرئيسية بخطوتين</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:5px;flex-shrink:0;">
+              <button class="btn btn-primary btn-xs" onclick="DarApp.openIosNotifGuideSheet()">الطريقة</button>
+              <button class="btn btn-soft btn-xs" aria-label="إخفاء" onclick="DarApp.dismissNotifPrompt()">✕</button>
+            </div>
+          </div>
+        `;
+      }
+      return '';
+    })();
+
     el.innerHTML = `
+      ${notifPromptHtml}
+
       <!-- 1. ملخص مالي مضغوط وأنيق بهوية السعودية للطاقة -->
       ${compactHeroHtml}
 
@@ -326,7 +374,7 @@ window.DarViews.Home = (function () {
                         : `<span class="badge badge-navy" style="flex-shrink:0;">من سبق لبق</span>`}
                   </div>
 
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
                     ${isLightOpen ? `
                       <button class="btn btn-primary btn-sm" style="flex:1;" onclick="DarViews.DarHub.claimMomRequest(${r.id})">
                         ✋ أبشر.. تكفّل بها
@@ -337,6 +385,9 @@ window.DarViews.Home = (function () {
                       </button>
                     `}
                     ${isAdmin ? `
+                      <button class="btn btn-soft btn-xs" onclick="DarViews.DarHub.openEditMomRequestSheet(${r.id})">
+                        ✏️ تعديل
+                      </button>
                       <button class="btn btn-success btn-xs" onclick="DarViews.DarHub.completeMomRequest(${r.id})">
                         ✓ تم الاستلام
                       </button>
