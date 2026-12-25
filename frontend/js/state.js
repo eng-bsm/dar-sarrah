@@ -628,6 +628,21 @@ window.DarState = (function () {
     return feed.filter(i => i.ts > seenAt).length;
   }
 
+  function isVideoUrl(url) {
+    const u = String(url || '').trim();
+    if (!u) return false;
+    return /\.(mp4|mov|webm|m4v|ogv|3gp)(\?|$)/i.test(u) || /^data:video\//i.test(u) || u.includes('/videos/');
+  }
+
+  function renderMediaHtml(url, alt = '', imgClass = 'feed-photo', extraStyle = '') {
+    const u = String(url || '').trim();
+    if (!u) return '';
+    if (isVideoUrl(u)) {
+      return `<video class="feed-video" src="${esc(u)}" controls playsinline preload="metadata"${extraStyle ? ` style="${extraStyle}"` : ''}></video>`;
+    }
+    return `<img src="${esc(u)}" alt="${esc(alt)}" class="${imgClass}"${extraStyle ? ` style="${extraStyle}"` : ''} loading="lazy" />`;
+  }
+
   return {
     state,
     esc,
@@ -668,6 +683,8 @@ window.DarState = (function () {
     setSupabaseConfig,
     loadExtraLocal,
     saveExtraLocal,
-    compressImage
+    compressImage,
+    isVideoUrl,
+    renderMediaHtml
   };
 })();

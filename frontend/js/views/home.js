@@ -156,7 +156,7 @@ window.DarViews.Home = (function () {
 
                 ${r.proofImageUrl ? `
                   <div style="border-radius:16px;overflow:hidden;border:2px solid var(--border-subtle);margin-top:8px;">
-                    <img src="${DarState.esc(r.proofImageUrl)}" alt="${DarState.esc(r.title)}" style="width:100%;max-height:240px;object-fit:cover;display:block;" loading="lazy" />
+                    ${DarState.renderMediaHtml(r.proofImageUrl, r.title, '', 'width:100%;max-height:260px;object-fit:cover;display:block;')}
                     ${r.proofNote ? `<div style="padding:10px 14px;font-size:17px;font-weight:700;color:var(--se-navy-900);background:#F8FAFC;">💬 ${DarState.esc(r.proofNote)}</div>` : ''}
                   </div>
                 ` : ''}

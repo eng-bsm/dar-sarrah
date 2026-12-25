@@ -404,7 +404,9 @@ window.DarAPI = (function () {
     DarState.state.onlineUsers = [];
   }
 
-  // ================= Storage Upload (Compressed Image) =================
+  // ================= Storage Upload (Compressed Image & Direct Video) =================
+  const MAX_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB limit for fast mobile uploads & Supabase Free tier safety
+
   async function uploadMedia(dataUrl, folder, fileName) {
     if (isSupabase()) {
       const res = await fetch(dataUrl);
@@ -416,6 +418,29 @@ window.DarAPI = (function () {
       return data.publicUrl;
     }
     return dataUrl; // Stored locally / forwarded to GAS for logo & receipts
+  }
+
+  async function uploadMediaFile(file, folder, prefix = 'video') {
+    if (!file) throw new Error('لم يتم اختيار ملف');
+    if (file.size > MAX_VIDEO_BYTES) {
+      throw new Error('حجم الفيديو أكبر من 25 ميقابايت — قصّ المقطع قليلاً وحاول مرة ثانية');
+    }
+    if (!isSupabase()) {
+      throw new Error('رفع الفيديو يتطلب الاتصال بقاعدة البيانات المباشرة');
+    }
+    const nameExt = (String(file.name || '').split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const mimeExt = String(file.type || '').includes('quicktime') ? 'mov'
+      : String(file.type || '').includes('webm') ? 'webm'
+      : 'mp4';
+    const ext = ['mp4', 'mov', 'webm', 'm4v', '3gp'].includes(nameExt) ? nameExt : mimeExt;
+    const path = `${folder}/videos/${Date.now()}_${prefix}.${ext}`;
+    const { error } = await sbClient.storage.from('dar-sarrah-media').upload(path, file, {
+      contentType: file.type || 'video/mp4',
+      upsert: true
+    });
+    if (error) throw new Error(error.message);
+    const { data } = sbClient.storage.from('dar-sarrah-media').getPublicUrl(path);
+    return data.publicUrl;
   }
 
   // ================= Qattat CRUD (Admin Only) =================
@@ -820,13 +845,15 @@ window.DarAPI = (function () {
     return { ok: true, prevClaimer, req };
   }
 
-  async function addMomRequestUpdate(id, { text = '', imageDataUrl = '' }) {
+  async function addMomRequestUpdate(id, { text = '', imageDataUrl = '', mediaFile = null }) {
     const me = DarState.state.currentUser.name;
     const req = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(r => String(r.id) === String(id));
     if (!req) throw new Error('الطلب غير موجود');
 
     let imageUrl = '';
-    if (imageDataUrl) {
+    if (mediaFile) {
+      imageUrl = await uploadMediaFile(mediaFile, 'mom-requests', `mom_${id}`);
+    } else if (imageDataUrl) {
       imageUrl = await uploadMedia(imageDataUrl, 'mom-requests', `mom_${id}.jpg`);
     }
 
@@ -888,10 +915,12 @@ window.DarAPI = (function () {
   }
 
   // ================= Memories & Celebrations (ذكريات ومناسبات الدار) =================
-  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl }) {
+  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl, mediaFile = null }) {
     const authorName = DarState.state.currentUser.name;
     let imageUrl = '';
-    if (imageDataUrl) {
+    if (mediaFile) {
+      imageUrl = await uploadMediaFile(mediaFile, 'memories', 'memory');
+    } else if (imageDataUrl) {
       imageUrl = await uploadMedia(imageDataUrl, 'memories', 'memory.jpg');
     }
     if (isSupabase()) {
@@ -1721,6 +1750,7 @@ window.DarAPI = (function () {
     updatePresenceTab,
     unsubscribeRealtime,
     uploadMedia,
+    uploadMediaFile,
     createQatta,
     submitPayment,
     reviewPayment,

@@ -10,9 +10,13 @@ window.DarViews.DarHub = (function () {
   let subTab = 'mom'; // 'mom' | 'memories' | 'gathering'
   let memoryFilter = 'all'; // 'all' | 'news' | 'celebration' | 'memory'
   let pickedMemoryImg = '';
+  let pickedMemoryVideo = null;
+  let pickedMomProofVideo = null;
   let momDraftKind = 'خفيف';
   let momDraftHours = 24;
   let momCustomMode = false;
+
+  const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
 
   const KIND_META = {
     'مولود': { cls: 'kind-baby', icon: '🍼', badge: 'بشارة مولود', group: 'celebration' },
@@ -106,7 +110,7 @@ window.DarViews.DarHub = (function () {
 
         ${r.proofImageUrl ? `
           <div style="border-radius:14px;overflow:hidden;border:1px solid var(--border-subtle);background:var(--bg-subtle);">
-            <img src="${DarState.esc(r.proofImageUrl)}" alt="${DarState.esc(r.title)}" style="width:100%;max-height:240px;object-fit:cover;display:block;" loading="lazy" />
+            ${DarState.renderMediaHtml(r.proofImageUrl, r.title, '', 'width:100%;max-height:260px;object-fit:cover;display:block;')}
             ${r.proofNote ? `<div class="text-xs font-bold" style="padding:8px 12px;color:var(--se-navy-900);">💬 ${DarState.esc(r.proofNote)}</div>` : ''}
           </div>
         ` : ''}
@@ -595,16 +599,17 @@ window.DarViews.DarHub = (function () {
     const r = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(x => String(x.id) === String(id));
     if (!r) return;
     pickedMomProofImg = '';
+    pickedMomProofVideo = null;
     const comments = Array.isArray(r.comments) ? r.comments : [];
 
     DarUI.openSheet({
-      title: 'صورة وتعليقات الطلب 📸💬',
+      title: 'صورة أو فيديو وتعليقات الطلب 📸🎬',
       subtitle: r.title,
       html: `
         <div class="stack-md">
           ${comments.length === 0 ? `
             <div class="card card-compact text-xs text-muted" style="text-align:center;">
-              لا توجد صور أو تعليقات بعد — أرفق صورة الطلب (مثلاً الآيس شوكليت ☕) أو اكتب تعليقك الجميل!
+              لا توجد صور أو فيديوهات أو تعليقات بعد — أرفق صورة أو فيديو قصير للطلب أو اكتب تعليقك الجميل!
             </div>
           ` : `
             <div class="stack-sm">
@@ -614,7 +619,7 @@ window.DarViews.DarHub = (function () {
                     <strong class="text-xs" style="color:var(--se-navy-900);">${DarState.esc(c.author)}</strong>
                     <span class="text-xs text-muted">${DarState.formatRelativeAr(c.at)}</span>
                   </div>
-                  ${c.imageUrl ? `<img src="${DarState.esc(c.imageUrl)}" alt="صورة الطلب" style="width:100%;max-height:220px;object-fit:cover;border-radius:12px;" loading="lazy" />` : ''}
+                  ${c.imageUrl ? DarState.renderMediaHtml(c.imageUrl, 'مرفق الطلب', '', 'width:100%;max-height:240px;object-fit:cover;border-radius:12px;') : ''}
                   ${c.text ? `<div class="text-sm" style="line-height:1.55;">${DarState.esc(c.text)}</div>` : ''}
                 </div>
               `).join('')}
@@ -624,8 +629,8 @@ window.DarViews.DarHub = (function () {
           <form onsubmit="DarViews.DarHub.submitMomUpdate(event, ${r.id})" class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border-subtle);">
             <label style="display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--border-strong);border-radius:14px;padding:12px;cursor:pointer;background:var(--bg-subtle);">
               ${DarIcons.get('camera', 18)}
-              <span id="momProofImgLbl" class="text-xs font-bold">إرفاق صورة للطلب (اختياري — تُضغط تلقائياً)</span>
-              <input type="file" accept="image/*" class="hidden" onchange="DarViews.DarHub.onPickMomProofImg(event)" />
+              <span id="momProofImgLbl" class="text-xs font-bold">إرفاق صورة أو فيديو للطلب (اختياري — الفيديو حتى 25 م.ب)</span>
+              <input type="file" accept="image/*,video/*" class="hidden" onchange="DarViews.DarHub.onPickMomProofImg(event)" />
             </label>
             <div style="display:flex;gap:8px;">
               <input id="momUpdateText" class="input" placeholder="اكتب تعليقك (مثلاً: بالعافية يا أمي ☕)..." />
@@ -641,6 +646,20 @@ window.DarViews.DarHub = (function () {
     const file = e.target.files[0];
     if (!file) return;
     const lbl = document.getElementById('momProofImgLbl');
+    if (String(file.type || '').startsWith('video/')) {
+      if (file.size > MAX_VIDEO_BYTES) {
+        pickedMomProofVideo = null;
+        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 25 م.ب — اختر مقطعاً أقصر';
+        DarUI.toast('حجم الفيديو أكبر من 25 ميقابايت — قصّ المقطع قليلاً وحاول مرة ثانية');
+        return;
+      }
+      pickedMomProofImg = '';
+      pickedMomProofVideo = file;
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      if (lbl) lbl.textContent = `✓ تم تجهيز الفيديو (${mb} م.ب): ${file.name}`;
+      return;
+    }
+    pickedMomProofVideo = null;
     if (lbl) lbl.textContent = 'جاري تجهيز الصورة...';
     const { dataUrl } = await DarState.compressImage(file, 960, 0.8);
     pickedMomProofImg = dataUrl;
@@ -652,15 +671,16 @@ window.DarViews.DarHub = (function () {
     const inp = document.getElementById('momUpdateText');
     const btn = document.getElementById('momUpdateSendBtn');
     const text = inp ? inp.value.trim() : '';
-    if (!text && !pickedMomProofImg) {
-      DarUI.toast('أضف صورة أو اكتب تعليقاً أولاً');
+    if (!text && !pickedMomProofImg && !pickedMomProofVideo) {
+      DarUI.toast('أضف صورة أو فيديو أو اكتب تعليقاً أولاً');
       return;
     }
     if (btn) btn.disabled = true;
-    DarUI.toast(pickedMomProofImg ? 'جاري رفع الصورة وإرسال التعليق...' : 'جاري إرسال التعليق...');
+    DarUI.toast(pickedMomProofVideo ? 'جاري رفع الفيديو وإرسال التعليق... ⏳' : pickedMomProofImg ? 'جاري رفع الصورة وإرسال التعليق...' : 'جاري إرسال التعليق...');
     try {
-      await DarAPI.addMomRequestUpdate(id, { text, imageDataUrl: pickedMomProofImg });
+      await DarAPI.addMomRequestUpdate(id, { text, imageDataUrl: pickedMomProofImg, mediaFile: pickedMomProofVideo });
       pickedMomProofImg = '';
+      pickedMomProofVideo = null;
       DarUI.playSound('correct');
       await DarApp.refreshData(false);
       openMomUpdateSheet(id);
@@ -782,7 +802,7 @@ window.DarViews.DarHub = (function () {
 
         ${m.imageUrl ? `
           <div class="feed-photo-wrap">
-            <img src="${DarState.esc(m.imageUrl)}" alt="${DarState.esc(m.title)}" class="feed-photo" loading="lazy" />
+            ${DarState.renderMediaHtml(m.imageUrl, m.title, 'feed-photo')}
           </div>
         ` : ''}
 
@@ -944,9 +964,10 @@ window.DarViews.DarHub = (function () {
 
   function openNewMemorySheet() {
     pickedMemoryImg = '';
+    pickedMemoryVideo = null;
     DarUI.openSheet({
       title: 'نشر خبر، مناسبة، أو ذكرى',
-      subtitle: 'يصل إشعار فوري للعائلة وتُحفظ في سجل دار سَرَّة',
+      subtitle: 'يدعم الصور والفيديو • يصل إشعار فوري للعائلة وتُحفظ في سجل دار سَرَّة',
       html: `
         <form onsubmit="DarViews.DarHub.submitMemory(event)" class="stack-md">
           <div class="grid-2">
@@ -982,11 +1003,12 @@ window.DarViews.DarHub = (function () {
           </label>
 
           <label style="display:block;border:2px dashed var(--border-strong);border-radius:16px;padding:16px;text-align:center;cursor:pointer;background:var(--bg-subtle);">
-            <p id="memImgLbl" class="text-xs font-bold" style="margin:0;">📷 إرفاق صورة (اختياري — تُضغط تلقائياً)</p>
-            <input type="file" accept="image/*" class="hidden" onchange="DarViews.DarHub.onPickMemoryImg(event)" />
+            <p id="memImgLbl" class="text-xs font-bold" style="margin:0;">📷🎬 إرفاق صورة أو فيديو (اختياري — الفيديو حتى 25 م.ب)</p>
+            <input type="file" accept="image/*,video/*" class="hidden" onchange="DarViews.DarHub.onPickMemoryImg(event)" />
           </label>
+          <div id="memMediaPreview" class="hidden" style="text-align:center;"></div>
 
-          <button type="submit" class="btn btn-primary btn-block" style="padding:14px;">نشر وإشعار العائلة ✓</button>
+          <button type="submit" id="memPublishBtn" class="btn btn-primary btn-block" style="padding:14px;">نشر وإشعار العائلة ✓</button>
         </form>
       `
     });
@@ -996,10 +1018,37 @@ window.DarViews.DarHub = (function () {
     const file = e.target.files[0];
     if (!file) return;
     const lbl = document.getElementById('memImgLbl');
+    const prev = document.getElementById('memMediaPreview');
+
+    if (String(file.type || '').startsWith('video/')) {
+      if (file.size > MAX_VIDEO_BYTES) {
+        pickedMemoryVideo = null;
+        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 25 م.ب — اختر مقطعاً أقصر';
+        if (prev) { prev.innerHTML = ''; prev.classList.add('hidden'); }
+        DarUI.toast('حجم الفيديو أكبر من 25 ميقابايت — قصّ المقطع قليلاً وحاول مرة ثانية');
+        return;
+      }
+      pickedMemoryImg = '';
+      pickedMemoryVideo = file;
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      if (lbl) lbl.textContent = `🎬 تم تجهيز الفيديو (${mb} م.ب): ${file.name}`;
+      if (prev) {
+        const objUrl = URL.createObjectURL(file);
+        prev.innerHTML = `<video src="${objUrl}" class="feed-video" style="max-height:190px;" controls muted playsinline></video>`;
+        prev.classList.remove('hidden');
+      }
+      return;
+    }
+
+    pickedMemoryVideo = null;
     if (lbl) lbl.textContent = 'جاري ضغط الصورة...';
     const { dataUrl } = await DarState.compressImage(file, 1080, 0.78);
     pickedMemoryImg = dataUrl;
     if (lbl) lbl.textContent = `✓ تم تجهيز الصورة: ${file.name}`;
+    if (prev) {
+      prev.innerHTML = `<img src="${dataUrl}" alt="" style="max-height:180px;max-width:100%;border-radius:14px;object-fit:cover;" />`;
+      prev.classList.remove('hidden');
+    }
   }
 
   async function submitMemory(e) {
@@ -1010,12 +1059,27 @@ window.DarViews.DarHub = (function () {
     const eventDate = document.getElementById('memDate').value || new Date().toISOString().slice(0, 10);
     const isAnnual = document.getElementById('memAnnual').checked;
     if (!title) return;
-    await DarAPI.addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl: pickedMemoryImg });
-    DarUI.closeSheet();
-    if (kind === 'مولود' || kind === 'تخرج' || kind === 'ذكرى زواج') DarUI.celebrate();
-    else DarUI.playSound('correct');
-    DarUI.toast('تم النشر وإشعار العائلة في أخبار الدار ✓');
-    await DarApp.refreshData(false);
+    const btn = document.getElementById('memPublishBtn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = pickedMemoryVideo ? 'جاري رفع الفيديو ونشره... ⏳' : 'جاري النشر...';
+    }
+    try {
+      await DarAPI.addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl: pickedMemoryImg, mediaFile: pickedMemoryVideo });
+      pickedMemoryImg = '';
+      pickedMemoryVideo = null;
+      DarUI.closeSheet();
+      if (kind === 'مولود' || kind === 'تخرج' || kind === 'ذكرى زواج') DarUI.celebrate();
+      else DarUI.playSound('correct');
+      DarUI.toast('تم النشر وإشعار العائلة في أخبار الدار ✓');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر النشر — حاول مرة ثانية');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'نشر وإشعار العائلة ✓';
+      }
+    }
   }
 
   async function react(memoryId, emoji) {
