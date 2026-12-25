@@ -105,9 +105,8 @@ window.DarApp = (function () {
       document.body.classList.remove('mom-xl');
     }
 
-    const navDarLbl = document.getElementById('navDarLabel');
-    if (navDarLbl) navDarLbl.textContent = isMom ? 'طلباتي' : 'الدار';
-    document.getElementById('navMoreLabel').textContent = DarState.isAdmin() ? 'الأدمن' : isMom ? 'حسابي' : 'ملفي';
+    const navMomLbl = document.getElementById('navMomLabel');
+    if (navMomLbl) navMomLbl.textContent = isMom ? 'طلباتي' : 'الوالدة';
 
     // Initialize self in onlineUsers immediately before WebSocket sync completes
     DarState.state.onlineUsers = [{
@@ -138,10 +137,11 @@ window.DarApp = (function () {
   function getTabLabelAr(tab) {
     const map = {
       home: 'الرئيسية 🏠',
+      mom: 'طلبات الوالدة 💛',
       qattat: 'القطات 💳',
-      dar: 'ركن الدار 💛',
+      news: 'الأخبار والذكريات 📰',
       games: 'الألعاب 🎮',
-      more: 'الإعدادات ⚙️'
+      more: 'ملفي والإعدادات ⚙️'
     };
     return map[tab] || 'داخل المنصة';
   }
@@ -534,18 +534,19 @@ window.DarApp = (function () {
   }
 
   function switchTab(tabName, darSubTab) {
-    DarState.state.activeTab = tabName;
-    if (tabName === 'dar' && darSubTab) {
-      DarViews.DarHub.setSubTab(darSubTab);
+    let resolved = tabName;
+    if (tabName === 'dar') {
+      resolved = darSubTab === 'memories' ? 'news' : 'mom';
     }
+    DarState.state.activeTab = resolved;
     document.querySelectorAll('.tab-view').forEach(v => v.classList.add('hidden'));
-    const target = document.getElementById('view-' + tabName);
+    const target = document.getElementById('view-' + resolved);
     if (target) target.classList.remove('hidden');
 
     document.querySelectorAll('.nav-item').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-tab') === tabName);
+      btn.classList.toggle('active', btn.getAttribute('data-tab') === resolved);
     });
-    DarAPI.updatePresenceTab(tabName);
+    DarAPI.updatePresenceTab(resolved);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 

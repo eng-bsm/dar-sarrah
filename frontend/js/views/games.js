@@ -84,7 +84,18 @@ window.DarViews.Games = (function () {
   }
 
   // ================= Hub & Router =================
+  const MULTIPLAYER_GAMES = ['tahadi', 'salfa', 'insan'];
+
+  function isMultiplayerRoomLive(gameKey) {
+    const r = (DarState.state.data.gameRooms || {})[gameKey];
+    return Boolean(r && r.status && r.status !== 'idle' && r.status !== 'finished');
+  }
+
   function openGame(name) {
+    if (MULTIPLAYER_GAMES.includes(name) && !DarState.canManageGames() && !isMultiplayerRoomLive(name)) {
+      DarUI.toast(`🔒 الألعاب الجماعية لا تفتح إلا بواسطة المنسق (${DarState.getCoordinatorName()})`);
+      return;
+    }
     clearTimers();
     activeGame = name;
     render();
@@ -104,6 +115,11 @@ window.DarViews.Games = (function () {
       const listEl = document.getElementById('snakeTopList');
       if (listEl) listEl.outerHTML = renderGamePodium('الثعبان', 'متصدرو لعبة الثعبان', 'snakeTopList');
       return;
+    }
+
+    // If a non-coordinator is in a multiplayer game that is no longer active/open, return to hub
+    if (MULTIPLAYER_GAMES.includes(activeGame) && !DarState.canManageGames() && !isMultiplayerRoomLive(activeGame)) {
+      activeGame = 'hub';
     }
 
     if (activeGame === 'hub') {
@@ -210,19 +226,26 @@ window.DarViews.Games = (function () {
 
   function renderHub() {
     const rooms = DarState.state.data.gameRooms || {};
-    const tahadiLive = rooms.tahadi && rooms.tahadi.status && rooms.tahadi.status !== 'idle' && rooms.tahadi.status !== 'finished';
-    const salfaLive = rooms.salfa && rooms.salfa.status && rooms.salfa.status !== 'idle' && rooms.salfa.status !== 'finished';
-    const insanLive = rooms.insan && rooms.insan.status && rooms.insan.status !== 'idle' && rooms.insan.status !== 'finished';
+    const tahadiLive = isMultiplayerRoomLive('tahadi');
+    const salfaLive = isMultiplayerRoomLive('salfa');
+    const insanLive = isMultiplayerRoomLive('insan');
+    const isCoord = DarState.canManageGames();
     const coord = DarState.getCoordinatorName();
     const lastPlayed = (DarState.state.data.games || [])
       .filter(g => g.date)
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
+    const mpBadge = (live) => live
+      ? '<span class="badge badge-success">● مفتوحة الآن — انضم!</span>'
+      : isCoord
+        ? '<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">👑 ابدأ الجولة</span>'
+        : `<span class="badge" style="background:rgba(0,0,0,0.32);color:#E2E8F0;">🔒 تفتح بواسطة ${DarState.esc(coord)}</span>`;
+
     return `
       <div class="row-between">
         <div>
           <h2 style="margin:0;font-size:19px;font-weight:700;">ألعاب دار سَرَّة</h2>
-          <p class="text-xs text-muted" style="margin:2px 0 0;">ألعاب جماعية بإشراف المنسق، وألعاب فردية بأي وقت</p>
+          <p class="text-xs text-muted" style="margin:2px 0 0;">الألعاب الجماعية تفتح بإشارة ${DarState.esc(coord)} فقط، والفردية متاحة دائماً</p>
         </div>
         <button class="btn btn-primary btn-sm" onclick="DarViews.Games.openGame('board')">
           ${DarIcons.get('trophy', 15)}
@@ -236,18 +259,18 @@ window.DarViews.Games = (function () {
         </div>
       ` : ''}
 
-      <!-- القسم 1: الألعاب الجماعية (المنسق الحصري حالياً: بسام) -->
+      <!-- القسم 1: الألعاب الجماعية (مقفلة لا تفتح إلا بواسطة المنسق بسام) -->
       <section class="games-section-box">
         <div class="games-section-head">
-          <h3 class="section-title">👥 الألعاب الجماعية (مباشر)</h3>
-          <span class="games-coordinator-pill">👑 المنسق: ${DarState.esc(coord)}</span>
+          <h3 class="section-title">👥 الألعاب الجماعية</h3>
+          <span class="games-coordinator-pill">🔒 بإشراف: ${DarState.esc(coord)}</span>
         </div>
 
         <div class="game-hub-grid">
-          <button class="game-cover wide" style="background:var(--se-grad-hero);" onclick="DarViews.Games.openGame('tahadi')">
+          <button class="game-cover wide ${!isCoord && !tahadiLive ? 'mp-locked' : ''}" style="background:var(--se-grad-hero);" onclick="DarViews.Games.openGame('tahadi')">
             <div class="row-between">
               <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">جماعية حية</span>
-              ${tahadiLive ? '<span class="badge badge-success">● جولة شغالة الآن</span>' : `<span class="text-xs" style="color:#B3F5FF;">تبدأ بإشارة ${DarState.esc(coord)}</span>`}
+              ${mpBadge(tahadiLive)}
             </div>
             <div>
               <h3 style="margin:6px 0 4px;font-size:18.5px;font-weight:700;">تحدي الدار المباشر</h3>
@@ -256,25 +279,25 @@ window.DarViews.Games = (function () {
             ${renderCardTop3('تحدي الدار')}
           </button>
 
-          <button class="game-cover" style="background:linear-gradient(135deg,#004D99 0%,#00A896 100%);" onclick="DarViews.Games.openGame('salfa')">
+          <button class="game-cover ${!isCoord && !salfaLive ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#004D99 0%,#00A896 100%);" onclick="DarViews.Games.openGame('salfa')">
             <div class="row-between">
-              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">جماعية / مجلس</span>
-              ${salfaLive ? '<span class="badge badge-success">● حي</span>' : ''}
+              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">جماعية</span>
+              ${mpBadge(salfaLive)}
             </div>
             <div>
               <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">🕵️ برا السالفة</h3>
-              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">أونلاين أو بوضع المجلس بإشراف المنسق</p>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">تفتح عندما يطلقها ${DarState.esc(coord)}</p>
             </div>
           </button>
 
-          <button class="game-cover" style="background:linear-gradient(135deg,#002B7A 0%,#1D4ED8 100%);" onclick="DarViews.Games.openGame('insan')">
+          <button class="game-cover ${!isCoord && !insanLive ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#002B7A 0%,#1D4ED8 100%);" onclick="DarViews.Games.openGame('insan')">
             <div class="row-between">
               <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">جماعية • 45 ث</span>
-              ${insanLive ? '<span class="badge badge-success">● حي</span>' : ''}
+              ${mpBadge(insanLive)}
             </div>
             <div>
               <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">✍️ إنسان حيوان نبات</h3>
-              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">حرف عشوائي وسباق سرعة عائلي</p>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">سباق سرعة بإشراف ${DarState.esc(coord)}</p>
             </div>
             ${renderCardTop3('إنسان حيوان نبات')}
           </button>

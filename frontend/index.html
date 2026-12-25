@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261224v11" />
-  <link rel="stylesheet" href="css/layout.css?v=20261224v11" />
-  <link rel="stylesheet" href="css/components.css?v=20261224v11" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261224v12" />
+  <link rel="stylesheet" href="css/layout.css?v=20261224v12" />
+  <link rel="stylesheet" href="css/components.css?v=20261224v12" />
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -96,7 +96,7 @@
   <!-- ================= واجهة التطبيق الرئيسية (بسيطة وواضحة بدون تشتيت) ================= -->
   <section id="appView" class="app-shell hidden">
     <header class="app-header">
-      <div class="header-brand" onclick="DarApp.switchTab('home')" style="cursor:pointer;">
+      <div class="header-brand" onclick="DarApp.switchTab('more')" title="ملفي والإعدادات" style="cursor:pointer;">
         <div id="headerLogoSlot" class="header-logo">
           <img src="../assets/dar-sarrah-mark-se.png" alt="دار سَرَّة" />
         </div>
@@ -105,6 +105,7 @@
           <p class="header-sub">
             <span>حياك، <strong id="headerUserName" style="color:var(--se-navy-900);"></strong></span>
             <span id="headerRoleBadge" class="badge badge-gold hidden" style="padding:2px 7px;font-size:10px;">أدمن</span>
+            <span id="navBadgeAdmin" class="header-pending-dot hidden" title="إيصالات بانتظار الاعتماد">0</span>
           </p>
         </div>
       </div>
@@ -114,12 +115,14 @@
           <span class="online-dot"></span>
           <span id="onlineHeaderCount">1</span>
         </button>
+        <button id="bsmHeaderBtn" class="bsm-header-pill" onclick="DarViews.BsmAi.open()" title="المساعد الذكي BSM Ai" aria-label="افتح المساعد الذكي BSM Ai">
+          <span id="bsmFabAvatar" class="bsm-header-ico">🤖</span>
+          <span id="bsmFabName" class="bsm-header-name">BSM Ai</span>
+        </button>
         <button id="notifBellBtn" class="icon-btn icon-btn-rel" onclick="DarApp.openNotificationsSheet()" title="التنبيهات والمستجدات" aria-label="التنبيهات">
           <span id="notifBellIcon"></span>
           <span id="notifBellBadge" class="icon-btn-badge hidden">0</span>
         </button>
-        <button id="refreshDataBtn" class="icon-btn" onclick="DarApp.refreshData(true)" title="تحديث فوري" aria-label="تحديث البيانات"></button>
-        <button id="transferQuickBtn" class="icon-btn" onclick="DarViews.Qattat.openTransferSheet()" title="حسابات التحويل" aria-label="حسابات التحويل"></button>
       </div>
     </header>
 
@@ -128,46 +131,37 @@
 
     <main class="app-main">
       <div id="view-home" class="tab-view"></div>
+      <div id="view-mom" class="tab-view hidden"></div>
       <div id="view-qattat" class="tab-view hidden"></div>
-      <div id="view-dar" class="tab-view hidden"></div>
+      <div id="view-news" class="tab-view hidden"></div>
       <div id="view-games" class="tab-view hidden"></div>
       <div id="view-more" class="tab-view hidden"></div>
     </main>
 
-    <!-- زر BSM Ai العائم -->
-    <button id="bsmFabBtn" class="bsm-fab" onclick="DarViews.BsmAi.open()" aria-label="افتح المساعد الذكي BSM Ai">
-      <span id="bsmFabAvatar" class="bsm-fab-avatar">🤖</span>
-      <span class="bsm-fab-label">
-        <span id="bsmFabName" class="bsm-fab-name">BSM Ai</span>
-        <span id="bsmFabSub" class="bsm-fab-sub">مساعد دار سَرَّة</span>
-      </span>
-    </button>
-
-    <!-- شريط التنقل السفلي -->
+    <!-- شريط التنقل السفلي النظيف (كل تبويب بغرض واحد واضح) -->
     <nav class="bottom-nav" aria-label="التنقل الرئيسي">
       <button class="nav-item active" data-tab="home" onclick="DarApp.switchTab('home')">
         <span class="nav-icon-wrap" data-nav-icon="home"></span>
         <span id="navHomeLabel">الرئيسية</span>
+      </button>
+      <button class="nav-item" data-tab="mom" onclick="DarApp.switchTab('mom')">
+        <span class="nav-icon-wrap" data-nav-icon="heart"></span>
+        <span id="navMomLabel">الوالدة</span>
+        <span id="navBadgeDar" class="nav-badge hidden">0</span>
       </button>
       <button class="nav-item" data-tab="qattat" onclick="DarApp.switchTab('qattat')">
         <span class="nav-icon-wrap" data-nav-icon="wallet"></span>
         <span>القطات</span>
         <span id="navBadgeQattat" class="nav-badge hidden">0</span>
       </button>
-      <button class="nav-item" data-tab="dar" onclick="DarApp.switchTab('dar')">
-        <span class="nav-icon-wrap" data-nav-icon="heart"></span>
-        <span id="navDarLabel">الدار</span>
-        <span id="navBadgeDar" class="nav-badge hidden">0</span>
+      <button class="nav-item" data-tab="news" onclick="DarApp.switchTab('news')">
+        <span class="nav-icon-wrap" data-nav-icon="sparkle"></span>
+        <span id="navNewsLabel">الأخبار</span>
       </button>
       <button class="nav-item" data-tab="games" onclick="DarApp.switchTab('games')">
         <span class="nav-icon-wrap" data-nav-icon="gamepad"></span>
         <span>الألعاب</span>
         <span id="navBadgeGames" class="nav-badge hidden">!</span>
-      </button>
-      <button class="nav-item" data-tab="more" onclick="DarApp.switchTab('more')">
-        <span class="nav-icon-wrap" data-nav-icon="grid"></span>
-        <span id="navMoreLabel">ملفي</span>
-        <span id="navBadgeAdmin" class="nav-badge hidden">0</span>
       </button>
     </nav>
   </section>
@@ -193,17 +187,17 @@
     <span id="toastMsg"></span>
   </div>
 
-  <script src="js/config.js?v=20261224v11"></script>
-  <script src="js/icons.js?v=20261224v11"></script>
-  <script src="js/state.js?v=20261224v11"></script>
-  <script src="js/ui.js?v=20261224v11"></script>
-  <script src="js/api-bridge.js?v=20261224v11"></script>
-  <script src="js/views/home.js?v=20261224v11"></script>
-  <script src="js/views/qattat.js?v=20261224v11"></script>
-  <script src="js/views/dar-hub.js?v=20261224v11"></script>
-  <script src="js/views/games.js?v=20261224v11"></script>
-  <script src="js/views/bsm-ai.js?v=20261224v11"></script>
-  <script src="js/views/admin.js?v=20261224v11"></script>
-  <script src="js/app.js?v=20261224v11"></script>
+  <script src="js/config.js?v=20261224v12"></script>
+  <script src="js/icons.js?v=20261224v12"></script>
+  <script src="js/state.js?v=20261224v12"></script>
+  <script src="js/ui.js?v=20261224v12"></script>
+  <script src="js/api-bridge.js?v=20261224v12"></script>
+  <script src="js/views/home.js?v=20261224v12"></script>
+  <script src="js/views/qattat.js?v=20261224v12"></script>
+  <script src="js/views/dar-hub.js?v=20261224v12"></script>
+  <script src="js/views/games.js?v=20261224v12"></script>
+  <script src="js/views/bsm-ai.js?v=20261224v12"></script>
+  <script src="js/views/admin.js?v=20261224v12"></script>
+  <script src="js/app.js?v=20261224v12"></script>
 </body>
 </html>

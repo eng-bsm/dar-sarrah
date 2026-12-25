@@ -237,129 +237,93 @@ window.DarViews.Home = (function () {
       .reduce((s, p) => s + DarState.num(p.amount), 0);
 
     const unclaimedMomCount = openMomReqs.filter(r => !r.hasQatta && !r.claimedByName && r.kind !== 'قطة').length;
+    const latestNews = (DarState.state.data.memories || [])[0] || null;
 
-    const heroCardHtml = `
-      <section class="hero-wallet">
-        <div class="hero-wallet-top">
-          <span class="badge" style="background:rgba(255,255,255,0.14);color:#FFFFFF;">
-            حياك الله يا ${DarState.esc(user.name)}
-          </span>
-          ${isAdmin
-            ? `<button class="btn btn-xs" style="background:rgba(0,255,134,0.18);color:#A7F3D0;border:1px solid rgba(0,255,134,0.35);" onclick="DarViews.Qattat.openWizard()">
-                 ${DarIcons.get('plus', 13)} قطة جديدة
-               </button>`
-            : `<span class="badge" style="background:rgba(0,181,226,0.22);color:#B3F5FF;">${DarState.esc(user.category || 'أساسي')}</span>`}
-        </div>
-
-        <p class="hero-blessing">${DarState.esc(DarState.getSetting('الدعاء'))}</p>
-
-        <div class="hero-status-row" style="position:relative;z-index:2;">
-          <div>
-            <p style="margin:0 0 3px;font-size:12px;color:rgba(255,255,255,0.75);">
-              ${dueCount > 0 ? `مستحق عليك في ${dueCount} قطة مفتوحة` : 'وضعك المالي في الدار'}
-            </p>
-            <p class="hero-amount">
+    const compactHeroHtml = `
+      <section class="hero-compact-strip">
+        <div class="hero-compact-main">
+          <div style="min-width:0;">
+            <div class="hero-compact-label">
+              ${dueCount > 0 ? `مستحق عليك (${dueCount} قطة مفتوحة)` : 'وضعك المالي في دار سَرَّة'}
+            </div>
+            <div class="hero-compact-amount">
               ${dueCount > 0
                 ? `${DarState.formatMoney(dueAmount)} <small>ريال</small>`
                 : `لا مستحقات عليك <small style="color:#00FF86;">✓</small>`}
-            </p>
+            </div>
           </div>
 
-          ${firstDueQatta ? `
-            <button class="btn btn-sm" style="background:#FFFFFF;color:var(--se-navy-900);" onclick="DarViews.Qattat.openReceiptSheet('${DarState.esc(firstDueQatta.code)}')">
-              ${DarIcons.get('upload', 15)}
-              <span>ارفع الإيصال</span>
-            </button>
-          ` : ''}
-        </div>
-
-        <div class="grid-2" style="position:relative;z-index:2;padding-top:12px;border-top:1px solid rgba(255,255,255,0.12);">
-          <div class="hero-metric">
-            <span class="hero-metric-lbl">مدفوعاتك في 2026</span>
-            <span class="hero-metric-val">${DarState.formatMoney(myApprovedTotal)} ريال</span>
-          </div>
-          <div class="hero-metric">
-            <span class="hero-metric-lbl">${isAdmin ? 'إجمالي قطات الدار' : 'قطاتك المفتوحة'}</span>
-            <span class="hero-metric-val">${isAdmin ? DarState.formatMoney(allApprovedTotal) + ' ريال' : myOpenQattat.length}</span>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            ${firstDueQatta ? `
+              <button class="btn btn-sm" style="background:#FFFFFF;color:var(--se-navy-900);padding:9px 13px;" onclick="DarViews.Qattat.openReceiptSheet('${DarState.esc(firstDueQatta.code)}')">
+                ${DarIcons.get('upload', 14)}
+                <span>سداد</span>
+              </button>
+            ` : ''}
+            ${isAdmin ? `
+              <button class="btn btn-sm" style="background:rgba(0,255,134,0.18);color:#A7F3D0;border:1px solid rgba(0,255,134,0.35);padding:9px 12px;" onclick="DarViews.Qattat.openWizard()">
+                ${DarIcons.get('plus', 14)}
+                <span>قطة</span>
+              </button>
+            ` : ''}
           </div>
         </div>
 
-        <svg viewBox="0 0 800 44" preserveAspectRatio="none" aria-hidden="true"
-             style="position:absolute;bottom:0;left:0;width:100%;height:26px;pointer-events:none;opacity:0.45;">
-          <defs>
-            <linearGradient id="cardWaveG" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#0066CC" />
-              <stop offset="55%" stop-color="#00B5E2" />
-              <stop offset="100%" stop-color="#00FF86" />
-            </linearGradient>
-          </defs>
-          <path d="M0,26 C200,2 420,46 800,12 L800,44 L0,44 Z" fill="url(#cardWaveG)" />
-        </svg>
+        <div class="hero-compact-foot">
+          <span>مدفوعاتك 2026: <strong>${DarState.formatMoney(myApprovedTotal)} ر.س</strong></span>
+          <span>•</span>
+          <span>${isAdmin ? `إجمالي الدار: <strong>${DarState.formatMoney(allApprovedTotal)} ر.س</strong>` : `قطاتك المفتوحة: <strong>${myOpenQattat.length}</strong>`}</span>
+        </div>
       </section>
     `;
 
     el.innerHTML = `
-      <!-- 0. شريط أخبار ومستجدات دار سَرَّة الحي -->
-      ${renderTickerHtml()}
+      <!-- 1. ملخص مالي مضغوط وأنيق بهوية السعودية للطاقة -->
+      ${compactHeroHtml}
 
-      <!-- 1. المتواجدون الآن أونلاين داخل المنصة -->
-      <section id="homeOnlineStrip" class="online-strip-card">
-        ${renderOnlineInnerHtml()}
-      </section>
-
-      <!-- 2. البطاقة الرئيسية بهوية السعودية للطاقة -->
-      ${heroCardHtml}
-
-      <!-- 3. إبراز خاص: طلبات الوالدة حفظها الله -->
-      <section class="spotlight-mom-card ${openMomReqs.length > 0 ? 'has-active' : ''}">
-        <div class="spotlight-head">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            <div class="spotlight-icon mom">💛</div>
-            <div style="min-width:0;">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <h2 class="section-title" style="font-size:16.5px;">طلبات الوالدة (سَرَّة)</h2>
-                ${openMomReqs.length > 0
-                  ? `<span class="spotlight-pulse-badge ${unclaimedMomCount > 0 ? 'urgent' : 'warm'}">${unclaimedMomCount > 0 ? `⚡ ${unclaimedMomCount} بانتظار المبادرة` : `${openMomReqs.length} نشط`}</span>`
-                  : ''}
-              </div>
-              <p class="text-xs text-muted" style="margin:2px 0 0;">${canCreateMomReq ? 'الأولوية القصوى — سارع بخدمة الوالدة' : 'من سبق لبق — بادر بخدمة الوالدة 💛'}</p>
-            </div>
+      <!-- 2. الأولوية الأولى: طلبات الوالدة (سَرَّة) حفظها الله -->
+      <section class="calm-focus-card tone-mom">
+        <div class="calm-focus-head">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span class="calm-focus-emoji">💛</span>
+            <h2 class="section-title" style="font-size:16px;">طلبات الوالدة (سَرَّة)</h2>
+            ${openMomReqs.length > 0
+              ? `<span class="badge ${unclaimedMomCount > 0 ? 'badge-danger' : 'badge-gold'}" style="font-size:11px;">${unclaimedMomCount > 0 ? `${unclaimedMomCount} بانتظار المبادرة` : `${openMomReqs.length} نشط`}</span>`
+              : ''}
           </div>
-          <button class="section-action" onclick="DarApp.switchTab('dar', 'mom')">الكل (${openMomReqs.length})</button>
+          <button class="section-action" onclick="DarApp.switchTab('mom')">عرض الكل ←</button>
         </div>
 
         ${canCreateMomReq ? `
-          <button class="mom-hero-mic-btn" onclick="DarViews.DarHub.openNewMomRequestSheet()">
-            ${DarIcons.get('mic', 20)}
-            <span>سجّل طلب جديد للوالدة بالصوت أو الكتابة</span>
+          <button class="btn btn-soft btn-block btn-sm" style="justify-content:center;border:1px dashed var(--se-blue-600);color:var(--se-navy-900);" onclick="DarViews.DarHub.openNewMomRequestSheet()">
+            ${DarIcons.get('mic', 16)}
+            <span>تسجيل طلب جديد للوالدة (صوت أو كتابة)</span>
           </button>
         ` : ''}
 
         ${openMomReqs.length > 0 ? `
           <div class="stack-sm">
-            ${openMomReqs.slice(0, 4).map(r => {
+            ${openMomReqs.slice(0, 3).map(r => {
               const rem = r.claimedByName && r.expiresAt ? DarState.formatRemainingTimeAr(r.expiresAt) : '';
               const isLightOpen = !r.hasQatta && !r.claimedByName && r.kind !== 'قطة';
               return `
-                <div class="spotlight-mom-item ${isLightOpen ? 'unclaimed' : ''}">
-                  <div class="row-between" style="gap:8px;align-items:flex-start;" onclick="DarApp.switchTab('dar', 'mom')">
+                <div class="calm-mom-row ${isLightOpen ? 'is-open' : ''}">
+                  <div class="row-between" style="gap:8px;align-items:flex-start;" onclick="DarApp.switchTab('mom')">
                     <div style="min-width:0;flex:1;cursor:pointer;">
-                      <div class="font-bold" style="font-size:15px;color:var(--se-navy-900);line-height:1.4;">
-                        ${r.reopenedCount > 0 && r.status === 'مفتوح' ? '⏰ ' : r.kind === 'قطة' || r.hasQatta ? '💰 ' : '🛍️ '}${DarState.esc(r.title)}${r.proofImageUrl ? ' 📸' : ''}
+                      <div class="font-bold" style="font-size:14.5px;color:var(--se-navy-900);line-height:1.45;">
+                        ${r.kind === 'قطة' || r.hasQatta ? '💰 ' : '🛍️ '}${DarState.esc(r.title)}${r.proofImageUrl ? ' 📸' : ''}
                       </div>
-                      <div class="text-xs text-muted" style="margin-top:3px;">
+                      <div class="text-xs text-muted" style="margin-top:2px;">
                         ${r.claimedByName && !r.hasQatta
                           ? `${rem ? '⏱ ' + rem + ' • ' : ''}بواسطة ${DarState.esc(r.createdByName)}${r.comments && r.comments.length ? ` • 💬 ${r.comments.length}` : ''}`
-                          : `المهلة: ${DarState.formatDurationLabelAr(r.durationHours)} • بواسطة ${DarState.esc(r.createdByName)}`}
+                          : `بواسطة ${DarState.esc(r.createdByName)} • المهلة ${DarState.formatDurationLabelAr(r.durationHours)}`}
                       </div>
                     </div>
                     ${r.hasQatta
                       ? `<span class="badge badge-gold" style="flex-shrink:0;">تم فتح قطة ✓</span>`
                       : r.claimedByName
                         ? `<span class="badge badge-success" style="flex-shrink:0;">تكفّل بها ${DarState.esc(r.claimedByName)}</span>`
-                        : r.reopenedCount > 0
-                          ? `<span class="badge badge-danger" style="flex-shrink:0;">أُعيد فتحه!</span>`
-                          : `<span class="badge badge-navy" style="flex-shrink:0;">من سبق لبق</span>`}
+                        : `<span class="badge badge-navy" style="flex-shrink:0;">من سبق لبق</span>`}
                   </div>
 
                   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
@@ -382,39 +346,38 @@ window.DarViews.Home = (function () {
               `;
             }).join('')}
           </div>
-        ` : `<div class="text-xs text-muted" style="text-align:center;padding:10px 6px;background:rgba(255,255,255,0.75);border-radius:12px;">لا توجد طلبات مفتوحة للوالدة حالياً 🌿</div>`}
+        ` : `<div class="calm-empty-line">لا توجد طلبات مفتوحة للوالدة حالياً 🌿</div>`}
       </section>
 
-      <!-- 4. إبراز خاص: القطات المفتوحة الآن -->
-      <section class="spotlight-qattat-card ${visibleOpenQattat.length > 0 ? 'has-active' : ''}">
-        <div class="spotlight-head">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            <div class="spotlight-icon qatta">💳</div>
-            <div style="min-width:0;">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <h2 class="section-title" style="font-size:16.5px;">${isAdmin ? 'القطات المفتوحة الآن' : 'قطاتك المفتوحة'}</h2>
-                ${visibleOpenQattat.length > 0
-                  ? `<span class="spotlight-pulse-badge ${dueCount > 0 ? 'urgent' : 'blue'}">${dueCount > 0 ? `⚠️ عليك ${DarState.formatMoney(dueAmount)} ر.س` : `${visibleOpenQattat.length} مفتوحة`}</span>`
-                  : ''}
-              </div>
-              <p class="text-xs text-muted" style="margin:2px 0 0;">إجمالي القطة ونصيب الفرد مع السداد الفوري</p>
-            </div>
+      <!-- 3. الأولوية الثانية: القطات المفتوحة الآن -->
+      <section class="calm-focus-card tone-qatta">
+        <div class="calm-focus-head">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span class="calm-focus-emoji">💳</span>
+            <h2 class="section-title" style="font-size:16px;">${isAdmin ? 'القطات المفتوحة' : 'قطاتك المفتوحة'}</h2>
+            ${visibleOpenQattat.length > 0
+              ? `<span class="badge badge-navy" style="font-size:11px;">${visibleOpenQattat.length}</span>`
+              : ''}
           </div>
-          <button class="section-action" onclick="DarApp.switchTab('qattat')">السجل الكامل ${DarIcons.get('arrowLeft', 14)}</button>
+          <button class="section-action" onclick="DarApp.switchTab('qattat')">السجل الكامل ←</button>
         </div>
 
         ${visibleOpenQattat.length > 0
           ? `<div class="stack-sm">${visibleOpenQattat.map(q => DarViews.Qattat.renderQattaCardHtml(q)).join('')}</div>`
-          : `<div class="card card-compact" style="display:flex;align-items:center;gap:12px;background:rgba(255,255,255,0.85);">
-               <div style="width:40px;height:40px;border-radius:12px;background:var(--success-100);color:var(--success-700);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                 ${DarIcons.get('check', 20)}
-               </div>
-               <div>
-                 <div class="font-bold text-sm">لا توجد قطات مفتوحة حالياً</div>
-                 <div class="text-xs text-muted">جميع الالتزامات مسددة — الله يبارك فيكم</div>
-               </div>
-             </div>`}
+          : `<div class="calm-empty-line">✅ لا توجد قطات مفتوحة حالياً — جميع الالتزامات مسددة</div>`}
       </section>
+
+      <!-- 4. بوابة هادئة لآخر خبر (ثابت بدون حركة مشتتة) -->
+      ${latestNews ? `
+        <button class="calm-news-strip" onclick="DarApp.switchTab('news')">
+          <span style="font-size:18px;flex-shrink:0;">${latestNews.kind === 'مولود' ? '🍼' : latestNews.kind === 'ذكرى زواج' ? '💍' : latestNews.kind === 'تخرج' ? '🎓' : '📰'}</span>
+          <div style="flex:1;min-width:0;text-align:right;">
+            <div class="text-xs text-muted">آخر خبر في الدار • ${DarState.esc(latestNews.authorName)}</div>
+            <div class="text-sm font-bold" style="color:var(--se-navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(latestNews.title)}</div>
+          </div>
+          <span class="text-xs font-bold" style="color:var(--se-blue-600);flex-shrink:0;">الأخبار ←</span>
+        </button>
+      ` : ''}
     `;
   }
 

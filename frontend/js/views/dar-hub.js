@@ -33,20 +33,11 @@ window.DarViews.DarHub = (function () {
   }
 
   function render() {
-    const el = document.getElementById('view-dar');
-    if (!el || !DarState.state.currentUser) return;
-    const isMom = DarState.isMomAccount();
-    if (isMom && subTab === 'gathering') subTab = 'mom';
-
-    el.innerHTML = `
-      <div class="segmented">
-        <button class="segmented-btn ${subTab === 'mom' ? 'active' : ''}" onclick="DarViews.DarHub.setSubTab('mom')">${isMom ? '💛 طلباتي' : 'طلبات الوالدة'}</button>
-        <button class="segmented-btn ${subTab === 'memories' ? 'active' : ''}" onclick="DarViews.DarHub.setSubTab('memories')">${isMom ? '📰 أخبار العائلة' : 'الأخبار والذكريات'}</button>
-        ${!isMom ? `<button class="segmented-btn ${subTab === 'gathering' ? 'active' : ''}" onclick="DarViews.DarHub.setSubTab('gathering')">الجمعات</button>` : ''}
-      </div>
-
-      ${subTab === 'mom' ? renderMomRequests() : subTab === 'memories' ? renderMemories() : renderGatherings()}
-    `;
+    if (!DarState.state.currentUser) return;
+    const momEl = document.getElementById('view-mom');
+    if (momEl) momEl.innerHTML = renderMomRequests();
+    const newsEl = document.getElementById('view-news');
+    if (newsEl) newsEl.innerHTML = renderMemories();
   }
 
   // ================= 1. طلبات الوالدة حفظها الله =================
