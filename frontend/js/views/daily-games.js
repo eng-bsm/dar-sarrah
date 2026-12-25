@@ -562,7 +562,12 @@ window.DarDailyGames = (function () {
       savePuzzleState(st);
       markDailyDone('puzzle');
       DarUI.celebrate();
-      DarAPI.saveGameScore('بازل اليوم', score, `${st.moves} حركة • ${formatSec(st.seconds)}`).catch(() => {});
+      DarAPI.saveGameScore('بازل اليوم', score, `${st.moves} حركة • ${formatSec(st.seconds)}`)
+        .then(() => {
+          if (window.DarViews && DarViews.Games) DarViews.Games.render();
+          if (window.DarApp && DarApp.refreshData) DarApp.refreshData(false);
+        })
+        .catch(() => {});
     } else {
       savePuzzleState(st);
       DarUI.playSound('point');
@@ -1203,7 +1208,12 @@ window.DarDailyGames = (function () {
         const score = Math.max(200, 1000 - st.mistakes * 150);
         markDailyDone('connections');
         DarUI.celebrate();
-        DarAPI.saveGameScore('روابط الدار', score, `${4 - st.mistakes}/4`).catch(() => {});
+        DarAPI.saveGameScore('روابط الدار', score, `${4 - st.mistakes}/4`)
+          .then(() => {
+            if (window.DarViews && DarViews.Games) DarViews.Games.render();
+            if (window.DarApp && DarApp.refreshData) DarApp.refreshData(false);
+          })
+          .catch(() => {});
       }
       saveConnectionsState(st);
       DarViews.Games.render();
@@ -1303,7 +1313,14 @@ window.DarDailyGames = (function () {
     markDailyDone('sprint');
     const score = st.correct * 250 + (st.correct > 0 ? st.timeLeft * 5 : 0);
     if (st.correct === 3) DarUI.celebrate();
-    if (score > 0) DarAPI.saveGameScore('تحدي 60 ثانية', score, `${st.correct}/3 في ${st.elapsed}ث`).catch(() => {});
+    if (score > 0) {
+      DarAPI.saveGameScore('تحدي 60 ثانية', score, `${st.correct}/3 في ${st.elapsed}ث`)
+        .then(() => {
+          if (window.DarViews && DarViews.Games) DarViews.Games.render();
+          if (window.DarApp && DarApp.refreshData) DarApp.refreshData(false);
+        })
+        .catch(() => {});
+    }
     DarViews.Games.render();
   }
 
@@ -1546,7 +1563,12 @@ window.DarDailyGames = (function () {
         const score = Math.max(150, 1000 - st.flips * 28 - st.seconds * 4);
         markDailyDone('memory');
         DarUI.celebrate();
-        DarAPI.saveGameScore('ذاكرة اليوم', score, `${st.flips} قلبة • ${formatSec(st.seconds)}`).catch(() => {});
+        DarAPI.saveGameScore('ذاكرة اليوم', score, `${st.flips} قلبة • ${formatSec(st.seconds)}`)
+          .then(() => {
+            if (window.DarViews && DarViews.Games) DarViews.Games.render();
+            if (window.DarApp && DarApp.refreshData) DarApp.refreshData(false);
+          })
+          .catch(() => {});
       }
       saveMemoryState(st);
       DarViews.Games.render();

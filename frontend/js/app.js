@@ -329,6 +329,24 @@ window.DarApp = (function () {
       return;
     }
 
+    // Immediately apply incoming game_scores so podiums & leaderboards update live with 0ms lag!
+    if (table === 'game_scores' && row && row.game_key && row.member_name) {
+      if (!Array.isArray(DarState.state.data.games)) DarState.state.data.games = [];
+      const entry = {
+        game: row.game_key,
+        memberName: row.member_name,
+        score: DarState.num(row.score),
+        details: row.details || '',
+        date: row.updated_at || new Date().toISOString()
+      };
+      const idx = DarState.state.data.games.findIndex(g => g.game === entry.game && g.memberName === entry.memberName);
+      if (idx > -1) DarState.state.data.games[idx] = entry;
+      else DarState.state.data.games.push(entry);
+      if (window.DarViews && DarViews.Games && DarViews.Games.refreshVisiblePodium) {
+        DarViews.Games.refreshVisiblePodium();
+      }
+    }
+
     // Never pop banners for game_scores — those live quietly in the News Ticker & Bell!
     if (table === 'mom_requests' && row) {
       if (ev === 'INSERT' && row.created_by_name !== me) {
@@ -439,7 +457,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v33');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v34');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -832,6 +850,8 @@ window.DarApp = (function () {
     const typingInsan = DarViews.Games && DarViews.Games.isTypingInInsan && DarViews.Games.isTypingInInsan();
     if (!inSoloGame && !typingInsan) {
       DarViews.Games.render();
+    } else if (inSoloGame && DarViews.Games && DarViews.Games.refreshVisiblePodium) {
+      DarViews.Games.refreshVisiblePodium();
     }
     DarViews.Admin.render();
   }

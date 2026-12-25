@@ -279,15 +279,15 @@ window.DarViews.Games = (function () {
     } else if (activeGame === 'cat_multi') {
       el.innerHTML = backBar + renderMultiCategory();
     } else if (activeGame === 'daily_puzzle' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderPuzzle() + `<div class="card card-compact">${renderGamePodium('بازل اليوم', 'صدارة بازل اليوم (هذا الأسبوع)', '', true)}</div>`;
+      el.innerHTML = backBar + DarDailyGames.renderPuzzle() + `<div class="card card-compact">${renderGamePodium('بازل اليوم', 'صدارة بازل اليوم (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>`;
       DarDailyGames.startPuzzleClockIfNeeded();
     } else if (activeGame === 'daily_connections' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderConnections() + `<div class="card card-compact">${renderGamePodium('روابط الدار', 'صدارة روابط الدار (هذا الأسبوع)', '', true)}</div>`;
+      el.innerHTML = backBar + DarDailyGames.renderConnections() + `<div class="card card-compact">${renderGamePodium('روابط الدار', 'صدارة روابط الدار (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>`;
     } else if (activeGame === 'daily_sprint' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderSprint() + `<div class="card card-compact">${renderGamePodium('تحدي 60 ثانية', 'صدارة تحدي 60 ثانية (هذا الأسبوع)', '', true)}</div>`;
+      el.innerHTML = backBar + DarDailyGames.renderSprint() + `<div class="card card-compact">${renderGamePodium('تحدي 60 ثانية', 'صدارة تحدي 60 ثانية (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>`;
       DarDailyGames.startSprintClockIfNeeded();
     } else if (activeGame === 'daily_memory' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderMemory() + `<div class="card card-compact">${renderGamePodium('ذاكرة اليوم', 'صدارة ذاكرة اليوم (هذا الأسبوع)', '', true)}</div>`;
+      el.innerHTML = backBar + DarDailyGames.renderMemory() + `<div class="card card-compact">${renderGamePodium('ذاكرة اليوم', 'صدارة ذاكرة اليوم (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>`;
       DarDailyGames.startMemoryClockIfNeeded();
     } else if (activeGame === 'tahadi') {
       el.innerHTML = backBar + renderTahadi();
@@ -330,6 +330,40 @@ window.DarViews.Games = (function () {
     return wk ? `${wk}::${gameKey}` : gameKey;
   }
 
+  function parseScoreMeta(detailsStr) {
+    if (window.DarAPI && DarAPI.parseScoreDetails) return DarAPI.parseScoreDetails(detailsStr);
+    return { cleanDetail: String(detailsStr || '').trim(), playsCount: 0, playsLabel: '', playsShort: '' };
+  }
+
+  function refreshVisiblePodium() {
+    if (!DarState.state.currentUser || DarState.state.activeTab !== 'games') return;
+    const podiumMap = {
+      daily_puzzle: ['بازل اليوم', 'صدارة بازل اليوم (هذا الأسبوع)', true],
+      daily_connections: ['روابط الدار', 'صدارة روابط الدار (هذا الأسبوع)', true],
+      daily_sprint: ['تحدي 60 ثانية', 'صدارة تحدي 60 ثانية (هذا الأسبوع)', true],
+      daily_memory: ['ذاكرة اليوم', 'صدارة ذاكرة اليوم (هذا الأسبوع)', true],
+      wordle: ['الكلمة اليومية', 'صدارة الكلمة اليومية (هذا الأسبوع)', true]
+    };
+    if (podiumMap[activeGame]) {
+      const slot = document.getElementById('activeGamePodiumSlot');
+      if (slot) {
+        const [gk, title, wk] = podiumMap[activeGame];
+        slot.outerHTML = renderGamePodium(gk, title, 'activeGamePodiumSlot', wk);
+        return;
+      }
+    }
+    if (activeGame === 'snake') {
+      const listEl = document.getElementById('snakeTopList');
+      if (listEl) {
+        listEl.outerHTML = renderGamePodium('الثعبان', 'متصدرو لعبة الثعبان', 'snakeTopList');
+        return;
+      }
+    }
+    if (['hub', 'cat_daily', 'cat_solo', 'cat_multi', 'board'].includes(activeGame)) {
+      render();
+    }
+  }
+
   function topOf(gameKey, useWeekly = false) {
     return topNOf(gameKey, 1, useWeekly)[0] || null;
   }
@@ -350,12 +384,18 @@ window.DarViews.Games = (function () {
     }
     return `
       <div class="game-top3-strip">
-        ${list.map((e, i) => `
-          <div class="game-top3-line">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${medals[i]} ${DarState.esc(e.memberName)}</span>
-            <strong>${DarState.num(e.score)}</strong>
-          </div>
-        `).join('')}
+        ${list.map((e, i) => {
+          const meta = parseScoreMeta(e.details);
+          return `
+            <div class="game-top3-line">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${medals[i]} ${DarState.esc(e.memberName)}</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;white-space:nowrap;">
+                <strong>${DarState.num(e.score)}</strong>
+                ${meta.playsShort ? `<span style="opacity:0.84;font-size:9.5px;font-weight:700;">(${DarState.esc(meta.playsShort)})</span>` : ''}
+              </span>
+            </div>
+          `;
+        }).join('')}
       </div>
     `;
   }
@@ -371,15 +411,21 @@ window.DarViews.Games = (function () {
         </div>
         ${list.length
           ? `<div class="game-podium-list">
-               ${list.map((e, i) => `
-                 <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
-                   <div style="min-width:0;">
-                     <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</div>
-                     ${e.details ? `<div class="text-xs text-muted" style="font-size:10.5px;margin-top:1px;">${DarState.esc(e.details)}</div>` : ''}
+               ${list.map((e, i) => {
+                 const meta = parseScoreMeta(e.details);
+                 return `
+                   <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
+                     <div style="min-width:0;">
+                       <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</div>
+                       ${meta.cleanDetail ? `<div class="text-xs text-muted" style="font-size:10.5px;margin-top:1px;">${DarState.esc(meta.cleanDetail)}</div>` : ''}
+                     </div>
+                     <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
+                       <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}">${DarState.num(e.score)} نقطة</span>
+                       ${meta.playsLabel ? `<span class="score-plays-pill">${DarState.esc(meta.playsLabel)}</span>` : ''}
+                     </div>
                    </div>
-                   <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}" style="flex-shrink:0;">${DarState.num(e.score)} نقطة</span>
-                 </div>
-               `).join('')}
+                 `;
+               }).join('')}
              </div>`
           : `<div class="text-xs text-muted" style="text-align:center;padding:8px;">لا توجد نتائج مسجلة بعد — كن أول المتصدرين!</div>`}
       </div>
@@ -1793,7 +1839,7 @@ window.DarViews.Games = (function () {
           `}
         `}
       </div>
-      <div class="card card-compact">${renderGamePodium('الكلمة اليومية', 'صدارة الكلمة اليومية (هذا الأسبوع)', '', true)}</div>
+      <div class="card card-compact">${renderGamePodium('الكلمة اليومية', 'صدارة الكلمة اليومية (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>
     `;
   }
 
@@ -2044,10 +2090,13 @@ window.DarViews.Games = (function () {
     let weeklyChampionHtml = '';
     if (isWeekly) {
       const totals = {};
+      const totalPlaysMap = {};
       defs.filter(d => d.cum).forEach(({ key }) => {
         const dbKey = `${wk.weekKey}::${key}`;
         games.filter(g => g.game === dbKey && DarState.num(g.score) > 0).forEach(g => {
           totals[g.memberName] = (totals[g.memberName] || 0) + DarState.num(g.score);
+          const meta = parseScoreMeta(g.details);
+          totalPlaysMap[g.memberName] = (totalPlaysMap[g.memberName] || 0) + (meta.playsCount > 0 ? meta.playsCount : 1);
         });
       });
       const rankedOverall = Object.entries(totals).sort((a, b) => b[1] - a[1]);
@@ -2059,12 +2108,19 @@ window.DarViews.Games = (function () {
               <span class="text-xs" style="color:rgba(255,255,255,0.85);">باقي ${wk.daysLeft} ${wk.daysLeft === 1 ? 'يوم' : 'أيام'}</span>
             </div>
             <div class="stack-sm">
-              ${rankedOverall.slice(0, 3).map(([name, pts], i) => `
-                <div class="row-between" style="background:rgba(255,255,255,0.12);padding:7px 11px;border-radius:11px;">
-                  <strong style="font-size:13.5px;">${medals[i]} ${DarState.esc(name)}</strong>
-                  <span style="font-weight:800;color:#00FF86;font-size:13px;">${DarState.formatMoney(pts)} نقطة</span>
-                </div>
-              `).join('')}
+              ${rankedOverall.slice(0, 3).map(([name, pts], i) => {
+                const pCount = totalPlaysMap[name] || 0;
+                const pLabel = (window.DarAPI && DarAPI.formatPlaysAr) ? DarAPI.formatPlaysAr(pCount, false) : '';
+                return `
+                  <div class="row-between" style="background:rgba(255,255,255,0.12);padding:7px 11px;border-radius:11px;gap:6px;">
+                    <strong style="font-size:13.5px;">${medals[i]} ${DarState.esc(name)}</strong>
+                    <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
+                      <span style="font-weight:800;color:#00FF86;font-size:13px;">${DarState.formatMoney(pts)} نقطة</span>
+                      ${pLabel ? `<span class="score-plays-pill-light">${DarState.esc(pLabel)}</span>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
             </div>
           </div>
         `;
@@ -2085,15 +2141,21 @@ window.DarViews.Games = (function () {
             <span class="badge badge-royal">🥇 ${DarState.esc(entries[0].memberName)}</span>
           </div>
           <div class="game-podium-list">
-            ${entries.slice(0, 5).map((e, i) => `
-              <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
-                <div style="min-width:0;">
-                  <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</div>
-                  ${e.details ? `<div class="text-xs text-muted" style="font-size:10.5px;margin-top:1px;">آخر جولة: ${DarState.esc(e.details)}</div>` : ''}
+            ${entries.slice(0, 5).map((e, i) => {
+              const meta = parseScoreMeta(e.details);
+              return `
+                <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
+                  <div style="min-width:0;">
+                    <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</div>
+                    ${meta.cleanDetail ? `<div class="text-xs text-muted" style="font-size:10.5px;margin-top:1px;">آخر جولة: ${DarState.esc(meta.cleanDetail)}</div>` : ''}
+                  </div>
+                  <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
+                    <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}">${DarState.num(e.score)} نقطة</span>
+                    ${meta.playsLabel ? `<span class="score-plays-pill">${DarState.esc(meta.playsLabel)}</span>` : ''}
+                  </div>
                 </div>
-                <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}" style="flex-shrink:0;">${DarState.num(e.score)} نقطة</span>
-              </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         </div>
       `;
@@ -2314,6 +2376,7 @@ window.DarViews.Games = (function () {
     setLeaderboardScope,
     openGame,
     render,
+    refreshVisiblePodium,
     toggleSound,
     setTahadiCount,
     setTahadiDuration,

@@ -1092,30 +1092,100 @@ window.DarAPI = (function () {
     };
   }
 
+  function formatPlaysAr(count, short = false) {
+    const n = Math.max(0, Math.floor(Number(count) || 0));
+    if (n <= 0) return '';
+    if (short) {
+      if (n === 1) return 'جولة';
+      if (n === 2) return 'جولتين';
+      return n <= 10 ? `${n} جولات` : `${n} جولة`;
+    }
+    if (n === 1) return 'من جولة واحدة';
+    if (n === 2) return 'من جولتين';
+    return n <= 10 ? `من ${n} جولات` : `من ${n} جولة`;
+  }
+
+  function parseScoreDetails(detailsStr) {
+    const raw = String(detailsStr || '').trim();
+    if (!raw) return { cleanDetail: '', playsCount: 0, playsLabel: '', playsShort: '' };
+    const re = /(?:\s*•\s*)?من\s+(?:(جولة\s+واحدة)|(جولتين)|([0-9\u0660-\u0669]+)\s+(?:جولات|جولة))\s*$/;
+    const m = raw.match(re);
+    let playsCount = 0;
+    let cleanDetail = raw;
+    if (m) {
+      if (m[1]) playsCount = 1;
+      else if (m[2]) playsCount = 2;
+      else if (m[3]) {
+        const ascii = m[3].replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660));
+        playsCount = Math.max(0, parseInt(ascii, 10) || 0);
+      }
+      cleanDetail = raw.slice(0, m.index).trim();
+    }
+    return {
+      cleanDetail,
+      playsCount,
+      playsLabel: formatPlaysAr(playsCount, false),
+      playsShort: formatPlaysAr(playsCount, true)
+    };
+  }
+
   async function upsertSingleGameScore(dbGameKey, memberName, earned, details, isCumulative) {
     let prevScore = 0;
+    let prevDetails = '';
     const localExisting = (DarState.state.data.games || []).find(g => g.game === dbGameKey && g.memberName === memberName);
-    if (localExisting) prevScore = DarState.num(localExisting.score);
+    if (localExisting) {
+      prevScore = DarState.num(localExisting.score);
+      prevDetails = String(localExisting.details || '');
+    }
     try {
       const { data: remoteRow } = await sbClient
         .from('game_scores')
-        .select('score')
+        .select('score,details')
         .eq('game_key', dbGameKey)
         .eq('member_name', memberName)
         .maybeSingle();
       if (remoteRow && remoteRow.score !== undefined) {
         prevScore = DarState.num(remoteRow.score);
+        prevDetails = String(remoteRow.details || '');
       }
     } catch (e) {}
 
     const nextScore = isCumulative ? (prevScore + earned) : Math.max(earned, prevScore);
+    const cleanInputDetail = parseScoreDetails(details).cleanDetail;
+    let finalDetails = cleanInputDetail;
+
+    if (isCumulative) {
+      const prevParsed = parseScoreDetails(prevDetails);
+      const prevPlays = prevParsed.playsCount > 0 ? prevParsed.playsCount : (prevScore > 0 ? 1 : 0);
+      const nextPlays = prevPlays + 1;
+      const playsLabel = formatPlaysAr(nextPlays, false);
+      finalDetails = cleanInputDetail ? `${cleanInputDetail} • ${playsLabel}` : playsLabel;
+    } else if (earned < prevScore && prevDetails) {
+      finalDetails = prevDetails;
+    }
+
+    const nowIso = new Date().toISOString();
     await sbClient.from('game_scores').upsert({
       game_key: dbGameKey,
       member_name: memberName,
       score: nextScore,
-      details,
-      updated_at: new Date().toISOString()
+      details: finalDetails,
+      updated_at: nowIso
     }, { onConflict: 'game_key,member_name' });
+
+    // Immediate in-memory sync so podiums & leaderboards refresh with 0ms delay!
+    if (!Array.isArray(DarState.state.data.games)) DarState.state.data.games = [];
+    const idx = DarState.state.data.games.findIndex(g => g.game === dbGameKey && g.memberName === memberName);
+    const syncedEntry = {
+      game: dbGameKey,
+      memberName,
+      score: nextScore,
+      details: finalDetails,
+      date: nowIso
+    };
+    if (idx > -1) DarState.state.data.games[idx] = syncedEntry;
+    else DarState.state.data.games.push(syncedEntry);
+
     return nextScore;
   }
 
@@ -1161,6 +1231,7 @@ window.DarAPI = (function () {
         upsertSingleGameScore(gameKey, cleanName, earned, details, isCumulative),
         upsertSingleGameScore(weeklyDbKey, cleanName, earned, details, isCumulative)
       ]);
+      try { DarState.saveCache(); } catch (e) {}
       return { ok: true, highScore: allTimeNext, weeklyScore: weeklyNext, added: earned, isCumulative };
     }
     return gasPost({ action: 'saveGameScore', game: gameKey, memberName: cleanName, score: earned, details });
@@ -1833,6 +1904,8 @@ window.DarAPI = (function () {
     createPoll,
     saveGameScore,
     saveGameScoreForMember,
+    formatPlaysAr,
+    parseScoreDetails,
     fetchGameRoom,
     saveGameRoom,
     mutateGameRoom,

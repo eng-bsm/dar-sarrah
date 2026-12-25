@@ -3554,16 +3554,30 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   align-items: center;
 }
 
+.score-plays-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 31, 94, 0.08);
+  border: 1px solid rgba(0, 31, 94, 0.14);
+  color: var(--se-navy-900);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.35;
+}
 
-
-
-
-
-
-
-
-
-
-
-
-
+.score-plays-pill-light {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #E2E8F0;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.35;
+}
