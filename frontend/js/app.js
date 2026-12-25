@@ -405,7 +405,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v18');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v19');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -419,8 +419,8 @@ window.DarApp = (function () {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
       const opts = {
         body,
-        icon: '../assets/dar-sarrah-mark-se.png',
-        badge: '../assets/dar-sarrah-mark-se.png',
+        icon: '../assets/dar-sarrah-icon-192.png',
+        badge: '../assets/dar-sarrah-icon-192.png',
         vibrate: [140, 60, 140],
         dir: 'rtl',
         lang: 'ar',
