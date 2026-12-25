@@ -1673,13 +1673,21 @@ window.DarViews.Games = (function () {
     'بركةة'.slice(0, 5), 'كرامة', 'أمانة', 'بساطة', 'منازل', 'مجالس', 'فنجان', 'مبخرة', 'استرح'
   ].filter(w => w.length === 5 && !w.includes('ةة'));
 
-  function getTodayKey() { return new Date().toISOString().slice(0, 10); }
+  function getTodayKey() {
+    if (window.DarAPI && DarAPI.getSaudiDateKey) return DarAPI.getSaudiDateKey(0);
+    return new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+  }
   function getTodayWord() {
-    const dayNum = Math.floor(Date.now() / 86400000);
-    return CLEAN_5_WORDS[dayNum % CLEAN_5_WORDS.length];
+    const parts = getTodayKey().split('-').map(Number);
+    const dayNum = Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
+    return CLEAN_5_WORDS[Math.abs(dayNum) % CLEAN_5_WORDS.length];
+  }
+  function wordleStorageKey() {
+    const u = DarState.state.currentUser ? DarState.state.currentUser.name : 'guest';
+    return `darWordle_${u}_${getTodayKey()}`;
   }
   function loadWordleState() {
-    const key = 'darWordle_' + getTodayKey();
+    const key = wordleStorageKey();
     try {
       const raw = localStorage.getItem(key);
       if (raw) return JSON.parse(raw);
@@ -1687,7 +1695,7 @@ window.DarViews.Games = (function () {
     return { guesses: [], current: '', status: 'playing' };
   }
   function saveWordleState(ws) {
-    try { localStorage.setItem('darWordle_' + getTodayKey(), JSON.stringify(ws)); } catch (e) {}
+    try { localStorage.setItem(wordleStorageKey(), JSON.stringify(ws)); } catch (e) {}
   }
   function normAr(ch) { return ch.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي'); }
   function evalGuess(guess, target) {
