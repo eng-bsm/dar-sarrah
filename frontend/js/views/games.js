@@ -1786,6 +1786,7 @@ window.DarViews.Games = (function () {
         if (window.DarDailyGames && DarDailyGames.markDailyDone) DarDailyGames.markDailyDone('wordle');
         DarUI.celebrate();
         await DarAPI.saveGameScore('الكلمة اليومية', score, `${ws.guesses.length}/6`);
+        DarApp.refreshData(false);
       } else if (ws.guesses.length >= 6) {
         ws.status = 'lost';
         if (window.DarDailyGames && DarDailyGames.markDailyDone) DarDailyGames.markDailyDone('wordle');
@@ -1951,15 +1952,28 @@ window.DarViews.Games = (function () {
   // =========================================================================
   function renderLeaderboard() {
     const games = DarState.state.data.games || [];
-    const keys = ['الثعبان', 'لعبة 2048', 'تحدي الدار', 'الكلمة اليومية', 'إنسان حيوان نبات'];
+    const defs = [
+      { key: 'الكلمة اليومية', mode: 'تراكمي 🔥' },
+      { key: 'بازل اليوم', mode: 'تراكمي 🔥' },
+      { key: 'روابط الدار', mode: 'تراكمي 🔥' },
+      { key: 'تحدي 60 ثانية', mode: 'تراكمي 🔥' },
+      { key: 'ذاكرة اليوم', mode: 'تراكمي 🔥' },
+      { key: 'تحدي الدار', mode: 'تراكمي 🔥' },
+      { key: 'إنسان حيوان نبات', mode: 'تراكمي 🔥' },
+      { key: 'الثعبان', mode: 'أعلى رقم' },
+      { key: 'لعبة 2048', mode: 'أعلى رقم' }
+    ];
     const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
-    const sections = keys.map(gk => {
+    const sections = defs.map(({ key: gk, mode }) => {
       const entries = games.filter(g => g.game === gk && DarState.num(g.score) > 0).sort((a, b) => DarState.num(b.score) - DarState.num(a.score));
       if (!entries.length) return '';
       return `
         <div class="card card-compact stack-sm">
           <div class="row-between">
-            <h4 style="margin:0;font-size:15px;font-weight:700;color:var(--se-navy-900);">${DarState.esc(gk)}</h4>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <h4 style="margin:0;font-size:15px;font-weight:700;color:var(--se-navy-900);">${DarState.esc(gk)}</h4>
+              <span class="text-xs text-muted">(${mode})</span>
+            </div>
             <span class="badge badge-royal">🥇 ${DarState.esc(entries[0].memberName)}</span>
           </div>
           <div class="game-podium-list">

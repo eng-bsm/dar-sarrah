@@ -1010,22 +1010,49 @@ window.DarAPI = (function () {
   }
 
   // ================= Games & Realtime Rooms =================
+  const CUMULATIVE_GAMES = new Set([
+    'الكلمة اليومية',
+    'بازل اليوم',
+    'روابط الدار',
+    'تحدي 60 ثانية',
+    'ذاكرة اليوم',
+    'تحدي الدار',
+    'إنسان حيوان نبات'
+  ]);
+
   async function saveGameScoreForMember(gameKey, memberName, score, details = '') {
     const cleanName = String(memberName || '').trim();
-    if (!cleanName) return { ok: false };
+    const earned = Math.max(0, DarState.num(score));
+    if (!cleanName || earned <= 0) return { ok: false };
+    const isCumulative = CUMULATIVE_GAMES.has(gameKey);
+
     if (isSupabase()) {
-      const existing = (DarState.state.data.games || []).find(g => g.game === gameKey && g.memberName === cleanName);
-      const best = Math.max(DarState.num(score), existing ? DarState.num(existing.score) : 0);
+      let prevScore = 0;
+      const localExisting = (DarState.state.data.games || []).find(g => g.game === gameKey && g.memberName === cleanName);
+      if (localExisting) prevScore = DarState.num(localExisting.score);
+      try {
+        const { data: remoteRow } = await sbClient
+          .from('game_scores')
+          .select('score')
+          .eq('game_key', gameKey)
+          .eq('member_name', cleanName)
+          .maybeSingle();
+        if (remoteRow && remoteRow.score !== undefined) {
+          prevScore = DarState.num(remoteRow.score);
+        }
+      } catch (e) {}
+
+      const nextScore = isCumulative ? (prevScore + earned) : Math.max(earned, prevScore);
       await sbClient.from('game_scores').upsert({
         game_key: gameKey,
         member_name: cleanName,
-        score: best,
+        score: nextScore,
         details,
         updated_at: new Date().toISOString()
       }, { onConflict: 'game_key,member_name' });
-      return { ok: true, highScore: best };
+      return { ok: true, highScore: nextScore, added: earned, isCumulative };
     }
-    return gasPost({ action: 'saveGameScore', game: gameKey, memberName: cleanName, score, details });
+    return gasPost({ action: 'saveGameScore', game: gameKey, memberName: cleanName, score: earned, details });
   }
 
   async function saveGameScore(gameKey, score, details = '') {
