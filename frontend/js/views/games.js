@@ -66,6 +66,36 @@ window.DarViews.Games = (function () {
         '1. اسحب بإصبعك فوق اللوحة (يمين، يسار، فوق، تحت) أو استخدم الأسهم في الكمبيوتر.\n' +
         '2. كل مربعين يحملان نفس الرقم يندمجان معاً ويتضاعف الرقم (2+2=4، 4+4=8... حتى تصل إلى 2048!).\n' +
         '3. تقدمك محفوظ تلقائياً، واضغط «حفظ السكور» لتسجيل رقمك القياسي في لوحة صدارة العائلة.'
+    },
+    daily_puzzle: {
+      title: 'بازل دار سَرَّة اليومي',
+      guide:
+        'فكرة «بازل اليوم»:\n' +
+        '1. صورة واحدة يومياً للجميع مقطّعة إلى 9 مربعات (3×3) بنفس الترتيب المبعثر.\n' +
+        '2. المس أي قطعتين لتبديل مكانهما — والقطعة التي تجلس في مكانها الصحيح تظهر عليها علامة ✓ خضراء.\n' +
+        '3. أنهِ البازل بأقل عدد حركات وأسرع وقت وشارك نتيجتك في قروب العائلة بدون حرق!'
+    },
+    daily_connections: {
+      title: 'روابط الدار اليومية',
+      guide:
+        'فكرة «روابط الدار»:\n' +
+        '1. أمامك 16 كلمة مخلوطة بدون أي كتابة — باللمس فقط!\n' +
+        '2. اختر 4 كلمات تشعر أنها تنتمي لمجموعة واحدة واضغط «تأكيد المجموعة».\n' +
+        '3. لديك 4 فرص خطأ فقط لكشف المجموعات الأربع كلها، وإذا اخترت 3 صح وواحدة غلط بنعطيك تلميح «قريب جداً»!'
+    },
+    daily_sprint: {
+      title: 'تحدي الـ 60 ثانية اليومي',
+      guide:
+        'فكرة «تحدي الـ 60 ثانية»:\n' +
+        '1. 3 أسئلة جديدة كل يوم للجميع (دينية وثقافية وسعودية).\n' +
+        '2. لديك محاولة واحدة فقط يومياً و60 ثانية لحلها بأسرع وقت.'
+    },
+    daily_memory: {
+      title: 'ذاكرة اليوم',
+      guide:
+        'فكرة «ذاكرة اليوم»:\n' +
+        '1. 12 بطاقة مقلوبة بنفس الترتيب بالضبط لكل أفراد العائلة اليوم.\n' +
+        '2. اقلب بطاقتين كل مرة واكشف الـ 6 أزواج المتطابقة بأقل عدد قلبات وأسرع وقت!'
     }
   };
 
@@ -85,6 +115,7 @@ window.DarViews.Games = (function () {
 
   // ================= Hub & Router =================
   const MULTIPLAYER_GAMES = ['tahadi', 'salfa', 'insan'];
+  const DAILY_PREVIEW_GAMES = ['daily_puzzle', 'daily_connections', 'daily_sprint', 'daily_memory'];
 
   function isMultiplayerRoomLive(gameKey) {
     const r = (DarState.state.data.gameRooms || {})[gameKey];
@@ -92,6 +123,10 @@ window.DarViews.Games = (function () {
   }
 
   function openGame(name) {
+    if (DAILY_PREVIEW_GAMES.includes(name) && window.DarDailyGames && !DarDailyGames.canAccessDaily()) {
+      DarUI.toast('⏳ قريباً في دار سَرَّة — يجهّزها لكم بسّام الآن 🔥');
+      return;
+    }
     if (MULTIPLAYER_GAMES.includes(name) && !DarState.canManageGames() && !isMultiplayerRoomLive(name)) {
       DarUI.toast(`🔒 الألعاب الجماعية لا تفتح إلا بواسطة المنسق (${DarState.getCoordinatorName()})`);
       return;
@@ -107,6 +142,7 @@ window.DarViews.Games = (function () {
   function clearTimers() {
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
     if (snakeInterval) { clearInterval(snakeInterval); snakeInterval = null; }
+    if (window.DarDailyGames && DarDailyGames.clearDailyTimers) DarDailyGames.clearDailyTimers();
   }
 
   function render() {
@@ -122,6 +158,9 @@ window.DarViews.Games = (function () {
 
     // If a non-coordinator is in a multiplayer game that is no longer active/open, return to hub
     if (MULTIPLAYER_GAMES.includes(activeGame) && !DarState.canManageGames() && !isMultiplayerRoomLive(activeGame)) {
+      activeGame = 'hub';
+    }
+    if (DAILY_PREVIEW_GAMES.includes(activeGame) && window.DarDailyGames && !DarDailyGames.canAccessDaily()) {
       activeGame = 'hub';
     }
 
@@ -143,7 +182,18 @@ window.DarViews.Games = (function () {
       </div>
     `;
 
-    if (activeGame === 'tahadi') {
+    if (activeGame === 'daily_puzzle' && window.DarDailyGames) {
+      el.innerHTML = backBar + DarDailyGames.renderPuzzle();
+      DarDailyGames.startPuzzleClockIfNeeded();
+    } else if (activeGame === 'daily_connections' && window.DarDailyGames) {
+      el.innerHTML = backBar + DarDailyGames.renderConnections();
+    } else if (activeGame === 'daily_sprint' && window.DarDailyGames) {
+      el.innerHTML = backBar + DarDailyGames.renderSprint();
+      DarDailyGames.startSprintClockIfNeeded();
+    } else if (activeGame === 'daily_memory' && window.DarDailyGames) {
+      el.innerHTML = backBar + DarDailyGames.renderMemory();
+      DarDailyGames.startMemoryClockIfNeeded();
+    } else if (activeGame === 'tahadi') {
       el.innerHTML = backBar + renderTahadi();
       startTahadiCountdownIfNeeded();
     } else if (activeGame === 'snake') {
@@ -261,6 +311,9 @@ window.DarViews.Games = (function () {
           <span class="template-pill">🎮 آخر من لعب: <strong>${DarState.esc(lastPlayed.memberName)}</strong> (${DarState.esc(lastPlayed.game)}: ${lastPlayed.score})</span>
         </div>
       ` : ''}
+
+      <!-- القسم 0: تحديات اليوم (مرة باليوم — «قريباً» للأعضاء ومفتوحة للأدمن للتجربة) -->
+      ${window.DarDailyGames ? DarDailyGames.renderDailyHubSection() : ''}
 
       <!-- القسم 1: الألعاب الجماعية (مقفلة لا تفتح إلا بواسطة المنسق بسام) -->
       <section class="games-section-box">

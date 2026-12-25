@@ -994,6 +994,80 @@ window.DarAPI = (function () {
     return { ok: true };
   }
 
+  // ================= Daily Member Engagement Analytics (Zero-Migration, Race-Free per Member) =================
+  function getSaudiDateKey(offsetDays = 0) {
+    try {
+      const d = new Date(Date.now() + offsetDays * 86400000);
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
+    } catch (e) {
+      const d = new Date(Date.now() + (3 * 3600000) + offsetDays * 86400000);
+      return d.toISOString().slice(0, 10);
+    }
+  }
+
+  async function recordDailyEngagement({ addVisit = 0, addSeconds = 0, activeTab = 'home' } = {}) {
+    const user = DarState.state.currentUser;
+    if (!user || !user.name) return;
+    const dateKey = getSaudiDateKey(0);
+    const key = `stat_${dateKey}_${user.name}`;
+    let prev = { visits: 0, seconds: 0, lastSeen: '', tabs: {} };
+
+    try {
+      const rawExisting = DarState.state.data.settings && DarState.state.data.settings[key];
+      if (rawExisting) prev = Object.assign(prev, JSON.parse(rawExisting));
+      if (isSupabase()) {
+        const { data } = await sbClient.from('app_settings').select('value').eq('key', key).maybeSingle();
+        if (data && data.value) {
+          const remote = JSON.parse(data.value);
+          prev.visits = Math.max(prev.visits, Number(remote.visits || 0));
+          prev.seconds = Math.max(prev.seconds, Number(remote.seconds || 0));
+          prev.tabs = Object.assign({}, remote.tabs || {}, prev.tabs || {});
+        }
+      }
+    } catch (e) {}
+
+    const next = {
+      visits: Math.max(1, Number(prev.visits || 0) + Number(addVisit || 0)),
+      seconds: Number(prev.seconds || 0) + Math.max(0, Math.round(Number(addSeconds || 0))),
+      lastSeen: new Date().toISOString(),
+      tabs: Object.assign({}, prev.tabs || {})
+    };
+    if (activeTab) {
+      next.tabs[activeTab] = Number(next.tabs[activeTab] || 0) + Math.max(1, Math.round(Number(addSeconds || 0)));
+    }
+
+    const serialized = JSON.stringify(next);
+    DarState.state.data.settings[key] = serialized;
+    if (isSupabase()) {
+      try {
+        await sbClient.from('app_settings').upsert({ key, value: serialized, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      } catch (e) {}
+    }
+  }
+
+  function getDailyEngagementReport(dateKey = getSaudiDateKey(0)) {
+    const settings = DarState.state.data.settings || {};
+    const prefix = `stat_${dateKey}_`;
+    const rows = [];
+    Object.keys(settings).forEach(k => {
+      if (!k.startsWith(prefix)) return;
+      const memberName = k.slice(prefix.length);
+      try {
+        const parsed = JSON.parse(settings[k]);
+        const tabs = parsed.tabs || {};
+        const topTab = Object.entries(tabs).sort((a, b) => b[1] - a[1])[0]?.[0] || 'home';
+        rows.push({
+          memberName,
+          visits: Number(parsed.visits || 0),
+          seconds: Number(parsed.seconds || 0),
+          lastSeen: parsed.lastSeen || '',
+          topTab
+        });
+      } catch (e) {}
+    });
+    return rows.sort((a, b) => (b.seconds - a.seconds) || (b.visits - a.visits));
+  }
+
   async function updateMember(memberId, patch) {
     if (isSupabase()) {
       const { error } = await sbClient.rpc('dar_update_member', {
@@ -1312,6 +1386,9 @@ window.DarAPI = (function () {
     saveGameScore,
     saveGameRoom,
     saveSettings,
+    getSaudiDateKey,
+    recordDailyEngagement,
+    getDailyEngagementReport,
     updateMember,
     resetMemberPin,
     askBsmAi

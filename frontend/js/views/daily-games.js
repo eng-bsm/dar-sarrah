@@ -1,0 +1,1127 @@
+/**
+ * دار سَرَّة — Daily Challenges Engine («🔥 تحديات اليوم»)
+ * Once-a-day family magnet games with Saudi-time daily seed, Daily Streak 🔥,
+ * Preview Lock («قريباً» for members, open for Admin بسام to test),
+ * and Admin Family Photo Album for Daily Jigsaw Puzzle!
+ *
+ * Games:
+ * 1) بازل دار سَرَّة اليومي (3×3 Tap-to-Swap Jigsaw + Admin Family Photos + Built-in Saudi Art)
+ * 2) روابط الدار (Arabic 4×4 Connections — 16 words -> 4 categories, 4 mistakes)
+ * 3) تحدي الـ 60 ثانية اليومي (3 curated daily questions, 1 attempt/day)
+ * 4) ذاكرة اليوم (12 cards seeded daily, fewest flips + fastest time)
+ */
+window.DarDailyGames = (function () {
+  let puzzleSelected = -1;
+  let puzzlePeeking = false;
+  let puzzleTimer = null;
+
+  let sprintTimer = null;
+  let memLock = false;
+  let memTimer = null;
+  let pickedPuzzlePhoto = '';
+
+  // ================= Saudi Date & Deterministic Seeded PRNG =================
+  function getTodayKey() {
+    if (window.DarAPI && DarAPI.getSaudiDateKey) return DarAPI.getSaudiDateKey(0);
+    return new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+  }
+
+  function getYesterdayKey() {
+    if (window.DarAPI && DarAPI.getSaudiDateKey) return DarAPI.getSaudiDateKey(-1);
+    return new Date(Date.now() + 3 * 3600000 - 86400000).toISOString().slice(0, 10);
+  }
+
+  function hashSeed(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function makeRng(seedStr) {
+    let s = hashSeed(seedStr) || 123456789;
+    return function () {
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function seededShuffle(arr, seedStr) {
+    const out = arr.slice();
+    const rng = makeRng(seedStr);
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
+
+  function dayIndex() {
+    const k = getTodayKey();
+    const parts = k.split('-').map(Number);
+    return Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
+  }
+
+  // ================= Preview Lock & Daily Streak =================
+  function isPublicLive() {
+    return DarState.getSetting('حالة_التحديات_اليومية', 'preview') === 'live';
+  }
+
+  function canAccessDaily() {
+    return isPublicLive() || DarState.isAdmin();
+  }
+
+  function userKeyPrefix() {
+    const u = DarState.state.currentUser ? DarState.state.currentUser.name : 'guest';
+    return `darDaily_${u}`;
+  }
+
+  function getStreakInfo() {
+    try {
+      const raw = localStorage.getItem(`${userKeyPrefix()}_streak`);
+      const obj = raw ? JSON.parse(raw) : { streak: 0, lastDate: '', doneToday: {} };
+      const today = getTodayKey();
+      const yest = getYesterdayKey();
+      if (obj.lastDate && obj.lastDate !== today && obj.lastDate !== yest) {
+        obj.streak = 0;
+      }
+      if (obj.doneDate !== today) {
+        obj.doneDate = today;
+        obj.doneToday = {};
+      }
+      return obj;
+    } catch (e) {
+      return { streak: 0, lastDate: '', doneDate: getTodayKey(), doneToday: {} };
+    }
+  }
+
+  function markDailyDone(gameId) {
+    const info = getStreakInfo();
+    const today = getTodayKey();
+    const yest = getYesterdayKey();
+    if (info.lastDate !== today) {
+      info.streak = (info.lastDate === yest ? info.streak : 0) + 1;
+      info.lastDate = today;
+    }
+    info.doneDate = today;
+    info.doneToday = Object.assign({}, info.doneToday || {}, { [gameId]: true });
+    try { localStorage.setItem(`${userKeyPrefix()}_streak`, JSON.stringify(info)); } catch (e) {}
+    return info;
+  }
+
+  function clearDailyTimers() {
+    if (puzzleTimer) { clearInterval(puzzleTimer); puzzleTimer = null; }
+    if (sprintTimer) { clearInterval(sprintTimer); sprintTimer = null; }
+    if (memTimer) { clearInterval(memTimer); memTimer = null; }
+  }
+
+  function resetTodayForAdminTest(gameId) {
+    if (!DarState.isAdmin()) return;
+    try {
+      localStorage.removeItem(`${userKeyPrefix()}_${gameId}_${getTodayKey()}`);
+      const info = getStreakInfo();
+      if (info.doneToday) delete info.doneToday[gameId];
+      localStorage.setItem(`${userKeyPrefix()}_streak`, JSON.stringify(info));
+    } catch (e) {}
+    puzzleSelected = -1;
+    puzzlePeeking = false;
+    memLock = false;
+    clearDailyTimers();
+    DarUI.toast('تمت إعادة الجولة للتجربة ✓');
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
+  // ================= 1) بازل دار سَرَّة اليومي (Daily Jigsaw + Family Photo Album) =================
+  function makeSvgArt(bg1, bg2, accent, title, emoji, sub) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${bg1}"/>
+          <stop offset="100%" stop-color="${bg2}"/>
+        </linearGradient>
+      </defs>
+      <rect width="360" height="360" fill="url(#g)"/>
+      <circle cx="290" cy="70" r="90" fill="${accent}" opacity="0.18"/>
+      <circle cx="65" cy="295" r="110" fill="${accent}" opacity="0.14"/>
+      <path d="M0,255 C90,215 190,295 360,235 L360,360 L0,360 Z" fill="${accent}" opacity="0.22"/>
+      <rect x="24" y="24" width="312" height="312" rx="28" fill="none" stroke="${accent}" stroke-width="3" opacity="0.45"/>
+      <text x="180" y="168" font-size="96" text-anchor="middle" dominant-baseline="middle">${emoji}</text>
+      <text x="180" y="252" font-family="sans-serif" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle">${title}</text>
+      <text x="180" y="288" font-family="sans-serif" font-size="16" font-weight="600" fill="${accent}" text-anchor="middle">${sub}</text>
+    </svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
+  const BUILTIN_PUZZLES = [
+    { id: 'b1', title: 'القهوة السعودية والتمر', url: makeSvgArt('#001F5E', '#0055A4', '#FCD34D', 'القهوة السعودية', '☕', 'كرم وضيافة دار سَرَّة') },
+    { id: 'b2', title: 'بوابة الدرعية التاريخية', url: makeSvgArt('#451A03', '#92400E', '#FDE68A', 'الدرعية العريقة', '🏰', 'أصالة وتاريخ المملكة') },
+    { id: 'b3', title: 'نخيل الخير والبركة', url: makeSvgArt('#064E3B', '#047857', '#6EE7B7', 'نخيل الخير', '🌴', 'رمز العطاء والبركة') },
+    { id: 'b4', title: 'هلال الخير والسكينة', url: makeSvgArt('#0F172A', '#1E3A8A', '#FCD34D', 'ليالي الدار', '🌙', 'جمعتنا على الخير') },
+    { id: 'b5', title: 'سفينة الصحراء الأصيلة', url: makeSvgArt('#78350F', '#B45309', '#FEF3C7', 'أصالة الصحراء', '🐪', 'فخر التراث السعودي') },
+    { id: 'b6', title: 'صقر العز والشموخ', url: makeSvgArt('#00143D', '#0066CC', '#00FF86', 'صقر العز', '🦅', 'همة حتى القمة') },
+    { id: 'b7', title: 'ورد الطائف العطر', url: makeSvgArt('#831843', '#BE185D', '#FBCFE8', 'ورد الطائف', '🌹', 'عبق وجمال') }
+  ];
+
+  function getPuzzleAlbum() {
+    try {
+      const raw = DarState.getSetting('صور_بازل_اليوم', '');
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function getTodayPuzzleItem() {
+    const album = getPuzzleAlbum();
+    const pinned = album.find(x => x.isToday);
+    if (pinned && pinned.url) return pinned;
+    if (album.length > 0) {
+      return album[Math.abs(dayIndex()) % album.length];
+    }
+    return BUILTIN_PUZZLES[Math.abs(dayIndex()) % BUILTIN_PUZZLES.length];
+  }
+
+  function loadPuzzleState() {
+    const key = `${userKeyPrefix()}_puzzle_${getTodayKey()}`;
+    const item = getTodayPuzzleItem();
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+      if (saved && saved.puzzleId === item.id && Array.isArray(saved.order) && saved.order.length === 9) {
+        return saved;
+      }
+    } catch (e) {}
+
+    let order = seededShuffle([0, 1, 2, 3, 4, 5, 6, 7, 8], `puzzle_${getTodayKey()}_${item.id}`);
+    if (order.every((v, i) => v === i)) {
+      [order[0], order[8]] = [order[8], order[0]];
+    }
+    const init = { puzzleId: item.id, order, moves: 0, seconds: 0, status: 'playing', started: false };
+    try { localStorage.setItem(key, JSON.stringify(init)); } catch (e) {}
+    return init;
+  }
+
+  function savePuzzleState(st) {
+    try { localStorage.setItem(`${userKeyPrefix()}_puzzle_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
+  }
+
+  function startPuzzleClockIfNeeded() {
+    if (puzzleTimer) clearInterval(puzzleTimer);
+    const st = loadPuzzleState();
+    if (st.status !== 'playing' || !st.started) return;
+    puzzleTimer = setInterval(() => {
+      const cur = loadPuzzleState();
+      if (cur.status !== 'playing') { clearInterval(puzzleTimer); puzzleTimer = null; return; }
+      cur.seconds = (cur.seconds || 0) + 1;
+      savePuzzleState(cur);
+      const el = document.getElementById('dailyPuzzleTimer');
+      if (el) el.textContent = formatSec(cur.seconds);
+    }, 1000);
+  }
+
+  function formatSec(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function renderPuzzle() {
+    const item = getTodayPuzzleItem();
+    const st = loadPuzzleState();
+    const isAdmin = DarState.isAdmin();
+    const solved = st.status === 'won';
+    const albumCount = getPuzzleAlbum().length;
+
+    const tilesHtml = st.order.map((origIdx, slotIdx) => {
+      const col = origIdx % 3;
+      const row = Math.floor(origIdx / 3);
+      const isRight = origIdx === slotIdx;
+      const isSel = puzzleSelected === slotIdx;
+      return `
+        <button type="button"
+          class="puzzle-tile ${isSel ? 'selected' : ''} ${isRight && !solved ? 'right-spot' : ''}"
+          style="background-image:url('${DarState.esc(item.url)}');background-position:${col * 50}% ${row * 50}%;"
+          onclick="DarDailyGames.tapPuzzleTile(${slotIdx})"
+          aria-label="قطعة ${slotIdx + 1}">
+          ${isRight && !solved ? '<span class="puzzle-check-dot">✓</span>' : ''}
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <div class="card stack-md">
+        <div class="row-between">
+          <div>
+            <h3 style="margin:0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);">🧩 بازل دار سَرَّة اليومي</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">المس قطعتين لتبديل مكانهما حتى تكتمل صورة اليوم</p>
+          </div>
+          <span class="badge badge-gold">${getTodayKey()}</span>
+        </div>
+
+        <div class="row-between" style="background:var(--bg-subtle);padding:9px 12px;border-radius:12px;">
+          <span class="text-xs font-bold" style="color:var(--se-navy-900);">الحركات: <strong>${st.moves}</strong></span>
+          <span class="text-xs font-bold" style="color:var(--se-blue-600);">⏱ <strong id="dailyPuzzleTimer">${formatSec(st.seconds)}</strong></span>
+          <button type="button" class="btn btn-soft btn-xs" onclick="DarDailyGames.peekPuzzle()" ${solved ? 'disabled' : ''}>👁️ معاينة</button>
+        </div>
+
+        ${solved || puzzlePeeking ? `
+          <div class="puzzle-reveal-box">
+            <img src="${DarState.esc(item.url)}" alt="${DarState.esc(item.title)}" class="puzzle-reveal-img" />
+            ${solved ? `<div class="puzzle-reveal-caption">🎉 ${DarState.esc(item.title || 'صورة اليوم')}</div>` : '<div class="puzzle-reveal-caption">👁️ معاينة سريعة...</div>'}
+          </div>
+        ` : `
+          <div class="puzzle-grid-3x3">${tilesHtml}</div>
+        `}
+
+        ${solved ? `
+          <div class="card card-compact stack-sm" style="text-align:center;background:var(--success-100);border-color:#A7F3D0;">
+            <p class="font-bold text-sm" style="margin:0;color:var(--success-700);">
+              كفو! ركّبت صورة اليوم في ${st.moves} حركة و${formatSec(st.seconds)} 🏆
+            </p>
+            <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarDailyGames.sharePuzzleWhatsapp()">
+              ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة (بدون حرق!)
+            </button>
+          </div>
+        ` : ''}
+
+        ${isAdmin ? `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed var(--border-strong);">
+            <button class="btn btn-primary btn-xs" style="flex:1;" onclick="DarDailyGames.openPuzzleAlbumSheet()">
+              📸 صور العائلة للبازل (${albumCount})
+            </button>
+            <button class="btn btn-soft btn-xs" onclick="DarDailyGames.resetTodayForAdminTest('puzzle')">
+              ↺ إعادة للتجربة
+            </button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  async function tapPuzzleTile(slotIdx) {
+    const st = loadPuzzleState();
+    if (st.status === 'won' || puzzlePeeking) return;
+    if (!st.started) {
+      st.started = true;
+      savePuzzleState(st);
+      startPuzzleClockIfNeeded();
+    }
+    if (puzzleSelected === -1) {
+      puzzleSelected = slotIdx;
+      DarUI.playSound('point');
+      DarViews.Games.render();
+      return;
+    }
+    if (puzzleSelected === slotIdx) {
+      puzzleSelected = -1;
+      DarViews.Games.render();
+      return;
+    }
+    [st.order[puzzleSelected], st.order[slotIdx]] = [st.order[slotIdx], st.order[puzzleSelected]];
+    st.moves += 1;
+    puzzleSelected = -1;
+
+    if (st.order.every((v, i) => v === i)) {
+      st.status = 'won';
+      clearDailyTimers();
+      const score = Math.max(150, 1000 - st.moves * 18 - st.seconds * 3);
+      savePuzzleState(st);
+      markDailyDone('puzzle');
+      DarUI.celebrate();
+      DarAPI.saveGameScore('بازل اليوم', score, `${st.moves} حركة • ${formatSec(st.seconds)}`).catch(() => {});
+    } else {
+      savePuzzleState(st);
+      DarUI.playSound('point');
+    }
+    DarViews.Games.render();
+  }
+
+  function peekPuzzle() {
+    puzzlePeeking = true;
+    DarViews.Games.render();
+    setTimeout(() => {
+      puzzlePeeking = false;
+      DarViews.Games.render();
+    }, 1800);
+  }
+
+  function sharePuzzleWhatsapp() {
+    const st = loadPuzzleState();
+    const streak = getStreakInfo().streak;
+    const msg = `🧩 بازل دار سَرَّة اليومي (${getTodayKey()})\n✅ ركّبت صورة اليوم!\n• الحركات: ${st.moves} حركة\n• الوقت: ${formatSec(st.seconds)}\n🔥 سلسلة التزامي: ${streak} ${streak === 1 ? 'يوم' : 'أيام'}\nتحدّوني في دار سَرَّة:\n${window.DAR_CONFIG.APP_URL}`;
+    DarUI.openWhatsappShare(msg);
+  }
+
+  // Admin Family Photo Album for Daily Puzzle
+  function openPuzzleAlbumSheet() {
+    if (!DarState.isAdmin()) return;
+    pickedPuzzlePhoto = '';
+    const album = getPuzzleAlbum();
+
+    DarUI.openSheet({
+      title: 'ألبوم صور العائلة — بازل اليوم 📸',
+      subtitle: 'ارفع صوراً عائلية وحدد «صورة اليوم» ليتسابق الجميع على تركيبها!',
+      html: `
+        <div class="stack-md">
+          <form onsubmit="DarDailyGames.addFamilyPuzzlePhoto(event)" class="card card-compact stack-sm" style="background:var(--bg-subtle);">
+            <strong class="text-sm" style="color:var(--se-navy-900);">➕ إضافة صورة جديدة للبازل</strong>
+            <input id="puzPhotoTitle" class="input" required placeholder="عنوان المفاجأة بعد الحل (مثال: مين هذا البطل وهو صغير؟ 😄)" />
+            <input id="puzPhotoFile" type="file" accept="image/*" class="input" required onchange="DarDailyGames.onPuzzleFilePick(event)" />
+            <div id="puzPhotoPreview" class="hidden" style="text-align:center;"></div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--se-navy-900);">
+              <input id="puzSetToday" type="checkbox" checked />
+              <span>تعيينها كـ «صورة اليوم» مباشرة</span>
+            </label>
+            <button type="submit" id="puzSaveBtn" class="btn btn-primary btn-sm btn-block">رفع وحفظ الصورة 📸</button>
+          </form>
+
+          <div class="stack-sm">
+            <strong class="text-sm" style="color:var(--se-navy-900);">الصور المرفوعة (${album.length})</strong>
+            ${album.length === 0
+              ? '<p class="text-xs text-muted" style="margin:0;text-align:center;padding:12px;">لم ترفع صور عائلية بعد — حالياً يعمل البازل بالصور السعودية الجاهزة.</p>'
+              : album.map(p => `
+                  <div class="hosp-row" style="gap:10px;">
+                    <img src="${DarState.esc(p.url)}" alt="" style="width:52px;height:52px;border-radius:12px;object-fit:cover;flex-shrink:0;" />
+                    <div style="flex:1;min-width:0;">
+                      <div class="font-bold text-sm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(p.title)}</div>
+                      <div class="text-xs text-muted">${p.isToday ? '⭐ صورة اليوم الحالية' : 'في الألبوم'}</div>
+                    </div>
+                    <div style="display:flex;gap:5px;flex-shrink:0;">
+                      ${!p.isToday ? `<button class="btn btn-primary btn-xs" onclick="DarDailyGames.pinPuzzlePhoto('${DarState.esc(p.id)}')">صورة اليوم</button>` : '<span class="badge badge-success">اليوم</span>'}
+                      <button class="btn btn-danger-soft btn-xs" onclick="DarDailyGames.deletePuzzlePhoto('${DarState.esc(p.id)}')">حذف</button>
+                    </div>
+                  </div>
+                `).join('')}
+          </div>
+        </div>
+      `
+    });
+  }
+
+  async function onPuzzleFilePick(e) {
+    const file = e.target && e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      pickedPuzzlePhoto = await DarUI.compressImage(file, 720, 0.82);
+      const prev = document.getElementById('puzPhotoPreview');
+      if (prev) {
+        prev.innerHTML = `<img src="${pickedPuzzlePhoto}" style="width:140px;height:140px;object-fit:cover;border-radius:14px;border:2px solid var(--se-blue-600);" />`;
+        prev.classList.remove('hidden');
+      }
+    } catch (err) {
+      DarUI.toast('تعذر قراءة الصورة');
+    }
+  }
+
+  async function addFamilyPuzzlePhoto(e) {
+    e.preventDefault();
+    if (!pickedPuzzlePhoto) { DarUI.toast('اختر صورة أولاً'); return; }
+    const title = (document.getElementById('puzPhotoTitle')?.value || '').trim() || 'صورة من ذكريات دار سَرَّة';
+    const setToday = Boolean(document.getElementById('puzSetToday')?.checked);
+    const btn = document.getElementById('puzSaveBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'جاري الرفع...'; }
+    try {
+      const url = await DarAPI.uploadMedia(pickedPuzzlePhoto, 'puzzle', `puz_${Date.now()}.jpg`);
+      const album = getPuzzleAlbum().map(x => setToday ? Object.assign({}, x, { isToday: false }) : x);
+      album.unshift({ id: 'fam_' + Date.now(), title, url, isToday: setToday });
+      await DarAPI.saveSettings({ 'صور_بازل_اليوم': JSON.stringify(album) });
+      DarUI.toast('تم حفظ صورة البازل بنجاح ✓');
+      openPuzzleAlbumSheet();
+      if (window.DarViews && DarViews.Games) DarViews.Games.render();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر رفع الصورة');
+      if (btn) { btn.disabled = false; btn.textContent = 'رفع وحفظ الصورة 📸'; }
+    }
+  }
+
+  async function pinPuzzlePhoto(id) {
+    const album = getPuzzleAlbum().map(x => Object.assign({}, x, { isToday: x.id === id }));
+    await DarAPI.saveSettings({ 'صور_بازل_اليوم': JSON.stringify(album) });
+    DarUI.toast('تم تعيينها كـ «صورة اليوم» ✓');
+    openPuzzleAlbumSheet();
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
+  async function deletePuzzlePhoto(id) {
+    const album = getPuzzleAlbum().filter(x => x.id !== id);
+    await DarAPI.saveSettings({ 'صور_بازل_اليوم': JSON.stringify(album) });
+    DarUI.toast('تم حذف الصورة ✓');
+    openPuzzleAlbumSheet();
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
+  // ================= 2) روابط الدار (Arabic 4×4 Connections) =================
+  const CONNECTIONS_BANK = [
+    {
+      id: 'c1',
+      groups: [
+        { title: 'أكلات شعبية سعودية', color: 'green', words: ['كبسة', 'جريش', 'مرقوق', 'قرصان'] },
+        { title: 'بهارات القهوة السعودية', color: 'yellow', words: ['هيل', 'قرنفل', 'زعفران', 'زنجبيل'] },
+        { title: 'أندية كرة قدم سعودية', color: 'blue', words: ['الهلال', 'النصر', 'الاتحاد', 'الأهلي'] },
+        { title: 'وجهات ومدن سعودية', color: 'purple', words: ['العلا', 'الدرعية', 'أبها', 'الجبيل'] }
+      ]
+    },
+    {
+      id: 'c2',
+      groups: [
+        { title: 'أنواع التمور السعودية', color: 'green', words: ['سكري', 'عجوة', 'خلاص', 'صقعي'] },
+        { title: 'أدوات المجلس والضيافة', color: 'yellow', words: ['دلة', 'فنجال', 'مبخرة', 'مسند'] },
+        { title: 'شهور هجرية', color: 'blue', words: ['رمضان', 'شوال', 'محرم', 'رجب'] },
+        { title: 'حيوانات الصحراء العربية', color: 'purple', words: ['جمل', 'صقر', 'مها', 'غزال'] }
+      ]
+    },
+    {
+      id: 'c3',
+      groups: [
+        { title: 'حلويات شعبية', color: 'green', words: ['كليجا', 'حنيني', 'لقيمات', 'معصوب'] },
+        { title: 'ملابس سعودية تقليدية', color: 'yellow', words: ['شماغ', 'عقال', 'بشت', 'ثوب'] },
+        { title: 'مدن ساحلية سعودية', color: 'blue', words: ['جدة', 'الخبر', 'ينبع', 'جازان'] },
+        { title: 'أوقات من اليوم', color: 'purple', words: ['فجر', 'ضحى', 'عصر', 'مغرب'] }
+      ]
+    },
+    {
+      id: 'c4',
+      groups: [
+        { title: 'عواصم خليجية', color: 'green', words: ['الرياض', 'الدوحة', 'المنامة', 'مسقط'] },
+        { title: 'مشروبات ساخنة بالمجلس', color: 'yellow', words: ['قهوة', 'شاي', 'كرك', 'نعناع'] },
+        { title: 'ألعاب جلسات شعبية', color: 'blue', words: ['بلوت', 'كيرم', 'ضومنة', 'شطرنج'] },
+        { title: 'صفات الكرم والنخوة', color: 'purple', words: ['سخاء', 'جود', 'ضيافة', 'فزعة'] }
+      ]
+    },
+    {
+      id: 'c5',
+      groups: [
+        { title: 'عطور وبخور فاخر', color: 'green', words: ['عود', 'مسك', 'عنبر', 'ورد'] },
+        { title: 'مأكولات فطور مشهورة', color: 'yellow', words: ['فول', 'تميس', 'شكشوكة', 'كبدة'] },
+        { title: 'الجهات الأربع', color: 'blue', words: ['شمال', 'جنوب', 'شرق', 'غرب'] },
+        { title: 'معادن وأحجار كريمة', color: 'purple', words: ['ذهب', 'فضة', 'ألماس', 'لؤلؤ'] }
+      ]
+    },
+    {
+      id: 'c6',
+      groups: [
+        { title: 'سور قصيرة في القرآن', color: 'green', words: ['الإخلاص', 'الفلق', 'الناس', 'الكوثر'] },
+        { title: 'فصول السنة الأربعة', color: 'yellow', words: ['شتاء', 'ربيع', 'صيف', 'خريف'] },
+        { title: 'مكسرات الضيافة', color: 'blue', words: ['فستق', 'لوز', 'كاجو', 'جوز'] },
+        { title: 'بحار عربية', color: 'purple', words: ['الأحمر', 'العربي', 'المتوسط', 'الخليج'] }
+      ]
+    }
+  ];
+
+  function getTodayConnections() {
+    return CONNECTIONS_BANK[Math.abs(dayIndex()) % CONNECTIONS_BANK.length];
+  }
+
+  function loadConnectionsState() {
+    const key = `${userKeyPrefix()}_connections_${getTodayKey()}`;
+    const puz = getTodayConnections();
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+      if (saved && saved.id === puz.id && Array.isArray(saved.remaining)) return saved;
+    } catch (e) {}
+    const allWords = puz.groups.flatMap(g => g.words);
+    const init = {
+      id: puz.id,
+      remaining: seededShuffle(allWords, `conn_${getTodayKey()}`),
+      selected: [],
+      solved: [],
+      mistakes: 0,
+      historyColors: [],
+      status: 'playing'
+    };
+    try { localStorage.setItem(key, JSON.stringify(init)); } catch (e) {}
+    return init;
+  }
+
+  function saveConnectionsState(st) {
+    try { localStorage.setItem(`${userKeyPrefix()}_connections_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
+  }
+
+  function renderConnections() {
+    const puz = getTodayConnections();
+    const st = loadConnectionsState();
+    const isAdmin = DarState.isAdmin();
+    const lives = Math.max(0, 4 - st.mistakes);
+
+    const solvedHtml = st.solved.map(idx => {
+      const g = puz.groups[idx];
+      return `
+        <div class="conn-solved-banner tone-${g.color}">
+          <strong>${DarState.esc(g.title)}</strong>
+          <span>${g.words.join(' • ')}</span>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="card stack-md">
+        <div class="row-between">
+          <div>
+            <h3 style="margin:0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);">🔗 روابط الدار اليومية</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">اختر 4 كلمات مترابطة ثم اضغط «تأكيد» (بدون كتابة!)</p>
+          </div>
+          <span class="badge badge-gold">${getTodayKey()}</span>
+        </div>
+
+        <div class="row-between" style="background:var(--bg-subtle);padding:8px 12px;border-radius:12px;">
+          <span class="text-xs font-bold" style="color:var(--se-navy-900);">المحاولات المتبقية: ${'❤️'.repeat(lives)}${'🤍'.repeat(4 - lives)}</span>
+          <span class="text-xs font-bold" style="color:var(--se-blue-600);">المجموعات: ${st.solved.length} / 4</span>
+        </div>
+
+        ${solvedHtml ? `<div class="stack-sm">${solvedHtml}</div>` : ''}
+
+        ${st.status === 'playing' ? `
+          <div class="conn-grid-4x4">
+            ${st.remaining.map(w => {
+              const isSel = st.selected.includes(w);
+              return `<button type="button" class="conn-tile ${isSel ? 'selected' : ''}" onclick="DarDailyGames.toggleConnWord('${DarState.esc(w)}')">${DarState.esc(w)}</button>`;
+            }).join('')}
+          </div>
+
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-primary btn-sm" style="flex:1.4;" onclick="DarDailyGames.submitConnGroup()" ${st.selected.length !== 4 ? 'disabled' : ''}>
+              ✓ تأكيد المجموعة (${st.selected.length}/4)
+            </button>
+            <button type="button" class="btn btn-soft btn-sm" onclick="DarDailyGames.shuffleConn()">🔀 خلط</button>
+            <button type="button" class="btn btn-soft btn-sm" onclick="DarDailyGames.clearConnSelection()">مسح</button>
+          </div>
+        ` : `
+          <div class="card card-compact stack-sm" style="text-align:center;background:${st.status === 'won' ? 'var(--success-100)' : 'var(--warning-100)'};">
+            <p class="font-bold text-sm" style="margin:0;">
+              ${st.status === 'won' ? `عبقري! كشفت الـ 4 مجموعات بـ ${st.mistakes} أخطاء فقط 🎉` : 'انتهت المحاولات اليوم — شاهد المجموعات الصحيحة أعلاه وحظاً أوفر غداً!'}
+            </p>
+            <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarDailyGames.shareConnWhatsapp()">
+              ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة (بدون حرق!)
+            </button>
+          </div>
+        `}
+
+        ${isAdmin ? `
+          <div style="padding-top:6px;border-top:1px dashed var(--border-strong);text-align:center;">
+            <button class="btn btn-soft btn-xs" onclick="DarDailyGames.resetTodayForAdminTest('connections')">↺ إعادة للتجربة (أدمن)</button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function toggleConnWord(word) {
+    const st = loadConnectionsState();
+    if (st.status !== 'playing') return;
+    const idx = st.selected.indexOf(word);
+    if (idx > -1) st.selected.splice(idx, 1);
+    else if (st.selected.length < 4) st.selected.push(word);
+    saveConnectionsState(st);
+    DarUI.playSound('point');
+    DarViews.Games.render();
+  }
+
+  function clearConnSelection() {
+    const st = loadConnectionsState();
+    st.selected = [];
+    saveConnectionsState(st);
+    DarViews.Games.render();
+  }
+
+  function shuffleConn() {
+    const st = loadConnectionsState();
+    st.remaining = st.remaining.slice().sort(() => Math.random() - 0.5);
+    saveConnectionsState(st);
+    DarViews.Games.render();
+  }
+
+  function submitConnGroup() {
+    const puz = getTodayConnections();
+    const st = loadConnectionsState();
+    if (st.status !== 'playing' || st.selected.length !== 4) return;
+
+    const colorMap = { green: '🟢', yellow: '🟡', blue: '🔵', purple: '🟣' };
+    const guessEmoji = st.selected.map(w => {
+      const grp = puz.groups.find(g => g.words.includes(w));
+      return grp ? colorMap[grp.color] : '⬜';
+    }).join('');
+    st.historyColors.push(guessEmoji);
+
+    const exactIdx = puz.groups.findIndex((g, idx) => !st.solved.includes(idx) && g.words.every(w => st.selected.includes(w)));
+    if (exactIdx > -1) {
+      st.solved.push(exactIdx);
+      const solvedSet = new Set(puz.groups[exactIdx].words);
+      st.remaining = st.remaining.filter(w => !solvedSet.has(w));
+      st.selected = [];
+      DarUI.playSound('correct');
+      DarUI.toast(`ممتاز! مجموعة: ${puz.groups[exactIdx].title} ✓`);
+
+      if (st.solved.length === 4) {
+        st.status = 'won';
+        const score = Math.max(200, 1000 - st.mistakes * 150);
+        markDailyDone('connections');
+        DarUI.celebrate();
+        DarAPI.saveGameScore('روابط الدار', score, `${4 - st.mistakes}/4`).catch(() => {});
+      }
+      saveConnectionsState(st);
+      DarViews.Games.render();
+      return;
+    }
+
+    // Check "One Away" (3 out of 4 right!)
+    const oneAway = puz.groups.some((g, idx) => !st.solved.includes(idx) && st.selected.filter(w => g.words.includes(w)).length === 3);
+    st.mistakes += 1;
+    DarUI.playSound('wrong');
+    if (st.mistakes >= 4) {
+      st.status = 'lost';
+      st.selected = [];
+      st.solved = [0, 1, 2, 3];
+      st.remaining = [];
+      markDailyDone('connections');
+    } else {
+      DarUI.toast(oneAway ? '🔥 قريب جداً! 3 كلمات صح وباقي واحدة بس!' : 'المجموعة غير مترابطة — حاول مرة ثانية!');
+    }
+    saveConnectionsState(st);
+    DarViews.Games.render();
+  }
+
+  function shareConnWhatsapp() {
+    const st = loadConnectionsState();
+    const streak = getStreakInfo().streak;
+    const grid = (st.historyColors || []).join('\n');
+    const msg = `🔗 روابط دار سَرَّة (${getTodayKey()})\n${st.status === 'won' ? '✅ حلّيتها!' : '❌ حظ أوفر غداً'}\n${grid}\n🔥 سلسلة التزامي: ${streak} ${streak === 1 ? 'يوم' : 'أيام'}\n${window.DAR_CONFIG.APP_URL}`;
+    DarUI.openWhatsappShare(msg);
+  }
+
+  // ================= 3) تحدي الـ 60 ثانية اليومي (3 Daily Questions, 1 Attempt) =================
+  const SPRINT_BANK = [
+    { q: 'ما هي السورة التي تُعرف بقلب القرآن؟', opts: ['البقرة', 'يس', 'الرحمن', 'الملك'], ans: 1 },
+    { q: 'في أي عام تأسست الدولة السعودية الأولى (يوم التأسيس)؟', opts: ['1727م', '1932م', '1818م', '1902م'], ans: 0 },
+    { q: 'ما هي أكبر مدينة في المملكة العربية السعودية من حيث المساحة؟', opts: ['جدة', 'الدمام', 'الرياض', 'المدينة المنورة'], ans: 2 },
+    { q: 'كم عدد أركان الإسلام؟', opts: ['4', '5', '6', '7'], ans: 1 },
+    { q: 'ما معنى المثل الشعبي «اللي ما يعرف الصقر يشويه»؟', opts: ['جهل قيمة الشيء الثمين', 'حب الصيد', 'كرم الضيافة', 'سرعة الغضب'], ans: 0 },
+    { q: 'ما هو أطول نهر في العالم؟', opts: ['الفرات', 'دجلة', 'النيل', 'الأمازون'], ans: 2 },
+    { q: 'ما هي السورة التي تعدل ثلث القرآن؟', opts: ['الفاتحة', 'الإخلاص', 'الكوثر', 'الناس'], ans: 1 },
+    { q: 'ما هي عاصمة سلطنة عُمان؟', opts: ['صلالة', 'مسقط', 'صحار', 'نزوى'], ans: 1 },
+    { q: 'في أي منطقة تقع محافظة العُلا؟', opts: ['الرياض', 'القصيم', 'المدينة المنورة', 'عسير'], ans: 2 },
+    { q: 'كم عدد أيام السنة الهجرية تقريباً؟', opts: ['354 يوماً', '365 يوماً', '340 يوماً', '360 يوماً'], ans: 0 },
+    { q: 'من هو أول الخلفاء الراشدين؟', opts: ['عمر بن الخطاب', 'أبو بكر الصديق', 'عثمان بن عفان', 'علي بن أبي طالب'], ans: 1 },
+    { q: 'ما هي أكبر قارة في العالم؟', opts: ['أفريقيا', 'أوروبا', 'آسيا', 'أمريكا الشمالية'], ans: 2 },
+    { q: 'ما اسم الشهر الهجري الذي يلي رمضان مباشرة؟', opts: ['شعبان', 'شوال', 'ذو القعدة', 'محرم'], ans: 1 },
+    { q: 'أين تقع الدرعية التاريخية؟', opts: ['شمال غرب الرياض', 'جنوب جدة', 'شرق الدمام', 'شمال أبها'], ans: 0 },
+    { q: 'ما هو أكبر كوكب في المجموعة الشمسية؟', opts: ['الأرض', 'زحل', 'المشتري', 'المريخ'], ans: 2 },
+    { q: 'بماذا تشتهر مدينة الطائف؟', opts: ['الورد الطائفي والفواكه', 'النخيل فقط', 'النفط', 'اللؤلؤ'], ans: 0 },
+    { q: 'كم عدد سور القرآن الكريم؟', opts: ['110', '112', '114', '116'], ans: 2 },
+    { q: 'ما هي أعلى قمة جبلية في السعودية؟', opts: ['جبل أحد', 'جبل السودة', 'جبل اللوز', 'جبل طويق'], ans: 1 }
+  ];
+
+  function getTodaySprintQuestions() {
+    const shuffled = seededShuffle(SPRINT_BANK, `sprint_${getTodayKey()}`);
+    return shuffled.slice(0, 3);
+  }
+
+  function loadSprintState() {
+    const key = `${userKeyPrefix()}_sprint_${getTodayKey()}`;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+      if (saved && saved.date === getTodayKey()) return saved;
+    } catch (e) {}
+    const init = { date: getTodayKey(), status: 'ready', idx: 0, correct: 0, timeLeft: 60, elapsed: 0, results: [] };
+    try { localStorage.setItem(key, JSON.stringify(init)); } catch (e) {}
+    return init;
+  }
+
+  function saveSprintState(st) {
+    try { localStorage.setItem(`${userKeyPrefix()}_sprint_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
+  }
+
+  function startSprintClockIfNeeded() {
+    if (sprintTimer) clearInterval(sprintTimer);
+    const st = loadSprintState();
+    if (st.status !== 'playing') return;
+    sprintTimer = setInterval(() => {
+      const cur = loadSprintState();
+      if (cur.status !== 'playing') { clearInterval(sprintTimer); sprintTimer = null; return; }
+      cur.timeLeft = Math.max(0, cur.timeLeft - 1);
+      cur.elapsed = 60 - cur.timeLeft;
+      if (cur.timeLeft <= 0) {
+        finishSprint(cur);
+        return;
+      }
+      saveSprintState(cur);
+      const tEl = document.getElementById('dailySprintTime');
+      if (tEl) tEl.textContent = cur.timeLeft + ' ث';
+    }, 1000);
+  }
+
+  function finishSprint(st) {
+    clearDailyTimers();
+    st.status = 'done';
+    saveSprintState(st);
+    markDailyDone('sprint');
+    const score = st.correct * 250 + (st.correct > 0 ? st.timeLeft * 5 : 0);
+    if (st.correct === 3) DarUI.celebrate();
+    if (score > 0) DarAPI.saveGameScore('تحدي 60 ثانية', score, `${st.correct}/3 في ${st.elapsed}ث`).catch(() => {});
+    DarViews.Games.render();
+  }
+
+  function startSprint() {
+    const st = loadSprintState();
+    if (st.status !== 'ready') return;
+    st.status = 'playing';
+    st.timeLeft = 60;
+    st.elapsed = 0;
+    saveSprintState(st);
+    startSprintClockIfNeeded();
+    DarViews.Games.render();
+  }
+
+  function answerSprint(choiceIdx) {
+    const st = loadSprintState();
+    if (st.status !== 'playing') return;
+    const qs = getTodaySprintQuestions();
+    const curQ = qs[st.idx];
+    if (!curQ) return;
+    const isRight = choiceIdx === curQ.ans;
+    if (isRight) {
+      st.correct += 1;
+      DarUI.playSound('correct');
+    } else {
+      DarUI.playSound('wrong');
+    }
+    st.results.push(isRight ? '✅' : '❌');
+    st.idx += 1;
+    if (st.idx >= qs.length) {
+      finishSprint(st);
+    } else {
+      saveSprintState(st);
+      DarViews.Games.render();
+    }
+  }
+
+  function renderSprint() {
+    const st = loadSprintState();
+    const qs = getTodaySprintQuestions();
+    const isAdmin = DarState.isAdmin();
+
+    if (st.status === 'ready') {
+      return `
+        <div class="card stack-md" style="text-align:center;">
+          <div style="font-size:48px;">⚡</div>
+          <h3 style="margin:0;font-size:19px;font-weight:800;color:var(--se-navy-900);">تحدي الـ 60 ثانية اليومي</h3>
+          <p class="text-sm text-muted" style="margin:0;line-height:1.7;">
+            3 أسئلة جديدة كل يوم للجميع — لديك <strong>محاولة واحدة فقط</strong> في 60 ثانية!<br/>
+            كلما جاوبت صح وأسرع، أخذت تاج اليوم 👑
+          </p>
+          <button class="btn btn-primary btn-block" style="padding:14px;font-size:15.5px;" onclick="DarDailyGames.startSprint()">
+            ⚡ ابدأ التحدي الآن!
+          </button>
+        </div>
+      `;
+    }
+
+    if (st.status === 'playing') {
+      const curQ = qs[st.idx];
+      return `
+        <div class="card stack-md">
+          <div class="row-between">
+            <span class="badge badge-navy">السؤال ${st.idx + 1} من 3</span>
+            <span class="badge badge-danger" style="font-size:13px;">⏱ <strong id="dailySprintTime">${st.timeLeft} ث</strong></span>
+          </div>
+          <h3 style="margin:4px 0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);line-height:1.55;">
+            ${DarState.esc(curQ.q)}
+          </h3>
+          <div class="stack-sm">
+            ${curQ.opts.map((opt, idx) => `
+              <button type="button" class="btn btn-soft btn-block" style="justify-content:flex-start;padding:13px 15px;font-size:14.5px;text-align:right;" onclick="DarDailyGames.answerSprint(${idx})">
+                <span class="badge badge-navy" style="min-width:24px;justify-content:center;">${idx + 1}</span>
+                <span>${DarState.esc(opt)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="card stack-md" style="text-align:center;">
+        <div style="font-size:48px;">${st.correct === 3 ? '👑' : st.correct >= 2 ? '🎉' : '💪'}</div>
+        <h3 style="margin:0;font-size:19px;font-weight:800;color:var(--se-navy-900);">
+          نتيجتك اليوم: ${st.correct} من 3
+        </h3>
+        <p class="text-sm text-muted" style="margin:0;">
+          ${st.results.join('  ')} • الوقت: <strong>${st.elapsed} ثانية</strong>
+        </p>
+        <button class="btn btn-whatsapp btn-block" onclick="DarDailyGames.shareSprintWhatsapp()">
+          ${DarIcons.get('whatsapp', 16)} شارك نتيجتك في قروب العائلة
+        </button>
+        ${isAdmin ? `<button class="btn btn-soft btn-xs" onclick="DarDailyGames.resetTodayForAdminTest('sprint')">↺ إعادة للتجربة (أدمن)</button>` : ''}
+      </div>
+    `;
+  }
+
+  function shareSprintWhatsapp() {
+    const st = loadSprintState();
+    const streak = getStreakInfo().streak;
+    const msg = `⚡ تحدي الـ 60 ثانية — دار سَرَّة (${getTodayKey()})\nالنتيجة: ${st.correct}/3 ${st.results.join('')}\n⏱ الوقت: ${st.elapsed} ثانية\n🔥 سلسلة التزامي: ${streak} ${streak === 1 ? 'يوم' : 'أيام'}\n${window.DAR_CONFIG.APP_URL}`;
+    DarUI.openWhatsappShare(msg);
+  }
+
+  // ================= 4) ذاكرة اليوم (Daily Seeded 12-Card Memory Match) =================
+  const MEMORY_SETS = [
+    ['☕', '🌴', '🐪', '🏰', '🌙', '🦅'],
+    ['🌹', '🎁', '🏆', '💎', '⭐', '🍉'],
+    ['🍯', '🫖', '🧭', '⛺', '🌅', '🦁']
+  ];
+
+  function loadMemoryState() {
+    const key = `${userKeyPrefix()}_memory_${getTodayKey()}`;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+      if (saved && saved.date === getTodayKey() && Array.isArray(saved.deck) && saved.deck.length === 12) return saved;
+    } catch (e) {}
+    const icons = MEMORY_SETS[Math.abs(dayIndex()) % MEMORY_SETS.length];
+    const deck = seededShuffle(icons.concat(icons), `mem_${getTodayKey()}`);
+    const init = { date: getTodayKey(), deck, matched: [], flipped: [], flips: 0, seconds: 0, started: false, status: 'playing' };
+    try { localStorage.setItem(key, JSON.stringify(init)); } catch (e) {}
+    return init;
+  }
+
+  function saveMemoryState(st) {
+    try { localStorage.setItem(`${userKeyPrefix()}_memory_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
+  }
+
+  function startMemoryClockIfNeeded() {
+    if (memTimer) clearInterval(memTimer);
+    const st = loadMemoryState();
+    if (st.status !== 'playing' || !st.started) return;
+    memTimer = setInterval(() => {
+      const cur = loadMemoryState();
+      if (cur.status !== 'playing') { clearInterval(memTimer); memTimer = null; return; }
+      cur.seconds = (cur.seconds || 0) + 1;
+      saveMemoryState(cur);
+      const el = document.getElementById('dailyMemTimer');
+      if (el) el.textContent = formatSec(cur.seconds);
+    }, 1000);
+  }
+
+  function flipMemoryCard(idx) {
+    if (memLock) return;
+    const st = loadMemoryState();
+    if (st.status !== 'playing') return;
+    if (st.matched.includes(idx) || st.flipped.includes(idx)) return;
+
+    if (!st.started) {
+      st.started = true;
+      saveMemoryState(st);
+      startMemoryClockIfNeeded();
+    }
+
+    st.flipped.push(idx);
+    if (st.flipped.length < 2) {
+      saveMemoryState(st);
+      DarUI.playSound('point');
+      DarViews.Games.render();
+      return;
+    }
+
+    st.flips += 1;
+    const [a, b] = st.flipped;
+    if (st.deck[a] === st.deck[b]) {
+      st.matched.push(a, b);
+      st.flipped = [];
+      DarUI.playSound('correct');
+      if (st.matched.length === 12) {
+        st.status = 'won';
+        clearDailyTimers();
+        const score = Math.max(150, 1000 - st.flips * 28 - st.seconds * 4);
+        markDailyDone('memory');
+        DarUI.celebrate();
+        DarAPI.saveGameScore('ذاكرة اليوم', score, `${st.flips} قلبة • ${formatSec(st.seconds)}`).catch(() => {});
+      }
+      saveMemoryState(st);
+      DarViews.Games.render();
+    } else {
+      saveMemoryState(st);
+      memLock = true;
+      DarViews.Games.render();
+      setTimeout(() => {
+        const cur = loadMemoryState();
+        cur.flipped = [];
+        saveMemoryState(cur);
+        memLock = false;
+        DarViews.Games.render();
+      }, 680);
+    }
+  }
+
+  function renderMemory() {
+    const st = loadMemoryState();
+    const isAdmin = DarState.isAdmin();
+
+    return `
+      <div class="card stack-md">
+        <div class="row-between">
+          <div>
+            <h3 style="margin:0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);">🃏 ذاكرة اليوم (12 بطاقة)</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">نفس الترتيب لكل العائلة اليوم — اكشف الأزواج بأقل قلبات!</p>
+          </div>
+          <span class="badge badge-gold">${getTodayKey()}</span>
+        </div>
+
+        <div class="row-between" style="background:var(--bg-subtle);padding:9px 12px;border-radius:12px;">
+          <span class="text-xs font-bold" style="color:var(--se-navy-900);">القلبات: <strong>${st.flips}</strong></span>
+          <span class="text-xs font-bold" style="color:var(--se-blue-600);">⏱ <strong id="dailyMemTimer">${formatSec(st.seconds)}</strong></span>
+          <span class="text-xs font-bold" style="color:var(--success-700);">الأزواج: ${st.matched.length / 2}/6</span>
+        </div>
+
+        <div class="mem-grid-4x3">
+          ${st.deck.map((ico, idx) => {
+            const isMatched = st.matched.includes(idx);
+            const isOpen = isMatched || st.flipped.includes(idx);
+            return `
+              <button type="button" class="mem-card ${isOpen ? 'open' : ''} ${isMatched ? 'matched' : ''}" onclick="DarDailyGames.flipMemoryCard(${idx})">
+                <span>${isOpen ? ico : '✦'}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        ${st.status === 'won' ? `
+          <div class="card card-compact stack-sm" style="text-align:center;background:var(--success-100);border-color:#A7F3D0;">
+            <p class="font-bold text-sm" style="margin:0;color:var(--success-700);">
+              ذاكرة حديدية! أنهيتها في ${st.flips} قلبة و${formatSec(st.seconds)} 🏆
+            </p>
+            <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarDailyGames.shareMemoryWhatsapp()">
+              ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة
+            </button>
+          </div>
+        ` : ''}
+
+        ${isAdmin ? `
+          <div style="padding-top:6px;border-top:1px dashed var(--border-strong);text-align:center;">
+            <button class="btn btn-soft btn-xs" onclick="DarDailyGames.resetTodayForAdminTest('memory')">↺ إعادة للتجربة (أدمن)</button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function shareMemoryWhatsapp() {
+    const st = loadMemoryState();
+    const streak = getStreakInfo().streak;
+    const msg = `🃏 ذاكرة اليوم — دار سَرَّة (${getTodayKey()})\n✅ كشفت كل الأزواج!\n• القلبات: ${st.flips} قلبة\n• الوقت: ${formatSec(st.seconds)}\n🔥 سلسلة التزامي: ${streak} ${streak === 1 ? 'يوم' : 'أيام'}\n${window.DAR_CONFIG.APP_URL}`;
+    DarUI.openWhatsappShare(msg);
+  }
+
+  // ================= Hub Section HTML (Injected at Top of Games Hub) =================
+  function renderDailyHubSection() {
+    const unlocked = canAccessDaily();
+    const livePublic = isPublicLive();
+    const isAdmin = DarState.isAdmin();
+    const streakInfo = getStreakInfo();
+    const done = streakInfo.doneToday || {};
+
+    const badgeFor = (id) => {
+      if (!unlocked) return '<span class="badge" style="background:rgba(0,0,0,0.34);color:#FDE68A;white-space:nowrap;">⏳ قريباً</span>';
+      if (done[id]) return '<span class="badge badge-success" style="white-space:nowrap;">✅ أُنجز اليوم</span>';
+      return '<span class="badge" style="background:rgba(255,255,255,0.2);color:#FFFFFF;white-space:nowrap;">العب الآن</span>';
+    };
+
+    return `
+      <section class="games-section-box" style="border-color:rgba(245,158,11,0.45);background:linear-gradient(180deg,#FFFDF7 0%,#FFFFFF 100%);">
+        <div class="games-section-head">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <h3 class="section-title">🔥 تحديات اليوم</h3>
+            <span class="badge badge-gold" style="font-size:11px;">مرة باليوم</span>
+          </div>
+          ${isAdmin && !livePublic
+            ? '<span class="badge badge-navy" style="font-size:10.5px;">👑 وضع التجربة (أنت فقط)</span>'
+            : streakInfo.streak > 0
+              ? `<span class="badge badge-success" style="font-size:11px;">🔥 التزام ${streakInfo.streak} ${streakInfo.streak === 1 ? 'يوم' : 'أيام'}</span>`
+              : '<span class="badge badge-gold" style="font-size:10.5px;">تتجدد 12 ص</span>'}
+        </div>
+
+        <div class="game-hub-grid">
+          <button class="game-cover ${!unlocked ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#001F5E 0%,#0077C8 100%);" onclick="DarViews.Games.openGame('daily_puzzle')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">بازل 3×3</span>
+              ${badgeFor('puzzle')}
+            </div>
+            <div>
+              <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:700;">🧩 بازل اليوم</h3>
+              <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">ركّب صورة اليوم بأقل حركات</p>
+            </div>
+          </button>
+
+          <button class="game-cover ${!unlocked ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#0F766E 0%,#0D9488 100%);" onclick="DarViews.Games.openGame('daily_connections')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">4 مجموعات</span>
+              ${badgeFor('connections')}
+            </div>
+            <div>
+              <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:700;">🔗 روابط الدار</h3>
+              <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">جمّع 16 كلمة في 4 مجموعات</p>
+            </div>
+          </button>
+
+          <button class="game-cover ${!unlocked ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#92400E 0%,#D97706 100%);" onclick="DarViews.Games.openGame('daily_sprint')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">3 أسئلة</span>
+              ${badgeFor('sprint')}
+            </div>
+            <div>
+              <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:700;">⚡ تحدي 60 ثانية</h3>
+              <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">محاولة واحدة يومياً للجميع</p>
+            </div>
+          </button>
+
+          <button class="game-cover ${!unlocked ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#3730A3 0%,#6366F1 100%);" onclick="DarViews.Games.openGame('daily_memory')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">12 بطاقة</span>
+              ${badgeFor('memory')}
+            </div>
+            <div>
+              <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:700;">🃏 ذاكرة اليوم</h3>
+              <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">نفس الترتيب لكل العائلة اليوم</p>
+            </div>
+          </button>
+        </div>
+      </section>
+    `;
+  }
+
+  return {
+    isPublicLive,
+    canAccessDaily,
+    getStreakInfo,
+    markDailyDone,
+    clearDailyTimers,
+    resetTodayForAdminTest,
+    renderDailyHubSection,
+    renderPuzzle,
+    startPuzzleClockIfNeeded,
+    tapPuzzleTile,
+    peekPuzzle,
+    sharePuzzleWhatsapp,
+    openPuzzleAlbumSheet,
+    onPuzzleFilePick,
+    addFamilyPuzzlePhoto,
+    pinPuzzlePhoto,
+    deletePuzzlePhoto,
+    renderConnections,
+    toggleConnWord,
+    clearConnSelection,
+    shuffleConn,
+    submitConnGroup,
+    shareConnWhatsapp,
+    renderSprint,
+    startSprintClockIfNeeded,
+    startSprint,
+    answerSprint,
+    shareSprintWhatsapp,
+    renderMemory,
+    startMemoryClockIfNeeded,
+    flipMemoryCard,
+    shareMemoryWhatsapp
+  };
+})();

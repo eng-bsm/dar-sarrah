@@ -4,6 +4,19 @@
 window.DarViews = window.DarViews || {};
 
 window.DarViews.Admin = (function () {
+  let engageOffsetDays = 0;
+
+  function formatDurationBrief(totalSec) {
+    const s = Math.max(0, Math.round(Number(totalSec || 0)));
+    if (s < 60) return `${s} ث`;
+    const m = Math.floor(s / 60);
+    const remS = s % 60;
+    if (m < 60) return remS >= 10 ? `${m} د ${remS} ث` : `${m} دقيقة`;
+    const h = Math.floor(m / 60);
+    const remM = m % 60;
+    return remM > 0 ? `${h} س ${remM} د` : `${h} ساعة`;
+  }
+
   function render() {
     const el = document.getElementById('view-more');
     if (!el || !DarState.state.currentUser) return;
@@ -92,6 +105,14 @@ window.DarViews.Admin = (function () {
     const members = DarState.state.data.members || [];
     const coord = DarState.getCoordinatorName();
     const supaCfg = DarState.getSupabaseConfig();
+    const dailyPublic = window.DarDailyGames ? DarDailyGames.isPublicLive() : false;
+
+    const engDateKey = DarAPI.getSaudiDateKey ? DarAPI.getSaudiDateKey(engageOffsetDays) : new Date().toISOString().slice(0, 10);
+    const engRows = DarAPI.getDailyEngagementReport ? DarAPI.getDailyEngagementReport(engDateKey) : [];
+    const engActiveNames = new Set(engRows.map(r => r.memberName));
+    const engInactive = members.filter(m => !engActiveNames.has(m.name));
+    const engTotalVisits = engRows.reduce((s, r) => s + r.visits, 0);
+    const engTotalSec = engRows.reduce((s, r) => s + r.seconds, 0);
 
     el.innerHTML = `
       ${profileCard}
@@ -117,6 +138,90 @@ window.DarViews.Admin = (function () {
                 </div>
               </div>
             `).join('')}
+      </section>
+
+      <!-- 1.5 إحصائيات تفاعل الأعضاء اليومية (خاص بالأدمن) -->
+      <section class="card stack-md">
+        <div class="row-between">
+          <div>
+            <h3 class="section-title">📊 تفاعل الأعضاء اليومي</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">عدد مرات الدخول والمدة المقضية (${engDateKey})</p>
+          </div>
+          <div style="display:flex;gap:4px;">
+            <button class="btn ${engageOffsetDays === 0 ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setEngagementOffset(0)">اليوم</button>
+            <button class="btn ${engageOffsetDays === -1 ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setEngagementOffset(-1)">أمس</button>
+          </div>
+        </div>
+
+        <div class="grid-3" style="gap:8px;text-align:center;">
+          <div class="hosp-row" style="flex-direction:column;gap:2px;padding:10px 6px;">
+            <strong style="font-size:18px;color:var(--se-navy-900);">${engRows.length}</strong>
+            <span class="text-xs text-muted">عضو نشط</span>
+          </div>
+          <div class="hosp-row" style="flex-direction:column;gap:2px;padding:10px 6px;">
+            <strong style="font-size:18px;color:var(--se-blue-600);">${engTotalVisits}</strong>
+            <span class="text-xs text-muted">مرة دخول</span>
+          </div>
+          <div class="hosp-row" style="flex-direction:column;gap:2px;padding:10px 6px;">
+            <strong style="font-size:16px;color:var(--success-700);">${formatDurationBrief(engTotalSec)}</strong>
+            <span class="text-xs text-muted">إجمالي المدة</span>
+          </div>
+        </div>
+
+        ${engRows.length === 0
+          ? `<div class="calm-empty-line">لا توجد زيارات مسجلة بتاريخ ${engDateKey} بعد (يبدأ الرصد التلقائي من الآن ✓)</div>`
+          : `<div class="stack-sm">
+               ${engRows.map((r, i) => `
+                 <div class="hosp-row" style="gap:8px;">
+                   <div style="min-width:0;flex:1;">
+                     <div class="font-bold text-sm" style="color:var(--se-navy-900);">
+                       ${i + 1}. ${DarState.esc(r.memberName)}
+                     </div>
+                     <div class="text-xs text-muted">
+                       آخر تواجد: ${DarState.formatRelativeAr(r.lastSeen) || 'اليوم'} • الأكثر زيارة: ${DarApp.getTabLabelAr ? DarState.esc(DarApp.getTabLabelAr(r.topTab)) : DarState.esc(r.topTab)}
+                     </div>
+                   </div>
+                   <div style="text-align:left;flex-shrink:0;">
+                     <div class="badge badge-navy" style="font-size:11px;">${r.visits} ${r.visits === 1 ? 'دخول' : 'مرات'}</div>
+                     <div class="text-xs font-bold" style="color:var(--success-700);margin-top:3px;">⏱ ${formatDurationBrief(r.seconds)}</div>
+                   </div>
+                 </div>
+               `).join('')}
+             </div>`}
+
+        ${engInactive.length ? `
+          <details class="text-xs text-muted">
+            <summary style="cursor:pointer;font-weight:700;">⚪ لم يدخلوا في هذا اليوم (${engInactive.length})</summary>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+              ${engInactive.map(m => `<span class="offline-member-chip">${DarState.esc(m.name)}</span>`).join('')}
+            </div>
+          </details>
+        ` : ''}
+
+        <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Admin.shareEngagementWhatsapp()">
+          ${DarIcons.get('whatsapp', 15)} إرسال تقرير التفاعل للواتساب الآن
+        </button>
+      </section>
+
+      <!-- 1.8 إدارة قسم تحديات اليوم وصور البازل -->
+      <section class="card stack-sm">
+        <div class="row-between">
+          <div>
+            <h3 class="section-title">🔥 تحديات اليوم وبازل الصور</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">
+              الحالة الحالية: <strong>${dailyPublic ? '🚀 مُطلقة لجميع الأعضاء' : '🔒 قريباً للأعضاء (مفتوحة لك للتجربة فقط)'}</strong>
+            </p>
+          </div>
+          <span class="badge ${dailyPublic ? 'badge-success' : 'badge-gold'}">${dailyPublic ? 'مفتوح' : 'قريباً'}</span>
+        </div>
+        <div class="grid-2" style="gap:8px;">
+          <button class="btn ${dailyPublic ? 'btn-soft' : 'btn-success'} btn-sm" onclick="DarViews.Admin.toggleDailyGamesPublic()">
+            ${dailyPublic ? '🔒 إعادة لوضع قريباً' : '🚀 إطلاقها للجميع'}
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="DarDailyGames.openPuzzleAlbumSheet()">
+            📸 صور العائلة للبازل
+          </button>
+        </div>
       </section>
 
       <!-- 2. تخصيص هوية BSM Ai والمنصة -->
@@ -514,6 +619,36 @@ window.DarViews.Admin = (function () {
     });
   }
 
+  function setEngagementOffset(days) {
+    engageOffsetDays = Number(days || 0);
+    render();
+  }
+
+  function shareEngagementWhatsapp() {
+    const dateKey = DarAPI.getSaudiDateKey ? DarAPI.getSaudiDateKey(engageOffsetDays) : new Date().toISOString().slice(0, 10);
+    const rows = DarAPI.getDailyEngagementReport ? DarAPI.getDailyEngagementReport(dateKey) : [];
+    const totalVisits = rows.reduce((s, r) => s + r.visits, 0);
+    const totalSec = rows.reduce((s, r) => s + r.seconds, 0);
+    const lines = rows.map((r, i) => `${i + 1}. ${r.memberName}: ${r.visits} دخول • ${formatDurationBrief(r.seconds)}`);
+    const msg = [
+      `📊 تقرير تفاعل دار سَرَّة (${dateKey})`,
+      `• الأعضاء النشطون: ${rows.length} عضو`,
+      `• إجمالي الدخول: ${totalVisits} مرة • إجمالي المدة: ${formatDurationBrief(totalSec)}`,
+      lines.length ? `\nالتفاصيل:\n${lines.join('\n')}` : '\nلا توجد زيارات مسجلة في هذا اليوم بعد.'
+    ].join('\n');
+    DarUI.openWhatsappShare(msg);
+  }
+
+  async function toggleDailyGamesPublic() {
+    if (!DarState.isAdmin()) return;
+    const isCurrentlyLive = window.DarDailyGames && DarDailyGames.isPublicLive();
+    const nextVal = isCurrentlyLive ? 'preview' : 'live';
+    await DarAPI.saveSettings({ 'حالة_التحديات_اليومية': nextVal });
+    DarUI.toast(nextVal === 'live' ? '🚀 تم إطلاق تحديات اليوم لجميع الأعضاء!' : '🔒 تم إرجاع تحديات اليوم لوضع «قريباً» (للتجربة)');
+    render();
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
   return {
     render,
     uploadBsmAvatar,
@@ -523,6 +658,9 @@ window.DarViews.Admin = (function () {
     saveMemberEdit,
     connectSupabase,
     exportCsv,
-    openWrappedSheet
+    openWrappedSheet,
+    setEngagementOffset,
+    shareEngagementWhatsapp,
+    toggleDailyGamesPublic
   };
 })();

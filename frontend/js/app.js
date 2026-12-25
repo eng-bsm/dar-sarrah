@@ -132,6 +132,7 @@ window.DarApp = (function () {
       () => handlePresenceSync()
     );
     startExpiryWatcher();
+    startEngagementTracker();
   }
 
   function getTabLabelAr(tab) {
@@ -249,11 +250,53 @@ window.DarApp = (function () {
     }, 60000);
   }
 
+  let engageInterval = null;
+  let lastEngageTick = Date.now();
+
+  function flushEngagement(addVisit = 0) {
+    if (!DarState.state.currentUser) return;
+    const now = Date.now();
+    const elapsed = document.visibilityState === 'hidden' ? 0 : Math.min(90, Math.max(0, Math.round((now - lastEngageTick) / 1000)));
+    lastEngageTick = now;
+    if (addVisit > 0 || elapsed >= 5) {
+      DarAPI.recordDailyEngagement({ addVisit, addSeconds: elapsed, activeTab: DarState.state.activeTab || 'home' });
+    }
+  }
+
+  function startEngagementTracker() {
+    stopEngagementTracker();
+    lastEngageTick = Date.now();
+    const user = DarState.state.currentUser;
+    if (!user) return;
+    let shouldAddVisit = 1;
+    try {
+      const visitKey = `darVisitAt_${user.name}`;
+      const lastV = Number(sessionStorage.getItem(visitKey) || 0);
+      if (Date.now() - lastV < 5 * 60 * 1000) shouldAddVisit = 0;
+      else sessionStorage.setItem(visitKey, String(Date.now()));
+    } catch (e) {}
+    DarAPI.recordDailyEngagement({ addVisit: shouldAddVisit, addSeconds: 1, activeTab: DarState.state.activeTab || 'home' });
+
+    engageInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') flushEngagement(0);
+    }, 45000);
+  }
+
+  function stopEngagementTracker() {
+    if (engageInterval) { clearInterval(engageInterval); engageInterval = null; }
+  }
+
   function handleRealtimeEvent(table, payload) {
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
     const ev = payload && payload.eventType;
     const row = payload && payload.new ? payload.new : null;
     const oldRow = payload && payload.old ? payload.old : null;
+
+    // Silently ignore per-member daily engagement heartbeats so they never trigger refreshes
+    if (table === 'app_settings' && row && String(row.key || '').startsWith('stat_')) {
+      DarState.state.data.settings[row.key] = row.value;
+      return;
+    }
 
     // Never pop banners for game_scores — those live quietly in the News Ticker & Bell!
     if (table === 'mom_requests' && row) {
@@ -555,6 +598,8 @@ window.DarApp = (function () {
   }
 
   function logout() {
+    flushEngagement(0);
+    stopEngagementTracker();
     if (expiryInterval) { clearInterval(expiryInterval); expiryInterval = null; }
     DarAPI.unsubscribeRealtime();
     DarState.saveSession(null);
@@ -566,8 +611,17 @@ window.DarApp = (function () {
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && DarState.state.currentUser) {
+    if (!DarState.state.currentUser) return;
+    if (document.visibilityState === 'visible') {
+      lastEngageTick = Date.now();
       DarAPI.updatePresenceTab(DarState.state.activeTab || 'home');
+    } else {
+      const now = Date.now();
+      const elapsed = Math.min(90, Math.max(0, Math.round((now - lastEngageTick) / 1000)));
+      lastEngageTick = now;
+      if (elapsed >= 3) {
+        DarAPI.recordDailyEngagement({ addVisit: 0, addSeconds: elapsed, activeTab: DarState.state.activeTab || 'home' });
+      }
     }
   });
 
