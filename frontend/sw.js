@@ -1,6 +1,6 @@
 /**
- * دار سَرَّة — Lightweight Service Worker for App-Like Mobile Notifications
- * Never caches API/HTML aggressively so updates arrive immediately.
+ * دار سَرَّة — Lightweight Service Worker for App-Like Notifications & Always-Fresh Updates
+ * Navigation requests always revalidate with the network first so Home Screen launches never get stuck on old versions.
  */
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -8,6 +8,15 @@ self.addEventListener('install', () => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.mode === 'navigate' || req.url.includes('version.json')) {
+    event.respondWith(
+      fetch(new Request(req, { cache: 'no-cache' })).catch(() => fetch(req))
+    );
+  }
 });
 
 self.addEventListener('notificationclick', event => {

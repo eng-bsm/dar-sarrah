@@ -408,13 +408,22 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v20');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v21');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
         }
       });
     } catch (e) {}
+  }
+
+  function isUserBusyForAutoUpdate() {
+    if (isActivelyPlayingGame()) return true;
+    const sheet = document.getElementById('bottomSheetBackdrop');
+    if (sheet && sheet.classList.contains('open')) return true;
+    const active = document.activeElement;
+    if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return true;
+    return false;
   }
 
   function renderAppUpdateBanner(info) {
@@ -428,7 +437,7 @@ window.DarApp = (function () {
           <div style="font-size:13px;font-weight:800;line-height:1.3;">✨ يتوفر تحديث جديد لدار سَرَّة (${DarState.esc(lbl)})</div>
           <div style="font-size:11px;color:rgba(255,255,255,0.88);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${DarState.esc(notes)}</div>
         </div>
-        <button type="button" class="app-update-btn" onclick="DarApp.applyAppUpdate('${DarState.esc(info.version)}')">🔄 تحديث الآن</button>
+        <button type="button" class="app-update-btn" onclick="DarApp.applyAppUpdate('${DarState.esc(info.version)}','${DarState.esc(lbl)}')">🔄 تحديث الآن</button>
       </div>
     `;
   }
@@ -440,14 +449,25 @@ window.DarApp = (function () {
       const remote = await res.json();
       const current = (window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION) || '';
       if (remote && remote.version && current && remote.version !== current) {
+        const lbl = remote.label || remote.version;
+        let lastTried = '';
+        try { lastTried = sessionStorage.getItem('darAutoUpdTried') || ''; } catch (e) {}
+
+        // Zero-touch automatic update when user is not mid-game or typing!
+        if (manual || (!isUserBusyForAutoUpdate() && lastTried !== remote.version)) {
+          try {
+            sessionStorage.setItem('darAutoUpdTried', remote.version);
+            sessionStorage.setItem('darJustUpdatedLabel', lbl);
+          } catch (e) {}
+          await applyAppUpdate(remote.version, lbl);
+          return true;
+        }
+
+        // Fallback banner only if user is currently busy playing/typing
         const isFirstNotice = detectedUpdateVersion !== remote.version;
         detectedUpdateVersion = remote.version;
         renderAppUpdateBanner(remote);
-        if (isFirstNotice) {
-          DarUI.playSound('point');
-          sendBrowserNotification('✨ تحديث جديد لدار سَرَّة', `الإصدار ${remote.label || remote.version} جاهز — افتح التطبيق واضغط تحديث الآن`, { tab: 'home' });
-        }
-        if (manual) DarUI.toast(`يتوفر إصدار جديد (${remote.label || remote.version}) — اضغط «تحديث الآن» بالأعلى!`);
+        if (isFirstNotice) DarUI.playSound('point');
         return true;
       }
       if (manual) {
@@ -460,9 +480,10 @@ window.DarApp = (function () {
     }
   }
 
-  async function applyAppUpdate(targetVersion) {
-    DarUI.toast('جاري تحميل أحدث نسخة من دار سَرَّة...');
+  async function applyAppUpdate(targetVersion, targetLabel) {
+    DarUI.toast(`جاري التحديث التلقائي إلى ${targetLabel || 'أحدث إصدار'}...`);
     try {
+      if (targetLabel) sessionStorage.setItem('darJustUpdatedLabel', targetLabel);
       if (swReg && typeof swReg.update === 'function') await swReg.update();
       if ('caches' in window) {
         const keys = await caches.keys();
@@ -862,6 +883,14 @@ window.DarApp = (function () {
         applyBranding();
       } catch (e) {}
     }
+
+    try {
+      const updatedLbl = sessionStorage.getItem('darJustUpdatedLabel');
+      if (updatedLbl) {
+        sessionStorage.removeItem('darJustUpdatedLabel');
+        setTimeout(() => DarUI.toast(`✨ تم تحديث دار سَرَّة تلقائياً إلى ${updatedLbl} ✓`), 500);
+      }
+    } catch (e) {}
 
     checkAppUpdate(false);
     if (updateCheckInterval) clearInterval(updateCheckInterval);
