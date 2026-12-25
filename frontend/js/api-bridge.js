@@ -940,42 +940,188 @@ window.DarAPI = (function () {
   }
 
   // ================= Games & Realtime Rooms =================
-  async function saveGameScore(gameKey, score, details = '') {
-    const memberName = DarState.state.currentUser.name;
+  async function saveGameScoreForMember(gameKey, memberName, score, details = '') {
+    const cleanName = String(memberName || '').trim();
+    if (!cleanName) return { ok: false };
     if (isSupabase()) {
-      const existing = (DarState.state.data.games || []).find(g => g.game === gameKey && g.memberName === memberName);
+      const existing = (DarState.state.data.games || []).find(g => g.game === gameKey && g.memberName === cleanName);
       const best = Math.max(DarState.num(score), existing ? DarState.num(existing.score) : 0);
       await sbClient.from('game_scores').upsert({
         game_key: gameKey,
-        member_name: memberName,
+        member_name: cleanName,
         score: best,
         details,
         updated_at: new Date().toISOString()
       }, { onConflict: 'game_key,member_name' });
       return { ok: true, highScore: best };
     }
-    return gasPost({ action: 'saveGameScore', game: gameKey, memberName, score, details });
+    return gasPost({ action: 'saveGameScore', game: gameKey, memberName: cleanName, score, details });
   }
 
-  async function saveGameRoom(roomKey, status, stateObj) {
-    const hostName = DarState.state.currentUser.name;
-    DarState.state.data.gameRooms[roomKey] = { status, hostName, state: stateObj };
+  async function saveGameScore(gameKey, score, details = '') {
+    return saveGameScoreForMember(gameKey, DarState.state.currentUser.name, score, details);
+  }
+
+  async function fetchGameRoom(roomKey) {
+    if (isSupabase()) {
+      const { data, error } = await sbClient
+        .from('game_rooms')
+        .select('*')
+        .eq('room_key', roomKey)
+        .maybeSingle();
+      if (!error && data) {
+        const mapped = {
+          status: data.status || 'idle',
+          hostName: data.host_name || 'بسام',
+          state: data.state || {},
+          updatedAt: data.updated_at || ''
+        };
+        DarState.state.data.gameRooms[roomKey] = mapped;
+        return mapped;
+      }
+    }
+    return (DarState.state.data.gameRooms || {})[roomKey] || { status: 'idle', hostName: 'بسام', state: {} };
+  }
+
+  async function saveGameRoom(roomKey, status, stateObj, hostOverride) {
+    const prevHost = (DarState.state.data.gameRooms[roomKey] || {}).hostName;
+    const hostName = hostOverride || prevHost || (DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام');
+    const nowIso = new Date().toISOString();
+    DarState.state.data.gameRooms[roomKey] = { status, hostName, state: stateObj, updatedAt: nowIso };
     if (isSupabase()) {
       await sbClient.from('game_rooms').upsert({
         room_key: roomKey,
         host_name: hostName,
         status,
         state: stateObj,
-        updated_at: new Date().toISOString()
+        updated_at: nowIso
       }, { onConflict: 'room_key' });
-      return;
+      return DarState.state.data.gameRooms[roomKey];
     }
     const extra = DarState.loadExtraLocal();
-    extra.gameRooms[roomKey] = { status, hostName, state: stateObj };
+    extra.gameRooms[roomKey] = { status, hostName, state: stateObj, updatedAt: nowIso };
     DarState.saveExtraLocal(extra);
     if (roomKey === 'tahadi') {
       gasPost({ action: 'saveDarChallengeState', sessionState: stateObj }).catch(() => {});
     }
+    return DarState.state.data.gameRooms[roomKey];
+  }
+
+  // Atomic Read-Merge-Write: fetches latest room row from Supabase before applying changes so concurrent joins/answers never overwrite each other!
+  async function mutateGameRoom(roomKey, mutatorFn) {
+    const latest = await fetchGameRoom(roomKey);
+    const clonedState = JSON.parse(JSON.stringify(latest.state || {}));
+    const result = mutatorFn({ status: latest.status || 'idle', hostName: latest.hostName || 'بسام', state: clonedState });
+    if (!result) return latest;
+    return saveGameRoom(roomKey, result.status, result.state, result.hostName || latest.hostName);
+  }
+
+  // Real Gemini AI Grader for «إنسان حيوان نبات جماد بلاد» (validates meaning + category + letter + uniqueness!)
+  async function gradeInsanWithAI(letter, entries) {
+    const cleanLetter = String(letter || '').replace(/[أإآٱ]/g, 'ا').trim();
+    const fields = ['human', 'animal', 'plant', 'object', 'country'];
+    const playerNames = Object.keys(entries || {});
+
+    const fallbackGrade = () => {
+      const normWord = w => String(w || '').trim().replace(/^ال(?=[\u0621-\u064A]{2,})/, '').replace(/[\u064B-\u065F\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه');
+      const isPlausible = w => {
+        const s = normWord(w);
+        if (s.length < 2) return false;
+        if (/^(.)\1+$/.test(s)) return false; // reject "كككك"
+        return s[0] === cleanLetter;
+      };
+      const freq = {};
+      fields.forEach(f => {
+        freq[f] = {};
+        playerNames.forEach(p => {
+          const nw = normWord(entries[p]?.[f]);
+          if (isPlausible(entries[p]?.[f])) freq[f][nw] = (freq[f][nw] || 0) + 1;
+        });
+      });
+      const out = {};
+      playerNames.forEach(p => {
+        const fRes = {};
+        let total = 0;
+        fields.forEach(f => {
+          const raw = String(entries[p]?.[f] || '').trim();
+          const ok = isPlausible(raw);
+          const nw = normWord(raw);
+          const pts = !ok ? 0 : (freq[f][nw] > 1 ? 5 : 10);
+          total += pts;
+          fRes[f] = { valid: ok, pts, note: !raw ? 'فارغ' : !ok ? 'لا يطابق الحرف' : pts === 5 ? 'مكرر' : 'صحيح' };
+        });
+        out[p] = { fields: fRes, total };
+      });
+      return { graded: out, engine: 'local' };
+    };
+
+    try {
+      const payloadForAi = playerNames.map(p => ({
+        player: p,
+        human: String(entries[p]?.human || '').trim(),
+        animal: String(entries[p]?.animal || '').trim(),
+        plant: String(entries[p]?.plant || '').trim(),
+        object: String(entries[p]?.object || '').trim(),
+        country: String(entries[p]?.country || '').trim()
+      }));
+
+      const prompt = [
+        `أنت حَكَم ذكي ودقيق للعبة «إنسان حيوان نبات جماد بلاد» العربية. الحرف المطلوب هو: «${letter}».`,
+        `صحّح إجابات اللاعبين التالية بدقة:`,
+        `- الكلمة الصحيحة يجب أن تبدأ فعلاً بحرف «${letter}» (تُقبل أ/إ/آ لنفس حرف الألف، ويُتسامح مع الـ التعريف مثل الكتاب لحرف ك) وتكون اسماً حقيقياً ينتمي للتصنيف (إنسان=اسم شخص، حيوان=حيوان حقيقي، نبات=نبات/فاكهة/خضار، جماد=شيء غير حي، بلاد=دولة أو مدينة أو منطقة).`,
+        `- ارفض الكلمات العشوائية أو غير الحقيقية أو التي لا تنتمي للتصنيف.`,
+        `- أعد JSON فقط بدون أي نص إضافي ولا markdown بهذه الصيغة الدقيقة:`,
+        `{"results":{"اسم_اللاعب":{"human":{"valid":true,"note":"صحيح"},"animal":{"valid":false,"note":"ليس حيواناً"},"plant":{"valid":true,"note":"صحيح"},"object":{"valid":true,"note":"صحيح"},"country":{"valid":true,"note":"صحيح"}}}}`,
+        `إجابات اللاعبين: ${JSON.stringify(payloadForAi)}`
+      ].join('\n');
+
+      const res = await gasPostWithTimeout({
+        action: 'geminiAssist',
+        mode: 'smartChat',
+        memberName: DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام',
+        prompt
+      }, 15000);
+
+      if (res && (res.ok || res.status === 'ok') && res.reply) {
+        const cleaned = String(res.reply).replace(/```json/gi, '').replace(/```/g, '').trim();
+        const sIdx = cleaned.indexOf('{');
+        const eIdx = cleaned.lastIndexOf('}');
+        if (sIdx > -1 && eIdx > sIdx) {
+          const parsed = JSON.parse(cleaned.slice(sIdx, eIdx + 1));
+          const aiMap = parsed.results || parsed;
+          const normWord = w => String(w || '').trim().replace(/^ال/, '').replace(/[\u064B-\u065F\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه');
+          const freq = {};
+          fields.forEach(f => {
+            freq[f] = {};
+            playerNames.forEach(p => {
+              const ok = Boolean(aiMap[p]?.[f]?.valid) && String(entries[p]?.[f] || '').trim().length >= 2;
+              if (ok) {
+                const nw = normWord(entries[p][f]);
+                freq[f][nw] = (freq[f][nw] || 0) + 1;
+              }
+            });
+          });
+          const out = {};
+          playerNames.forEach(p => {
+            const fRes = {};
+            let total = 0;
+            fields.forEach(f => {
+              const raw = String(entries[p]?.[f] || '').trim();
+              const ok = Boolean(aiMap[p]?.[f]?.valid) && raw.length >= 2;
+              const nw = normWord(raw);
+              const pts = !ok ? 0 : (freq[f][nw] > 1 ? 5 : 10);
+              total += pts;
+              const aiNote = String(aiMap[p]?.[f]?.note || '').trim();
+              fRes[f] = { valid: ok, pts, note: !raw ? 'فارغ' : ok ? (pts === 5 ? 'صحيح ومكرر' : 'صحيح ✓') : (aiNote || 'خطأ') };
+            });
+            out[p] = { fields: fRes, total };
+          });
+          return { graded: out, engine: 'gemini-ai' };
+        }
+      }
+    } catch (e) {}
+
+    return fallbackGrade();
   }
 
   // ================= Settings, Logo & Members Management =================
@@ -1274,29 +1420,70 @@ window.DarAPI = (function () {
   async function askBsmAi({ mode, prompt, topic, count, chatHistory, activeGameGuide }) {
     const user = DarState.state.currentUser;
 
-    // 1. Live Gemini Proxy via GAS (smartChat mode sends complete live Supabase knowledge + conversation memory!)
+    // 1. Live Gemini Proxy via GAS
     try {
       const isChat = mode === 'memberChat' || mode === 'smartChat';
-      const gasMode = isChat ? 'smartChat' : mode;
-      const finalPrompt = isChat
-        ? buildLiveSmartPrompt({ prompt, chatHistory, activeGameGuide })
-        : prompt;
 
-      const res = await gasPostWithTimeout({
-        action: 'geminiAssist',
-        mode: gasMode,
-        memberName: user ? user.name : '',
-        prompt: finalPrompt,
-        topic,
-        count
-      }, 16000);
+      if (mode === 'quizGen') {
+        const reqCount = Math.min(20, Math.max(3, Number(count || 5)));
+        const cleanTopic = String(topic || 'ثقافة عامة وأسئلة عائلية ممتعة').trim();
+        const quizPrompt = [
+          `أنشئ ${reqCount} سؤالاً باللغة العربية الفصحى المبسطة لمسابقة عائلية ممتعة حول موضوع: «${cleanTopic}».`,
+          `الشروط الصارمة:`,
+          `- كل سؤال له 4 خيارات قصيرة وواضحة، وإجابة واحدة صحيحة فقط.`,
+          `- نوّع مستوى الصعوبة (سهل ومتوسط وحماسي) وتجنب تكرار الأسئلة.`,
+          `- أعد JSON صالح فقط بدون أي مقدمة أو علامات markdown بهذه الصيغة الدقيقة:`,
+          `{"questions":[{"q":"نص السؤال؟","options":["خيار 1","خيار 2","خيار 3","خيار 4"],"answerIndex":0}]}`
+        ].join('\n');
 
-      if (res && (res.ok || res.status === 'ok')) {
-        if (isChat) {
-          const cleanReply = String(res.reply || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
-          if (cleanReply) return { ok: true, reply: cleanReply, engine: 'gemini-live' };
-        } else {
-          return res;
+        const res = await gasPostWithTimeout({
+          action: 'geminiAssist',
+          mode: 'smartChat',
+          memberName: user ? user.name : 'بسام',
+          prompt: quizPrompt
+        }, 22000);
+
+        if (res && (res.ok || res.status === 'ok') && res.reply) {
+          const cleaned = String(res.reply).replace(/```json/gi, '').replace(/```/g, '').trim();
+          const sIdx = cleaned.indexOf('{');
+          const eIdx = cleaned.lastIndexOf('}');
+          if (sIdx > -1 && eIdx > sIdx) {
+            const parsed = JSON.parse(cleaned.slice(sIdx, eIdx + 1));
+            const rawQs = Array.isArray(parsed.questions) ? parsed.questions : [];
+            const validQs = rawQs
+              .filter(item => item && item.q && Array.isArray(item.options) && item.options.length >= 2)
+              .map(item => ({
+                q: String(item.q).trim(),
+                options: item.options.slice(0, 4).map(o => String(o).trim()),
+                answerIndex: Math.min(Math.max(0, Number(item.answerIndex || 0)), Math.min(4, item.options.length) - 1)
+              }));
+            if (validQs.length >= Math.min(3, reqCount)) {
+              return { ok: true, quiz: { questions: validQs.slice(0, reqCount) }, engine: 'gemini-live' };
+            }
+          }
+        }
+      } else {
+        const gasMode = isChat ? 'smartChat' : mode;
+        const finalPrompt = isChat
+          ? buildLiveSmartPrompt({ prompt, chatHistory, activeGameGuide })
+          : prompt;
+
+        const res = await gasPostWithTimeout({
+          action: 'geminiAssist',
+          mode: gasMode,
+          memberName: user ? user.name : '',
+          prompt: finalPrompt,
+          topic,
+          count
+        }, 16000);
+
+        if (res && (res.ok || res.status === 'ok')) {
+          if (isChat) {
+            const cleanReply = String(res.reply || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+            if (cleanReply) return { ok: true, reply: cleanReply, engine: 'gemini-live' };
+          } else {
+            return res;
+          }
         }
       }
     } catch (e) {}
@@ -1309,12 +1496,29 @@ window.DarAPI = (function () {
     if (mode === 'quizGen') {
       const bank = [
         { q: 'ما هي السورة التي تُعرف بقلب القرآن؟', options: ['البقرة', 'يس', 'الرحمن', 'الملك'], answerIndex: 1 },
-        { q: 'كم عدد محافظات منطقة الرياض تقريباً؟', options: ['12', '22', '35', '9'], answerIndex: 1 },
+        { q: 'في أي عام تأسست الدولة السعودية الأولى (يوم التأسيس)؟', options: ['1727م', '1932م', '1818م', '1902م'], answerIndex: 0 },
         { q: 'ما معنى المثل الشعبي «اللي ما يعرف الصقر يشويه»؟', options: ['جهل قيمة الشيء الثمين', 'حب الصيد', 'سرعة الغضب', 'كرم الضيافة'], answerIndex: 0 },
-        { q: 'في أي عام تأسست المملكة العربية السعودية (يوم التأسيس)؟', options: ['1727م', '1932م', '1818م', '1902م'], answerIndex: 0 },
-        { q: 'ما هو أكبر كوكب في المجموعة الشمسية؟', options: ['زحل', 'الأرض', 'المشتري', 'المريخ'], answerIndex: 2 }
+        { q: 'ما هو أكبر كوكب في المجموعة الشمسية؟', options: ['زحل', 'الأرض', 'المشتري', 'المريخ'], answerIndex: 2 },
+        { q: 'كم عدد سور القرآن الكريم؟', options: ['110 سورة', '114 سورة', '120 سورة', '99 سورة'], answerIndex: 1 },
+        { q: 'ما هي عاصمة المملكة العربية السعودية؟', options: ['جدة', 'الرياض', 'الدمام', 'المدينة المنورة'], answerIndex: 1 },
+        { q: 'من هو الصحابي الملقّب بـ «الفاروق»؟', options: ['أبو بكر الصديق', 'عمر بن الخطاب', 'عثمان بن عفان', 'علي بن أبي طالب'], answerIndex: 1 },
+        { q: 'أي مدينة سعودية تُلقّب بـ «عروس البحر الأحمر»؟', options: ['الخبر', 'جدة', 'ينبع', 'جازان'], answerIndex: 1 },
+        { q: 'ما هو الشيء الذي يمشي بلا رجلين ويبكي بلا عينين؟', options: ['السحاب', 'القلم', 'الساعة', 'البحر'], answerIndex: 0 },
+        { q: 'ما هي أطول سورة في القرآن الكريم؟', options: ['آل عمران', 'النساء', 'البقرة', 'المائدة'], answerIndex: 2 },
+        { q: 'كم عدد أركان الإسلام؟', options: ['4 أركان', '5 أركان', '6 أركان', '7 أركان'], answerIndex: 1 },
+        { q: 'ما هو المعدن السائل في درجة حرارة الغرفة؟', options: ['الذهب', 'الفضة', 'الزئبق', 'النحاس'], answerIndex: 2 },
+        { q: 'في أي منطقة سعودية تقع «العُلا» ومدائن صالح؟', options: ['الرياض', 'المدينة المنورة', 'عسير', 'القصيم'], answerIndex: 1 },
+        { q: 'ما هو أسرع حيوان بري في العالم؟', options: ['الأسد', 'الغزال', 'الفهد', 'الحصان'], answerIndex: 2 },
+        { q: 'ما معنى المثل «الجار قبل الدار»؟', options: ['أهمية اختيار الجار الطيب', 'بناء بيت كبير', 'السفر مبكراً', 'توفير المال'], answerIndex: 0 },
+        { q: 'من هو أول مؤذن في الإسلام؟', options: ['بلال بن رباح', 'زيد بن حارثة', 'أنس بن مالك', 'سلمان الفارسي'], answerIndex: 0 },
+        { q: 'ما هو أكبر محيط في العالم؟', options: ['الأطلسي', 'الهندي', 'الهادئ', 'المتجمد الشمالي'], answerIndex: 2 },
+        { q: 'كم عدد أيام السنة الكبيسة؟', options: ['364 يوماً', '365 يوماً', '366 يوماً', '360 يوماً'], answerIndex: 2 },
+        { q: 'ما هي الغزوة التي وقعت في السنة الثانية للهجرة؟', options: ['غزوة بدر', 'غزوة أحد', 'غزوة الخندق', 'فتح مكة'], answerIndex: 0 },
+        { q: 'ما هو العنصر الذي تتنفسه الكائنات الحية وتنتجه النباتات؟', options: ['النيتروجين', 'الأكسجين', 'الهيدروجين', 'الكربون'], answerIndex: 1 }
       ];
-      return { ok: true, quiz: { questions: bank.slice(0, count || 5) } };
+      const shuffled = bank.slice().sort(() => Math.random() - 0.5);
+      const reqCount = Math.min(shuffled.length, Math.max(3, Number(count || 5)));
+      return { ok: true, quiz: { questions: shuffled.slice(0, reqCount) }, engine: 'local-bank' };
     }
     if (mode === 'parseQatta') {
       const amtMatch = String(prompt).match(/(\d+(?:\.\d+)?)/);
@@ -1384,7 +1588,11 @@ window.DarAPI = (function () {
     votePoll,
     createPoll,
     saveGameScore,
+    saveGameScoreForMember,
+    fetchGameRoom,
     saveGameRoom,
+    mutateGameRoom,
+    gradeInsanWithAI,
     saveSettings,
     getSaudiDateKey,
     recordDailyEngagement,

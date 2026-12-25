@@ -93,8 +93,8 @@ window.DarViews.Home = (function () {
     return `
       <!-- 1. بطاقة ترحيب الوالدة + زر الطلب الصوتي العملاق -->
       <section class="hero-wallet mom-senior-hero">
-        <div class="row-between" style="position:relative;z-index:2;margin-bottom:10px;">
-          <span class="badge badge-royal" style="font-size:14.5px;padding:6px 14px;">👑 سيدة الدار — الآمر والناهي</span>
+        <div class="row-between" style="position:relative;z-index:2;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+          <span class="badge badge-royal" style="font-size:15px;padding:6px 14px;font-weight:800;">👑 سيدة الدار</span>
           <button type="button" class="mom-font-toggle-btn" onclick="DarApp.toggleMomFontScale()">
             ${isXl ? 'أ خط كبير' : 'أ+ تكبير الخط'}
           </button>
@@ -106,8 +106,8 @@ window.DarViews.Home = (function () {
         <button class="mom-giant-voice-btn" onclick="DarViews.DarHub.openNewMomRequestSheet()">
           <span class="mom-giant-mic-circle">${DarIcons.get('mic', 30)}</span>
           <span style="text-align:right;">
-            <strong style="display:block;font-size:21px;line-height:1.3;">اضغطي هنا واطلبي بصوتك 🎙️</strong>
-            <span style="display:block;font-size:14.5px;font-weight:500;opacity:0.8;margin-top:2px;">أو اكتبي أي طلب يوصل لعيالكِ فوراً</span>
+            <strong style="display:block;font-size:21px;line-height:1.35;color:#001233;">اضغطي هنا واطلبي بصوتك 🎙️</strong>
+            <span style="display:block;font-size:15.5px;font-weight:700;color:#1E293B;margin-top:3px;">أو اكتبي أي طلب يوصل لعيالكِ فوراً</span>
           </span>
         </button>
 

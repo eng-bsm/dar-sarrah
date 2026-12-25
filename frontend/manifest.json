@@ -1,0 +1,27 @@
+{
+  "name": "دار سَرَّة | بيت العائلة الرقمي",
+  "short_name": "دار سَرَّة",
+  "description": "بيت العائلة الرقمي للقطات، طلبات الوالدة، الأخبار، والألعاب العائلية مع BSM Ai",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "theme_color": "#001F5E",
+  "background_color": "#F0F2F5",
+  "icons": [
+    {
+      "src": "../assets/dar-sarrah-mark-se.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "../assets/dar-sarrah-mark-se.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1953,12 +1953,21 @@ body.mom-mode .app-header {
 
 body.mom-mode .header-title {
   font-size: 20px;
+  color: #001233;
 }
 
 body.mom-mode .header-sub {
-  font-size: 14px;
+  font-size: 14.5px;
+  color: #001233;
+  font-weight: 700;
 }
 
+body.mom-mode .text-muted {
+  color: #1E293B !important;
+  font-weight: 600;
+}
+
+body.mom-mode #onlinePillBtn,
 body.mom-mode #transferQuickBtn,
 body.mom-mode .nav-item[data-tab="qattat"],
 body.mom-mode .nav-item[data-tab="games"] {
@@ -2001,10 +2010,13 @@ body.mom-mode .segmented-btn {
 
 body.mom-mode .sheet-title {
   font-size: 21px;
+  color: #001233;
 }
 
 body.mom-mode .sheet-subtitle {
-  font-size: 15px;
+  font-size: 15.5px;
+  color: #1E293B;
+  font-weight: 600;
 }
 
 body.mom-mode .text-sm {
@@ -2012,7 +2024,7 @@ body.mom-mode .text-sm {
 }
 
 body.mom-mode .text-xs {
-  font-size: 15px !important;
+  font-size: 15.5px !important;
 }
 
 body.mom-mode .badge {
@@ -2027,16 +2039,17 @@ body.mom-mode .btn {
 
 .mom-senior-hero {
   padding: 22px 18px 28px !important;
+  background: linear-gradient(150deg, #001233 0%, #002664 100%) !important;
 }
 
 .mom-font-toggle-btn {
-  background: rgba(255, 255, 255, 0.2);
-  color: #FFFFFF;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: #FFFFFF;
+  color: #001233;
+  border: 2px solid #FCD34D;
   border-radius: 999px;
   padding: 7px 14px;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
 }
 
@@ -2046,17 +2059,19 @@ body.mom-mode .btn {
   margin: 8px 0 6px;
   font-size: 25px;
   font-weight: 800;
-  line-height: 1.4;
+  line-height: 1.45;
   color: #FFFFFF;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .mom-hero-sub {
   position: relative;
   z-index: 2;
   margin: 0 0 18px;
-  font-size: 16.5px;
-  color: rgba(255, 255, 255, 0.92);
-  line-height: 1.6;
+  font-size: 17px;
+  font-weight: 700;
+  color: #FFFFFF;
+  line-height: 1.65;
 }
 
 .mom-giant-voice-btn {
@@ -2664,6 +2679,130 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   position: relative;
   overflow: hidden;
 }
+
+/* ================= v17 Multiplayer Games Polish (Salfa Grid, Tahadi Podium, Insan AI Grader) ================= */
+.salfa-players-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+}
+
+.salfa-player-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px 7px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1.5px solid var(--border-subtle);
+  color: var(--se-navy-900);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.salfa-player-chip.selected {
+  background: var(--se-navy-900);
+  border-color: var(--se-navy-900);
+  color: #FFFFFF;
+  box-shadow: 0 6px 14px -10px rgba(0, 31, 94, 0.6);
+}
+
+.salfa-player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.salfa-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #CBD5E1;
+  flex-shrink: 0;
+}
+
+.salfa-dot.online {
+  background: #10B981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+}
+
+.tahadi-podium {
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFFFFF 100%);
+  border: 2px solid #F59E0B !important;
+}
+
+.insan-stop-alert {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #FEF2F2;
+  border: 1.5px solid #FCA5A5;
+  color: #991B1B;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+  animation: softBeat 1.2s infinite;
+}
+
+.insan-grade-card {
+  background: #F8FAFC;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 12px;
+}
+
+.insan-grade-card.rank-1 {
+  background: #FFFDF5;
+  border-color: #F59E0B;
+}
+
+.insan-fields-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.insan-grade-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.insan-grade-row.ok {
+  background: #ECFDF5;
+  color: #065F46;
+}
+
+.insan-grade-row.bad {
+  background: #FEF2F2;
+  color: #991B1B;
+}
+
+.insan-cat-lbl {
+  font-weight: 700;
+  min-width: 44px;
+}
+
+.insan-val-txt {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insan-pts-pill {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 
 
 
