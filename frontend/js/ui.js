@@ -42,6 +42,7 @@ window.DarUI = (function () {
     if (!backdrop) return;
     backdrop.classList.remove('open');
     document.body.style.overflow = '';
+    if (window.DarApp && DarApp.onSheetClosed) DarApp.onSheetClosed();
   }
 
   function onBackdropClick(e) {

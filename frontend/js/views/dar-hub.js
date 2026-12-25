@@ -810,8 +810,103 @@ window.DarViews.DarHub = (function () {
             <span>التعليقات (${comments.length})</span>
           </button>
         </div>
+        ${buildReactionWhoBarHtml(m, emojis)}
       </article>
     `;
+  }
+
+  function buildReactionWhoBarHtml(m, emojis) {
+    const reactions = m.reactions || {};
+    const byPerson = new Map();
+    const activeEmojis = [];
+    emojis.forEach(em => {
+      const list = Array.isArray(reactions[em]) ? reactions[em] : [];
+      if (list.length > 0) activeEmojis.push(em);
+      list.forEach(name => {
+        const clean = String(name || '').trim();
+        if (!clean) return;
+        if (!byPerson.has(clean)) byPerson.set(clean, []);
+        if (!byPerson.get(clean).includes(em)) byPerson.get(clean).push(em);
+      });
+    });
+    const names = Array.from(byPerson.keys());
+    if (names.length === 0) return '';
+
+    const summary = names.length <= 3
+      ? names.join('، ')
+      : `${names.slice(0, 2).join('، ')} و ${names.length - 2} آخرين`;
+
+    return `
+      <button type="button" class="reaction-who-bar" onclick="DarViews.DarHub.openReactionsSheet('${m.id}', 'all')">
+        <span class="reaction-who-text">
+          <span class="reaction-who-emojis">${activeEmojis.join('')}</span>
+          <span>تفاعل: <strong>${DarState.esc(summary)}</strong></span>
+        </span>
+        <span class="reaction-who-more">عرض الكل ←</span>
+      </button>
+    `;
+  }
+
+  function openReactionsSheet(memoryId, filterEmoji = 'all') {
+    const m = (DarState.state.data.memories || []).find(x => String(x.id) === String(memoryId));
+    if (!m) return;
+    const reactions = m.reactions || {};
+    const emojis = ['❤️', '🤲', '🎉', '👏'];
+
+    // Build per-person map for "all" view
+    const personMap = new Map();
+    let totalCount = 0;
+    emojis.forEach(em => {
+      const list = Array.isArray(reactions[em]) ? reactions[em] : [];
+      totalCount += list.length;
+      list.forEach(name => {
+        const clean = String(name || '').trim();
+        if (!clean) return;
+        if (!personMap.has(clean)) personMap.set(clean, []);
+        if (!personMap.get(clean).includes(em)) personMap.get(clean).push(em);
+      });
+    });
+
+    const rows = filterEmoji === 'all'
+      ? Array.from(personMap.entries()).map(([name, emList]) => ({ name, emojis: emList }))
+      : (Array.isArray(reactions[filterEmoji]) ? reactions[filterEmoji] : []).map(name => ({ name, emojis: [filterEmoji] }));
+
+    DarUI.openSheet({
+      title: `المتفاعلون على المنشور (${personMap.size})`,
+      subtitle: m.title,
+      html: `
+        <div class="stack-md">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn ${filterEmoji === 'all' ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.DarHub.openReactionsSheet('${m.id}', 'all')">
+              الكل (${totalCount})
+            </button>
+            ${emojis.map(em => {
+              const cnt = Array.isArray(reactions[em]) ? reactions[em].length : 0;
+              if (!cnt) return '';
+              return `
+                <button type="button" class="btn ${filterEmoji === em ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.DarHub.openReactionsSheet('${m.id}', '${em}')">
+                  ${em} ${cnt}
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          ${rows.length === 0
+            ? '<p class="text-xs text-muted" style="text-align:center;margin:8px 0;">لا يوجد متفاعلون هنا بعد</p>'
+            : `<div class="stack-sm">
+                 ${rows.map(r => `
+                   <div class="hosp-row" style="gap:10px;">
+                     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                       <div class="feed-avatar" style="width:34px;height:34px;font-size:13px;">${DarState.esc(String(r.name).slice(0, 1))}</div>
+                       <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(r.name)}</strong>
+                     </div>
+                     <span style="font-size:16px;letter-spacing:2px;flex-shrink:0;">${r.emojis.join(' ')}</span>
+                   </div>
+                 `).join('')}
+               </div>`}
+        </div>
+      `
+    });
   }
 
   function openCommentsSheet(memoryId) {
@@ -1101,6 +1196,7 @@ window.DarViews.DarHub = (function () {
     submitMomUpdate,
     shareMomRequestWhatsapp,
     openCommentsSheet,
+    openReactionsSheet,
     openNewMemorySheet,
     onPickMemoryImg,
     submitMemory,

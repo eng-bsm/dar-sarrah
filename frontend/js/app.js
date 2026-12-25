@@ -160,6 +160,11 @@ window.DarApp = (function () {
     if (homeSlot && DarViews.Home && DarViews.Home.renderOnlineInnerHtml) {
       homeSlot.innerHTML = DarViews.Home.renderOnlineInnerHtml();
     }
+    // Live-refresh the Online Members bottom sheet if it is currently open!
+    const sheet = document.getElementById('bottomSheetBackdrop');
+    if (sheet && sheet.classList.contains('open') && document.getElementById('onlineSheetLiveMarker')) {
+      openOnlineSheet();
+    }
   }
 
   function handlePresenceSync() {
@@ -179,7 +184,7 @@ window.DarApp = (function () {
       title: `المتواجدون الآن في دار سَرَّة (${online.length})`,
       subtitle: 'تحديث حي ومباشر لمن يفتح المنصة حالياً',
       html: `
-        <div class="stack-md">
+        <div id="onlineSheetLiveMarker" class="stack-md">
           <div class="stack-sm">
             <div class="row-between">
               <strong class="text-sm" style="color:var(--success-700);">🟢 متصلون الآن (${online.length})</strong>
@@ -427,7 +432,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v27');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v28');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -978,6 +983,20 @@ window.DarApp = (function () {
     }
   });
 
+  window.addEventListener('focus', () => {
+    if (DarState.state.currentUser) checkAppUpdate(false);
+  });
+
+  window.addEventListener('pageshow', (ev) => {
+    if (ev && ev.persisted && DarState.state.currentUser) checkAppUpdate(false);
+  });
+
+  function onSheetClosed() {
+    if (detectedUpdateVersion) {
+      setTimeout(() => checkAppUpdate(false), 180);
+    }
+  }
+
   async function boot() {
     hydrateIcons();
     setupPinInput();
@@ -1009,7 +1028,7 @@ window.DarApp = (function () {
     if (updateCheckInterval) clearInterval(updateCheckInterval);
     updateCheckInterval = setInterval(() => {
       if (document.visibilityState === 'visible') checkAppUpdate(false);
-    }, 4 * 60 * 1000);
+    }, 35 * 1000);
   }
 
   window.addEventListener('DOMContentLoaded', boot);
@@ -1035,6 +1054,7 @@ window.DarApp = (function () {
     openWelcomeInstallSheet,
     checkAppUpdate,
     applyAppUpdate,
+    onSheetClosed,
     testAppNotification,
     navigateToActivity,
     showLiveAlert,
