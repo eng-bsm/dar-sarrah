@@ -42,6 +42,9 @@ window.DarUI = (function () {
     if (!backdrop) return;
     backdrop.classList.remove('open');
     document.body.style.overflow = '';
+    if (window.DarViews && DarViews.DarHub && DarViews.DarHub.stopInlineRecorder) {
+      DarViews.DarHub.stopInlineRecorder(true);
+    }
     if (window.DarApp && DarApp.onSheetClosed) DarApp.onSheetClosed();
   }
 

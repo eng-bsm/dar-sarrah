@@ -16,7 +16,16 @@ window.DarViews.DarHub = (function () {
   let momDraftHours = 24;
   let momCustomMode = false;
 
-  const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
+  const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB (full Supabase Free tier limit)
+
+  // Live In-Platform Video Camera Recorder state
+  let recStream = null;
+  let recMedia = null;
+  let recChunks = [];
+  let recTimer = null;
+  let recSeconds = 0;
+  let recFacing = 'environment';
+  let recTarget = 'memory'; // 'memory' | 'mom'
 
   const KIND_META = {
     'مولود': { cls: 'kind-baby', icon: '🍼', badge: 'بشارة مولود', group: 'celebration' },
@@ -627,11 +636,26 @@ window.DarViews.DarHub = (function () {
           `}
 
           <form onsubmit="DarViews.DarHub.submitMomUpdate(event, ${r.id})" class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border-subtle);">
-            <label style="display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--border-strong);border-radius:14px;padding:12px;cursor:pointer;background:var(--bg-subtle);">
-              ${DarIcons.get('camera', 18)}
-              <span id="momProofImgLbl" class="text-xs font-bold">إرفاق صورة أو فيديو للطلب (اختياري — الفيديو حتى 25 م.ب)</span>
-              <input type="file" accept="image/*,video/*" class="hidden" onchange="DarViews.DarHub.onPickMomProofImg(event)" />
-            </label>
+            <div class="media-pick-grid">
+              <button type="button" class="media-pick-btn tone-rec" onclick="DarViews.DarHub.openInlineRecorder('mom')">
+                <span>🎥</span>
+                <strong>تصوير فيديو</strong>
+              </button>
+              <label class="media-pick-btn">
+                <span>📸</span>
+                <strong>تصوير صورة</strong>
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="DarViews.DarHub.onPickMomProofImg(event)" />
+              </label>
+              <label class="media-pick-btn">
+                <span>🖼️</span>
+                <strong>الاستوديو</strong>
+                <input type="file" accept="image/*,video/*" class="hidden" onchange="DarViews.DarHub.onPickMomProofImg(event)" />
+              </label>
+            </div>
+            <input id="nativeVidCap_mom" type="file" accept="video/*" capture="environment" class="hidden" onchange="DarViews.DarHub.onPickMomProofImg(event)" />
+            <div id="inlineRecBox_mom" class="hidden"></div>
+            <div id="momProofImgLbl" class="text-xs font-bold text-muted" style="text-align:center;">اختياري — الفيديو حتى 50 م.ب (التصوير المباشر يُضغط تلقائياً)</div>
+            <div id="momMediaPreview" class="hidden" style="text-align:center;"></div>
             <div style="display:flex;gap:8px;">
               <input id="momUpdateText" class="input" placeholder="اكتب تعليقك (مثلاً: بالعافية يا أمي ☕)..." />
               <button type="submit" id="momUpdateSendBtn" class="btn btn-primary btn-sm">إرسال</button>
@@ -643,27 +667,38 @@ window.DarViews.DarHub = (function () {
   }
 
   async function onPickMomProofImg(e) {
-    const file = e.target.files[0];
+    const file = e.target && e.target.files ? e.target.files[0] : e;
     if (!file) return;
     const lbl = document.getElementById('momProofImgLbl');
+    const prev = document.getElementById('momMediaPreview');
     if (String(file.type || '').startsWith('video/')) {
       if (file.size > MAX_VIDEO_BYTES) {
         pickedMomProofVideo = null;
-        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 25 م.ب — اختر مقطعاً أقصر';
-        DarUI.toast('حجم الفيديو أكبر من 25 ميقابايت — قصّ المقطع قليلاً وحاول مرة ثانية');
+        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 50 م.ب — صوّر من داخل المنصة ليُضغط تلقائياً';
+        if (prev) { prev.innerHTML = ''; prev.classList.add('hidden'); }
+        DarUI.toast('حجم الفيديو أكبر من 50 ميقابايت — استخدم «تصوير فيديو» داخل المنصة للضغط التلقائي');
         return;
       }
       pickedMomProofImg = '';
       pickedMomProofVideo = file;
       const mb = (file.size / (1024 * 1024)).toFixed(1);
-      if (lbl) lbl.textContent = `✓ تم تجهيز الفيديو (${mb} م.ب): ${file.name}`;
+      if (lbl) lbl.textContent = `🎬 تم تجهيز الفيديو (${mb} م.ب)`;
+      if (prev) {
+        const objUrl = URL.createObjectURL(file);
+        prev.innerHTML = `<video src="${objUrl}" class="feed-video" style="max-height:170px;" controls playsinline></video>`;
+        prev.classList.remove('hidden');
+      }
       return;
     }
     pickedMomProofVideo = null;
     if (lbl) lbl.textContent = 'جاري تجهيز الصورة...';
     const { dataUrl } = await DarState.compressImage(file, 960, 0.8);
     pickedMomProofImg = dataUrl;
-    if (lbl) lbl.textContent = `✓ تم تجهيز الصورة: ${file.name}`;
+    if (lbl) lbl.textContent = `✓ تم تجهيز الصورة`;
+    if (prev) {
+      prev.innerHTML = `<img src="${dataUrl}" alt="" style="max-height:160px;max-width:100%;border-radius:12px;object-fit:cover;" />`;
+      prev.classList.remove('hidden');
+    }
   }
 
   async function submitMomUpdate(e, id) {
@@ -1002,11 +1037,29 @@ window.DarViews.DarHub = (function () {
             <span>حفظها كمناسبة سنوية (تظهر في شريط العدّ التنازلي كل عام)</span>
           </label>
 
-          <label style="display:block;border:2px dashed var(--border-strong);border-radius:16px;padding:16px;text-align:center;cursor:pointer;background:var(--bg-subtle);">
-            <p id="memImgLbl" class="text-xs font-bold" style="margin:0;">📷🎬 إرفاق صورة أو فيديو (اختياري — الفيديو حتى 25 م.ب)</p>
-            <input type="file" accept="image/*,video/*" class="hidden" onchange="DarViews.DarHub.onPickMemoryImg(event)" />
-          </label>
-          <div id="memMediaPreview" class="hidden" style="text-align:center;"></div>
+          <div class="stack-sm">
+            <label class="field-label" style="margin:0;">إرفاق صورة أو فيديو (اختياري — حتى 50 م.ب)</label>
+            <div class="media-pick-grid">
+              <button type="button" class="media-pick-btn tone-rec" onclick="DarViews.DarHub.openInlineRecorder('memory')">
+                <span>🎥</span>
+                <strong>تصوير فيديو</strong>
+              </button>
+              <label class="media-pick-btn">
+                <span>📸</span>
+                <strong>تصوير صورة</strong>
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="DarViews.DarHub.onPickMemoryImg(event)" />
+              </label>
+              <label class="media-pick-btn">
+                <span>🖼️</span>
+                <strong>الاستوديو</strong>
+                <input type="file" accept="image/*,video/*" class="hidden" onchange="DarViews.DarHub.onPickMemoryImg(event)" />
+              </label>
+            </div>
+            <input id="nativeVidCap_memory" type="file" accept="video/*" capture="environment" class="hidden" onchange="DarViews.DarHub.onPickMemoryImg(event)" />
+            <div id="inlineRecBox_memory" class="hidden"></div>
+            <p id="memImgLbl" class="text-xs font-bold text-muted" style="margin:0;text-align:center;">💡 التصوير من داخل المنصة يضغط الفيديو تلقائياً بجودة عالية ليرتفع بسرعة</p>
+            <div id="memMediaPreview" class="hidden" style="text-align:center;"></div>
+          </div>
 
           <button type="submit" id="memPublishBtn" class="btn btn-primary btn-block" style="padding:14px;">نشر وإشعار العائلة ✓</button>
         </form>
@@ -1014,27 +1067,209 @@ window.DarViews.DarHub = (function () {
     });
   }
 
+  // ================= In-Platform Live Camera Video Recorder (MediaRecorder + Native Fallback) =================
+  function formatRecTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function pickRecorderMime() {
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+    const candidates = [
+      'video/mp4;codecs=h264,aac',
+      'video/mp4',
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm'
+    ];
+    return candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+  }
+
+  async function openInlineRecorder(target = 'memory', facing = null) {
+    stopInlineRecorder(true);
+    recTarget = target === 'mom' ? 'mom' : 'memory';
+    if (facing) recFacing = facing;
+    const box = document.getElementById(`inlineRecBox_${recTarget}`);
+    if (!box) return;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      const fallbackInp = document.getElementById(`nativeVidCap_${recTarget}`);
+      if (fallbackInp) fallbackInp.click();
+      return;
+    }
+
+    try {
+      recStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: recFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: true
+      });
+    } catch (err) {
+      // Fallback cleanly to native mobile video camera picker
+      const fallbackInp = document.getElementById(`nativeVidCap_${recTarget}`);
+      if (fallbackInp) {
+        DarUI.toast('جاري فتح كاميرا الفيديو بالجوال...');
+        fallbackInp.click();
+      } else {
+        DarUI.toast('يرجى السماح بصلاحية الكاميرا والميكروفون للتصوير');
+      }
+      return;
+    }
+
+    box.className = 'rec-camera-box';
+    box.innerHTML = `
+      <div class="rec-video-wrap">
+        <video id="inlineRecLive" class="rec-live-video" autoplay muted playsinline></video>
+        <div id="inlineRecBadge" class="rec-timer-badge hidden">
+          <span class="rec-red-dot"></span>
+          <span id="inlineRecTimer">00:00</span>
+        </div>
+        <button type="button" class="rec-flip-btn" onclick="DarViews.DarHub.flipInlineCamera()" title="تبديل الكاميرا">🔄</button>
+      </div>
+      <div class="rec-controls-row">
+        <button type="button" id="inlineRecToggleBtn" class="btn btn-danger btn-sm" style="flex:1;font-weight:800;" onclick="DarViews.DarHub.toggleInlineRecording()">
+          🔴 ابدأ التصوير الآن
+        </button>
+        <button type="button" class="btn btn-soft btn-sm" onclick="DarViews.DarHub.stopInlineRecorder(true)">إلغاء</button>
+      </div>
+    `;
+    const vidEl = document.getElementById('inlineRecLive');
+    if (vidEl) {
+      vidEl.srcObject = recStream;
+      vidEl.play().catch(() => {});
+    }
+  }
+
+  function flipInlineCamera() {
+    if (recMedia && recMedia.state === 'recording') {
+      DarUI.toast('أوقف التسجيل أولاً قبل تبديل الكاميرا');
+      return;
+    }
+    const nextFacing = recFacing === 'environment' ? 'user' : 'environment';
+    openInlineRecorder(recTarget, nextFacing);
+  }
+
+  function toggleInlineRecording() {
+    if (recMedia && recMedia.state === 'recording') {
+      stopInlineRecorder(false);
+      return;
+    }
+    if (!recStream) return;
+    recChunks = [];
+    recSeconds = 0;
+    const mimeType = pickRecorderMime();
+    const opts = { videoBitsPerSecond: 1800000, audioBitsPerSecond: 96000 };
+    if (mimeType) opts.mimeType = mimeType;
+
+    try {
+      recMedia = new MediaRecorder(recStream, opts);
+    } catch (e) {
+      recMedia = new MediaRecorder(recStream);
+    }
+
+    recMedia.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
+    };
+
+    recMedia.onstop = () => {
+      const savedTarget = recTarget;
+      const chunks = recChunks.slice();
+      const finalMime = (recMedia && recMedia.mimeType) || mimeType || 'video/mp4';
+      releaseRecResources();
+      if (!chunks.length) return;
+      const blob = new Blob(chunks, { type: finalMime });
+      const ext = finalMime.includes('webm') ? 'webm' : 'mp4';
+      const file = new File([blob], `dar_video_${Date.now()}.${ext}`, { type: finalMime });
+      if (savedTarget === 'mom') onPickMomProofImg(file);
+      else onPickMemoryImg(file);
+    };
+
+    recMedia.start(500);
+    const badge = document.getElementById('inlineRecBadge');
+    const tEl = document.getElementById('inlineRecTimer');
+    const btn = document.getElementById('inlineRecToggleBtn');
+    if (badge) badge.classList.remove('hidden');
+    if (tEl) tEl.textContent = '00:00';
+    if (btn) {
+      btn.className = 'btn btn-success btn-sm';
+      btn.textContent = '⏹️ إيقاف واعتماد الفيديو';
+    }
+    if (recTimer) clearInterval(recTimer);
+    recTimer = setInterval(() => {
+      recSeconds += 1;
+      const el = document.getElementById('inlineRecTimer');
+      if (el) el.textContent = formatRecTime(recSeconds);
+      // Soft safety stop around 3.5 minutes (~45 MB at 1.8 Mbps)
+      if (recSeconds >= 210) {
+        stopInlineRecorder(false);
+      }
+    }, 1000);
+  }
+
+  function releaseRecResources() {
+    if (recTimer) { clearInterval(recTimer); recTimer = null; }
+    if (recStream) {
+      try { recStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      recStream = null;
+    }
+    recMedia = null;
+    recChunks = [];
+    ['memory', 'mom'].forEach(k => {
+      const box = document.getElementById(`inlineRecBox_${k}`);
+      if (box) { box.innerHTML = ''; box.className = 'hidden'; }
+    });
+  }
+
+  function stopInlineRecorder(discard = true) {
+    if (recMedia && recMedia.state === 'recording') {
+      if (discard) {
+        recMedia.onstop = null;
+        try { recMedia.stop(); } catch (e) {}
+        releaseRecResources();
+      } else {
+        try { recMedia.stop(); } catch (e) { releaseRecResources(); }
+      }
+      return;
+    }
+    releaseRecResources();
+  }
+
+  function clearPickedMemoryMedia() {
+    pickedMemoryImg = '';
+    pickedMemoryVideo = null;
+    const lbl = document.getElementById('memImgLbl');
+    const prev = document.getElementById('memMediaPreview');
+    if (lbl) lbl.textContent = '💡 التصوير من داخل المنصة يضغط الفيديو تلقائياً بجودة عالية ليرتفع بسرعة';
+    if (prev) { prev.innerHTML = ''; prev.classList.add('hidden'); }
+  }
+
   async function onPickMemoryImg(e) {
-    const file = e.target.files[0];
+    const file = e && e.target && e.target.files ? e.target.files[0] : e;
     if (!file) return;
+    stopInlineRecorder(true);
     const lbl = document.getElementById('memImgLbl');
     const prev = document.getElementById('memMediaPreview');
 
     if (String(file.type || '').startsWith('video/')) {
       if (file.size > MAX_VIDEO_BYTES) {
         pickedMemoryVideo = null;
-        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 25 م.ب — اختر مقطعاً أقصر';
+        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 50 م.ب — صوّر من داخل المنصة ليُضغط تلقائياً';
         if (prev) { prev.innerHTML = ''; prev.classList.add('hidden'); }
-        DarUI.toast('حجم الفيديو أكبر من 25 ميقابايت — قصّ المقطع قليلاً وحاول مرة ثانية');
+        DarUI.toast('حجم الفيديو أكبر من 50 ميقابايت — استخدم «تصوير فيديو» داخل المنصة للضغط التلقائي');
         return;
       }
       pickedMemoryImg = '';
       pickedMemoryVideo = file;
       const mb = (file.size / (1024 * 1024)).toFixed(1);
-      if (lbl) lbl.textContent = `🎬 تم تجهيز الفيديو (${mb} م.ب): ${file.name}`;
+      if (lbl) lbl.textContent = `🎬 تم تجهيز الفيديو (${mb} م.ب)`;
       if (prev) {
         const objUrl = URL.createObjectURL(file);
-        prev.innerHTML = `<video src="${objUrl}" class="feed-video" style="max-height:190px;" controls muted playsinline></video>`;
+        prev.innerHTML = `
+          <div class="stack-sm">
+            <video src="${objUrl}" class="feed-video" style="max-height:200px;" controls playsinline></video>
+            <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearPickedMemoryMedia()">🗑️ إزالة الفيديو</button>
+          </div>
+        `;
         prev.classList.remove('hidden');
       }
       return;
@@ -1044,9 +1279,14 @@ window.DarViews.DarHub = (function () {
     if (lbl) lbl.textContent = 'جاري ضغط الصورة...';
     const { dataUrl } = await DarState.compressImage(file, 1080, 0.78);
     pickedMemoryImg = dataUrl;
-    if (lbl) lbl.textContent = `✓ تم تجهيز الصورة: ${file.name}`;
+    if (lbl) lbl.textContent = `✓ تم تجهيز الصورة`;
     if (prev) {
-      prev.innerHTML = `<img src="${dataUrl}" alt="" style="max-height:180px;max-width:100%;border-radius:14px;object-fit:cover;" />`;
+      prev.innerHTML = `
+        <div class="stack-sm" style="align-items:center;">
+          <img src="${dataUrl}" alt="" style="max-height:180px;max-width:100%;border-radius:14px;object-fit:cover;" />
+          <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearPickedMemoryMedia()">🗑️ إزالة الصورة</button>
+        </div>
+      `;
       prev.classList.remove('hidden');
     }
   }
@@ -1262,6 +1502,11 @@ window.DarViews.DarHub = (function () {
     openCommentsSheet,
     openReactionsSheet,
     openNewMemorySheet,
+    openInlineRecorder,
+    flipInlineCamera,
+    toggleInlineRecording,
+    stopInlineRecorder,
+    clearPickedMemoryMedia,
     onPickMemoryImg,
     submitMemory,
     react,

@@ -405,7 +405,7 @@ window.DarAPI = (function () {
   }
 
   // ================= Storage Upload (Compressed Image & Direct Video) =================
-  const MAX_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB limit for fast mobile uploads & Supabase Free tier safety
+  const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB (full Supabase Free tier single-file limit)
 
   async function uploadMedia(dataUrl, folder, fileName) {
     if (isSupabase()) {
@@ -423,7 +423,7 @@ window.DarAPI = (function () {
   async function uploadMediaFile(file, folder, prefix = 'video') {
     if (!file) throw new Error('لم يتم اختيار ملف');
     if (file.size > MAX_VIDEO_BYTES) {
-      throw new Error('حجم الفيديو أكبر من 25 ميقابايت — قصّ المقطع قليلاً وحاول مرة ثانية');
+      throw new Error('حجم الفيديو أكبر من 50 ميقابايت (الحد الأقصى للرفع) — استخدم «تصوير فيديو مباشر» داخل المنصة لأنه يضغط الفيديو تلقائياً!');
     }
     if (!isSupabase()) {
       throw new Error('رفع الفيديو يتطلب الاتصال بقاعدة البيانات المباشرة');
