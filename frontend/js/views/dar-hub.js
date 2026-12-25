@@ -667,11 +667,12 @@ window.DarViews.DarHub = (function () {
   }
 
   async function onPickMomProofImg(e) {
-    const file = e.target && e.target.files ? e.target.files[0] : e;
+    const file = e && e.target && e.target.files ? e.target.files[0] : e;
     if (!file) return;
+    stopInlineRecorder(true);
     const lbl = document.getElementById('momProofImgLbl');
     const prev = document.getElementById('momMediaPreview');
-    if (String(file.type || '').startsWith('video/')) {
+    if (isVideoFile(file)) {
       if (file.size > MAX_VIDEO_BYTES) {
         pickedMomProofVideo = null;
         if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 50 م.ب — صوّر من داخل المنصة ليُضغط تلقائياً';
@@ -682,12 +683,8 @@ window.DarViews.DarHub = (function () {
       pickedMomProofImg = '';
       pickedMomProofVideo = file;
       const mb = (file.size / (1024 * 1024)).toFixed(1);
-      if (lbl) lbl.textContent = `🎬 تم تجهيز الفيديو (${mb} م.ب)`;
-      if (prev) {
-        const objUrl = URL.createObjectURL(file);
-        prev.innerHTML = `<video src="${objUrl}" class="feed-video" style="max-height:170px;" controls playsinline></video>`;
-        prev.classList.remove('hidden');
-      }
+      if (lbl) lbl.textContent = `🎬 تم تجهيز الفيديو (${mb} م.ب) — يمكنك مشاهدته بالأسفل قبل الإرسال ✓`;
+      renderVideoPreviewInBox(prev, file, 'mom');
       return;
     }
     pickedMomProofVideo = null;
@@ -1074,15 +1071,28 @@ window.DarViews.DarHub = (function () {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
+  function isVideoFile(file) {
+    if (!file) return false;
+    if (String(file.type || '').toLowerCase().startsWith('video/')) return true;
+    return /\.(mp4|mov|webm|m4v|3gp|mkv|ogv)$/i.test(String(file.name || ''));
+  }
+
+  let lastPreviewObjUrl = '';
+  function makePreviewObjUrl(file) {
+    if (lastPreviewObjUrl) {
+      try { URL.revokeObjectURL(lastPreviewObjUrl); } catch (e) {}
+    }
+    lastPreviewObjUrl = URL.createObjectURL(file);
+    return lastPreviewObjUrl;
+  }
+
   function pickRecorderMime() {
     if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
-    const candidates = [
-      'video/mp4;codecs=h264,aac',
-      'video/mp4',
-      'video/webm;codecs=vp9,opus',
-      'video/webm;codecs=vp8,opus',
-      'video/webm'
-    ];
+    const isApple = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent || '') && !/Chrome|Android/i.test(navigator.userAgent || '');
+    // Prefer WebM on Android/Chrome (rock-solid seeking & preview) and MP4 on Apple Safari
+    const candidates = isApple
+      ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm']
+      : ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
     return candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
   }
 
@@ -1138,6 +1148,7 @@ window.DarViews.DarHub = (function () {
       vidEl.srcObject = recStream;
       vidEl.play().catch(() => {});
     }
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   function flipInlineCamera() {
@@ -1174,17 +1185,22 @@ window.DarViews.DarHub = (function () {
     recMedia.onstop = () => {
       const savedTarget = recTarget;
       const chunks = recChunks.slice();
-      const finalMime = (recMedia && recMedia.mimeType) || mimeType || 'video/mp4';
+      const rawMime = (recMedia && recMedia.mimeType) || mimeType || 'video/webm';
+      const baseMime = rawMime.split(';')[0].trim() || 'video/webm';
       releaseRecResources();
-      if (!chunks.length) return;
-      const blob = new Blob(chunks, { type: finalMime });
-      const ext = finalMime.includes('webm') ? 'webm' : 'mp4';
-      const file = new File([blob], `dar_video_${Date.now()}.${ext}`, { type: finalMime });
+      if (!chunks.length) {
+        DarUI.toast('لم يتم التقاط الفيديو — جرّب التصوير لمدة ثانيتين على الأقل');
+        return;
+      }
+      const blob = new Blob(chunks, { type: baseMime });
+      const ext = baseMime.includes('mp4') ? 'mp4' : 'webm';
+      const file = new File([blob], `dar_video_${Date.now()}.${ext}`, { type: baseMime });
       if (savedTarget === 'mom') onPickMomProofImg(file);
       else onPickMemoryImg(file);
     };
 
-    recMedia.start(500);
+    // Single contiguous recording produces clean duration/metadata for immediate preview playback
+    recMedia.start();
     const badge = document.getElementById('inlineRecBadge');
     const tEl = document.getElementById('inlineRecTimer');
     const btn = document.getElementById('inlineRecToggleBtn');
@@ -1192,7 +1208,7 @@ window.DarViews.DarHub = (function () {
     if (tEl) tEl.textContent = '00:00';
     if (btn) {
       btn.className = 'btn btn-success btn-sm';
-      btn.textContent = '⏹️ إيقاف واعتماد الفيديو';
+      btn.textContent = '⏹️ إيقاف ومعاينة الفيديو';
     }
     if (recTimer) clearInterval(recTimer);
     recTimer = setInterval(() => {
@@ -1243,6 +1259,47 @@ window.DarViews.DarHub = (function () {
     if (prev) { prev.innerHTML = ''; prev.classList.add('hidden'); }
   }
 
+  function renderVideoPreviewInBox(containerEl, file, target) {
+    if (!containerEl) return;
+    const objUrl = makePreviewObjUrl(file);
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    const vidId = `darPrevVid_${target}`;
+    containerEl.innerHTML = `
+      <div class="card card-compact stack-sm" style="background:#0B1222;border-color:var(--se-blue-600);padding:10px;">
+        <div class="row-between" style="color:#FFFFFF;">
+          <strong class="text-xs">🎬 معاينة الفيديو قبل الإرسال (${mb} م.ب)</strong>
+          <span class="badge badge-success" style="font-size:10px;">جاهز للمشاهدة</span>
+        </div>
+        <video id="${vidId}" class="feed-video" style="max-height:240px;" controls playsinline preload="auto"></video>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-soft btn-xs" style="flex:1;" onclick="DarViews.DarHub.openInlineRecorder('${target}')">🔄 إعادة التصوير</button>
+          <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.${target === 'mom' ? 'clearPickedMomMedia' : 'clearPickedMemoryMedia'}()">🗑️ إزالة</button>
+        </div>
+      </div>
+    `;
+    containerEl.classList.remove('hidden');
+    const v = document.getElementById(vidId);
+    if (v) {
+      v.src = objUrl;
+      v.load();
+      v.addEventListener('loadedmetadata', () => {
+        try { if (v.currentTime === 0) v.currentTime = 0.05; } catch (e) {}
+      }, { once: true });
+    }
+    setTimeout(() => {
+      try { containerEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    }, 80);
+  }
+
+  function clearPickedMomMedia() {
+    pickedMomProofImg = '';
+    pickedMomProofVideo = null;
+    const lbl = document.getElementById('momProofImgLbl');
+    const prev = document.getElementById('momMediaPreview');
+    if (lbl) lbl.textContent = 'اختياري — الفيديو حتى 50 م.ب (التصوير المباشر يُضغط تلقائياً)';
+    if (prev) { prev.innerHTML = ''; prev.classList.add('hidden'); }
+  }
+
   async function onPickMemoryImg(e) {
     const file = e && e.target && e.target.files ? e.target.files[0] : e;
     if (!file) return;
@@ -1250,7 +1307,7 @@ window.DarViews.DarHub = (function () {
     const lbl = document.getElementById('memImgLbl');
     const prev = document.getElementById('memMediaPreview');
 
-    if (String(file.type || '').startsWith('video/')) {
+    if (isVideoFile(file)) {
       if (file.size > MAX_VIDEO_BYTES) {
         pickedMemoryVideo = null;
         if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 50 م.ب — صوّر من داخل المنصة ليُضغط تلقائياً';
@@ -1261,17 +1318,8 @@ window.DarViews.DarHub = (function () {
       pickedMemoryImg = '';
       pickedMemoryVideo = file;
       const mb = (file.size / (1024 * 1024)).toFixed(1);
-      if (lbl) lbl.textContent = `🎬 تم تجهيز الفيديو (${mb} م.ب)`;
-      if (prev) {
-        const objUrl = URL.createObjectURL(file);
-        prev.innerHTML = `
-          <div class="stack-sm">
-            <video src="${objUrl}" class="feed-video" style="max-height:200px;" controls playsinline></video>
-            <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearPickedMemoryMedia()">🗑️ إزالة الفيديو</button>
-          </div>
-        `;
-        prev.classList.remove('hidden');
-      }
+      if (lbl) lbl.textContent = `🎬 تم تجهيز الفيديو (${mb} م.ب) — يمكنك مشاهدته بالأسفل قبل النشر ✓`;
+      renderVideoPreviewInBox(prev, file, 'memory');
       return;
     }
 
@@ -1507,6 +1555,7 @@ window.DarViews.DarHub = (function () {
     toggleInlineRecording,
     stopInlineRecorder,
     clearPickedMemoryMedia,
+    clearPickedMomMedia,
     onPickMemoryImg,
     submitMemory,
     react,
