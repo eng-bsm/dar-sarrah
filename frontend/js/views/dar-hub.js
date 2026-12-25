@@ -35,12 +35,14 @@ window.DarViews.DarHub = (function () {
   function render() {
     const el = document.getElementById('view-dar');
     if (!el || !DarState.state.currentUser) return;
+    const isMom = DarState.isMomAccount();
+    if (isMom && subTab === 'gathering') subTab = 'mom';
 
     el.innerHTML = `
       <div class="segmented">
-        <button class="segmented-btn ${subTab === 'mom' ? 'active' : ''}" onclick="DarViews.DarHub.setSubTab('mom')">طلبات الوالدة</button>
-        <button class="segmented-btn ${subTab === 'memories' ? 'active' : ''}" onclick="DarViews.DarHub.setSubTab('memories')">الأخبار والذكريات</button>
-        <button class="segmented-btn ${subTab === 'gathering' ? 'active' : ''}" onclick="DarViews.DarHub.setSubTab('gathering')">الجمعات</button>
+        <button class="segmented-btn ${subTab === 'mom' ? 'active' : ''}" onclick="DarViews.DarHub.setSubTab('mom')">${isMom ? '💛 طلباتي' : 'طلبات الوالدة'}</button>
+        <button class="segmented-btn ${subTab === 'memories' ? 'active' : ''}" onclick="DarViews.DarHub.setSubTab('memories')">${isMom ? '📰 أخبار العائلة' : 'الأخبار والذكريات'}</button>
+        ${!isMom ? `<button class="segmented-btn ${subTab === 'gathering' ? 'active' : ''}" onclick="DarViews.DarHub.setSubTab('gathering')">الجمعات</button>` : ''}
       </div>
 
       ${subTab === 'mom' ? renderMomRequests() : subTab === 'memories' ? renderMemories() : renderGatherings()}
@@ -314,67 +316,76 @@ window.DarViews.DarHub = (function () {
       DarUI.toast('إضافة طلبات الوالدة مخصصة للوالدة (سَرَّة) والأدمن فقط');
       return;
     }
+    const isMom = DarState.isMomAccount();
     momDraftKind = 'خفيف';
     momDraftHours = 24;
     momCustomMode = false;
 
     DarUI.openSheet({
-      title: 'طلب جديد للوالدة حفظها الله',
-      subtitle: 'بسيط جداً — تكلمي بصوتك أو اكتبي الطلب واضغطي إرسال',
+      title: isMom ? 'اطلبي اللي تبغينه يا أمي 💛' : 'طلب جديد للوالدة حفظها الله',
+      subtitle: 'اضغطي المايك وتكلمي بصوتك، ثم اضغطي إرسال',
       html: `
         <form onsubmit="DarViews.DarHub.submitMomRequest(event)" class="stack-md">
           <!-- زر الصوت العملاق والسهل للوالدة -->
-          <button type="button" id="momVoiceHeroBtn" onclick="DarUI.toggleSpeech('momReqTitle','momVoiceHeroBtn')" class="mom-hero-mic-btn">
-            ${DarIcons.get('mic', 24)}
+          <button type="button" id="momVoiceHeroBtn" onclick="DarUI.toggleSpeech('momReqTitle','momVoiceHeroBtn')" class="mom-hero-mic-btn" style="${isMom ? 'padding:20px;font-size:20px;border-radius:20px;' : ''}">
+            ${DarIcons.get('mic', isMom ? 30 : 24)}
             <span>اضغطي هنا وتكلمي بصوتك 🎙️</span>
           </button>
 
           <div class="field">
-            <label class="field-label" style="font-size:14px;">إيش الطلب؟ (يتعبّأ بالصوت أو بالكتابة)</label>
-            <textarea id="momReqTitle" class="textarea" required style="font-size:18px;min-height:92px;line-height:1.6;" placeholder="مثال: مناديل وعصير برتقال، أو مشتهية حلى..."></textarea>
+            <label class="field-label" style="font-size:${isMom ? '18px' : '14px'};">إيش الطلب؟ (يتعبّأ بالصوت أو بالكتابة)</label>
+            <textarea id="momReqTitle" class="textarea" required style="font-size:${isMom ? '22px' : '18px'};min-height:${isMom ? '108px' : '92px'};line-height:1.6;" placeholder="مثال: مناديل وعصير برتقال، أو مشتهية حلى..."></textarea>
           </div>
 
           <div class="field">
-            <label class="field-label" style="font-size:13.5px;">نوع الطلب</label>
+            <label class="field-label" style="font-size:${isMom ? '18px' : '13.5px'};">نوع الطلب</label>
             <div class="mom-kind-grid">
-              <button type="button" id="momKindLight" class="mom-kind-card active" onclick="DarViews.DarHub.selectMomKind('خفيف')">
-                <span style="font-size:24px;">🛍️</span>
-                <strong style="font-size:14px;color:var(--se-navy-900);">طلب خفيف وسريع</strong>
-                <span class="text-xs text-muted">من سبق لبق</span>
+              <button type="button" id="momKindLight" class="mom-kind-card active" onclick="DarViews.DarHub.selectMomKind('خفيف')" style="${isMom ? 'padding:18px 12px;' : ''}">
+                <span style="font-size:${isMom ? '32px' : '24px'};">🛍️</span>
+                <strong style="font-size:${isMom ? '18px' : '14px'};color:var(--se-navy-900);">طلب خفيف وسريع</strong>
+                <span class="${isMom ? 'text-sm' : 'text-xs'} text-muted">من سبق لبق</span>
               </button>
-              <button type="button" id="momKindQatta" class="mom-kind-card" onclick="DarViews.DarHub.selectMomKind('قطة')">
-                <span style="font-size:24px;">💰</span>
-                <strong style="font-size:14px;color:var(--se-navy-900);">يحتاج قطة</strong>
-                <span class="text-xs text-muted">يفتح لها بسّام قطة</span>
+              <button type="button" id="momKindQatta" class="mom-kind-card" onclick="DarViews.DarHub.selectMomKind('قطة')" style="${isMom ? 'padding:18px 12px;' : ''}">
+                <span style="font-size:${isMom ? '32px' : '24px'};">💰</span>
+                <strong style="font-size:${isMom ? '18px' : '14px'};color:var(--se-navy-900);">يحتاج قطة</strong>
+                <span class="${isMom ? 'text-sm' : 'text-xs'} text-muted">يفتح لها بسّام قطة</span>
               </button>
             </div>
           </div>
 
           <div id="momDurationSection" class="field">
-            <label class="field-label" style="font-size:13px;">
+            <label class="field-label" style="font-size:${isMom ? '18px' : '13px'};">
               <span>متى تحتاجينه؟</span>
-              <span class="text-xs text-muted">الافتراضي: يوم واحد</span>
+              ${!isMom ? '<span class="text-xs text-muted">الافتراضي: يوم واحد</span>' : ''}
             </label>
-            <div class="duration-chip-grid" id="momDurationChips">
-              <button type="button" class="duration-chip active" data-hrs="24" onclick="DarViews.DarHub.selectMomDuration(24)">يوم واحد (عادي)</button>
-              <button type="button" class="duration-chip" data-hrs="3" onclick="DarViews.DarHub.selectMomDuration(3)">3 ساعات (مستعجل)</button>
-              <button type="button" class="duration-chip" data-hrs="6" onclick="DarViews.DarHub.selectMomDuration(6)">6 ساعات</button>
-              <button type="button" class="duration-chip" data-hrs="48" onclick="DarViews.DarHub.selectMomDuration(48)">يومين</button>
-              <button type="button" class="duration-chip" data-hrs="72" onclick="DarViews.DarHub.selectMomDuration(72)">3 أيام</button>
-              <button type="button" class="duration-chip" data-hrs="custom" onclick="DarViews.DarHub.selectMomDuration('custom')">وقت آخر...</button>
-            </div>
-            <div id="momCustomDurRow" class="grid-2 hidden" style="margin-top:8px;">
-              <input id="momCustomVal" class="input" type="number" min="1" max="30" value="4" placeholder="العدد" />
-              <select id="momCustomUnit" class="select">
-                <option value="hours">ساعات</option>
-                <option value="days">أيام</option>
-              </select>
-            </div>
-            <p class="text-xs text-muted" style="margin:4px 0 0;">إذا عدّت المدة ولم يصل الطلب، ينفتح تلقائياً لباقي العائلة مع إشعار فوري.</p>
+            ${isMom ? `
+              <div class="grid-2" id="momDurationChips">
+                <button type="button" class="duration-chip active" data-hrs="24" style="padding:16px 10px;font-size:17px;" onclick="DarViews.DarHub.selectMomDuration(24)">عادي (اليوم)</button>
+                <button type="button" class="duration-chip" data-hrs="3" style="padding:16px 10px;font-size:17px;" onclick="DarViews.DarHub.selectMomDuration(3)">مستعجل (3 ساعات)</button>
+              </div>
+              <div id="momCustomDurRow" class="hidden"></div>
+            ` : `
+              <div class="duration-chip-grid" id="momDurationChips">
+                <button type="button" class="duration-chip active" data-hrs="24" onclick="DarViews.DarHub.selectMomDuration(24)">يوم واحد (عادي)</button>
+                <button type="button" class="duration-chip" data-hrs="3" onclick="DarViews.DarHub.selectMomDuration(3)">3 ساعات (مستعجل)</button>
+                <button type="button" class="duration-chip" data-hrs="6" onclick="DarViews.DarHub.selectMomDuration(6)">6 ساعات</button>
+                <button type="button" class="duration-chip" data-hrs="48" onclick="DarViews.DarHub.selectMomDuration(48)">يومين</button>
+                <button type="button" class="duration-chip" data-hrs="72" onclick="DarViews.DarHub.selectMomDuration(72)">3 أيام</button>
+                <button type="button" class="duration-chip" data-hrs="custom" onclick="DarViews.DarHub.selectMomDuration('custom')">وقت آخر...</button>
+              </div>
+              <div id="momCustomDurRow" class="grid-2 hidden" style="margin-top:8px;">
+                <input id="momCustomVal" class="input" type="number" min="1" max="30" value="4" placeholder="العدد" />
+                <select id="momCustomUnit" class="select">
+                  <option value="hours">ساعات</option>
+                  <option value="days">أيام</option>
+                </select>
+              </div>
+              <p class="text-xs text-muted" style="margin:4px 0 0;">إذا عدّت المدة ولم يصل الطلب، ينفتح تلقائياً لباقي العائلة مع إشعار فوري.</p>
+            `}
           </div>
 
-          <button type="submit" class="btn btn-success btn-block" style="padding:16px;font-size:16.5px;border-radius:16px;">
-            إرسال الطلب الآن ✓
+          <button type="submit" class="btn btn-success btn-block" style="padding:${isMom ? '20px' : '16px'};font-size:${isMom ? '21px' : '16.5px'};border-radius:18px;">
+            ${isMom ? '✅ إرسال الطلب للعيال الآن' : 'إرسال الطلب الآن ✓'}
           </button>
         </form>
       `

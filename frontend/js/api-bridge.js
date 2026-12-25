@@ -301,24 +301,91 @@ window.DarAPI = (function () {
     return DarState.state.data;
   }
 
-  // ================= Supabase Realtime Subscription =================
-  function subscribeRealtime(onChange) {
+  // ================= Supabase Realtime Subscription + Live Online Presence =================
+  function parsePresenceList(ch) {
+    if (!ch || !ch.presenceState) return [];
+    const raw = ch.presenceState() || {};
+    const byName = new Map();
+    Object.values(raw).forEach(entries => {
+      (entries || []).forEach(p => {
+        const name = String(p.name || '').trim();
+        if (!name) return;
+        const prev = byName.get(name);
+        if (!prev || (p.onlineAt && (!prev.onlineAt || p.onlineAt > prev.onlineAt))) {
+          byName.set(name, {
+            name,
+            role: p.role || 'عضو',
+            isMom: Boolean(p.isMom),
+            isAdmin: Boolean(p.isAdmin),
+            tab: p.tab || 'home',
+            onlineAt: p.onlineAt || new Date().toISOString()
+          });
+        }
+      });
+    });
+    return Array.from(byName.values()).sort((a, b) => {
+      if (a.isMom !== b.isMom) return a.isMom ? -1 : 1;
+      if (a.isAdmin !== b.isAdmin) return a.isAdmin ? -1 : 1;
+      return a.name.localeCompare(b.name, 'ar');
+    });
+  }
+
+  function buildPresencePayload(tabOverride) {
+    const user = DarState.state.currentUser;
+    if (!user || !user.name) return null;
+    return {
+      name: user.name,
+      role: user.role || 'عضو',
+      isMom: DarState.isMomAccount(user),
+      isAdmin: DarState.isAdmin(user),
+      tab: tabOverride || DarState.state.activeTab || 'home',
+      onlineAt: new Date().toISOString()
+    };
+  }
+
+  function subscribeRealtime(onChange, onPresenceChange) {
     if (!isSupabase() || realtimeChannel) return;
+    const user = DarState.state.currentUser;
+    const key = user && user.name ? user.name : 'guest_' + Math.random().toString(36).slice(2, 7);
     const tables = ['qattat', 'payments', 'mom_requests', 'memories', 'gatherings', 'polls', 'game_scores', 'game_rooms', 'app_settings'];
-    let ch = sbClient.channel('dar-sarrah-live');
+    let ch = sbClient.channel('dar-sarrah-live', { config: { presence: { key } } });
+
     tables.forEach(t => {
       ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, payload => {
         if (typeof onChange === 'function') onChange(t, payload);
       });
     });
-    realtimeChannel = ch.subscribe();
+
+    ch = ch.on('presence', { event: 'sync' }, () => {
+      const list = parsePresenceList(ch);
+      DarState.state.onlineUsers = list;
+      if (typeof onPresenceChange === 'function') onPresenceChange(list);
+    });
+
+    realtimeChannel = ch.subscribe(async status => {
+      if (status === 'SUBSCRIBED') {
+        const p = buildPresencePayload();
+        if (p) {
+          try { await ch.track(p); } catch (e) {}
+        }
+      }
+    });
+  }
+
+  async function updatePresenceTab(tab) {
+    if (!realtimeChannel || !isSupabase()) return;
+    const p = buildPresencePayload(tab);
+    if (!p) return;
+    try { await realtimeChannel.track(p); } catch (e) {}
   }
 
   function unsubscribeRealtime() {
     if (sbClient && realtimeChannel) {
+      try { realtimeChannel.untrack(); } catch (e) {}
       sbClient.removeChannel(realtimeChannel);
       realtimeChannel = null;
     }
+    DarState.state.onlineUsers = [];
   }
 
   // ================= Storage Upload (Compressed Image) =================
@@ -1084,6 +1151,7 @@ window.DarAPI = (function () {
       activeGameGuide ? `\n[الشاشة المفتوحة حالياً لدى المستخدم — شرح اللعبة]:\n${activeGameGuide}` : '',
       `\n=== الأعضاء المسجلون (${members.length}) ===`,
       members.map(m => `${m.name}(${m.category || 'أساسي'}${m.role === 'أدمن' ? '-أدمن' : ''})`).join('، '),
+      `المتواجدون أونلاين داخل المنصة الآن (${(DarState.state.onlineUsers || []).length}): ${(DarState.state.onlineUsers || []).map(u => u.name).join('، ') || 'غير متاح'}`,
       `منسق الألعاب الجماعية والأدمن: ${DarState.getCoordinatorName()} | سيدة الدار: سرة`,
       `\n=== مجاميع محسوبة بدقة ===`,
       topicSummaries.join('\n') || 'لا يوجد',
@@ -1216,6 +1284,7 @@ window.DarAPI = (function () {
     register,
     loadAll,
     subscribeRealtime,
+    updatePresenceTab,
     unsubscribeRealtime,
     uploadMedia,
     createQatta,

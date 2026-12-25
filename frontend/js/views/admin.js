@@ -10,6 +10,38 @@ window.DarViews.Admin = (function () {
 
     const user = DarState.state.currentUser;
     const isAdmin = DarState.isAdmin();
+    const isMom = DarState.isMomAccount();
+
+    if (isMom) {
+      const isXl = document.body.classList.contains('mom-xl');
+      el.innerHTML = `
+        <section class="card mom-senior-card stack-md">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <div style="width:66px;height:66px;border-radius:22px;background:linear-gradient(135deg,#B45309,#F59E0B);color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:32px;flex-shrink:0;">
+              👑
+            </div>
+            <div>
+              <h2 style="margin:0;font-size:24px;font-weight:800;color:var(--se-navy-900);">أمنا الغالية ${DarState.esc(user.name)}</h2>
+              <p class="text-sm text-muted" style="margin:4px 0 0;">سيدة الدار — الآمر والناهي 💛</p>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-block mom-senior-big-btn" onclick="DarApp.toggleMomFontScale()">
+            ${isXl ? 'أ — إعادة الخط للحجم الكبير العادي' : 'أ+ — تكبير الخط أكثر لراحة النظر'}
+          </button>
+
+          <button class="btn btn-soft btn-block mom-senior-big-btn" onclick="DarApp.openOnlineSheet()">
+            🟢 شوفي مين متواجد من عيالكِ الآن
+          </button>
+
+          <button class="btn btn-danger-soft btn-block mom-senior-big-btn" onclick="DarApp.logout()">
+            ${DarIcons.get('logout', 20)} تسجيل الخروج
+          </button>
+        </section>
+      `;
+      return;
+    }
+
     const badges = DarState.getMemberBadges(user.name);
     const myPays = (DarState.state.data.payments || []).filter(p => p.memberName === user.name && p.status === 'معتمد');
     const myTotal = myPays.reduce((s, p) => s + DarState.num(p.amount), 0);

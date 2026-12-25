@@ -97,7 +97,28 @@ window.DarApp = (function () {
         roleBadge.classList.add('hidden');
       }
     }
-    document.getElementById('navMoreLabel').textContent = DarState.isAdmin() ? 'الأدمن' : 'ملفي';
+    const isMom = DarState.isMomAccount(user);
+    document.body.classList.toggle('mom-mode', isMom);
+    if (isMom && localStorage.getItem('darMomXlFont') === '1') {
+      document.body.classList.add('mom-xl');
+    } else {
+      document.body.classList.remove('mom-xl');
+    }
+
+    const navDarLbl = document.getElementById('navDarLabel');
+    if (navDarLbl) navDarLbl.textContent = isMom ? 'طلباتي' : 'الدار';
+    document.getElementById('navMoreLabel').textContent = DarState.isAdmin() ? 'الأدمن' : isMom ? 'حسابي' : 'ملفي';
+
+    // Initialize self in onlineUsers immediately before WebSocket sync completes
+    DarState.state.onlineUsers = [{
+      name: user.name,
+      role: user.role || 'عضو',
+      isMom,
+      isAdmin: DarState.isAdmin(user),
+      tab: DarState.state.activeTab || 'home',
+      onlineAt: new Date().toISOString()
+    }];
+    updateOnlineUI();
 
     if (DarState.loadCache()) {
       applyBranding();
@@ -107,8 +128,94 @@ window.DarApp = (function () {
     }
 
     await refreshData(false);
-    DarAPI.subscribeRealtime((table, payload) => handleRealtimeEvent(table, payload));
+    DarAPI.subscribeRealtime(
+      (table, payload) => handleRealtimeEvent(table, payload),
+      () => handlePresenceSync()
+    );
     startExpiryWatcher();
+  }
+
+  function getTabLabelAr(tab) {
+    const map = {
+      home: 'الرئيسية 🏠',
+      qattat: 'القطات 💳',
+      dar: 'ركن الدار 💛',
+      games: 'الألعاب 🎮',
+      more: 'الإعدادات ⚙️'
+    };
+    return map[tab] || 'داخل المنصة';
+  }
+
+  function updateOnlineUI() {
+    const list = DarState.state.onlineUsers || [];
+    const cntEl = document.getElementById('onlineHeaderCount');
+    if (cntEl) cntEl.textContent = String(Math.max(1, list.length));
+    const homeSlot = document.getElementById('homeOnlineStrip');
+    if (homeSlot && DarViews.Home && DarViews.Home.renderOnlineInnerHtml) {
+      homeSlot.innerHTML = DarViews.Home.renderOnlineInnerHtml();
+    }
+  }
+
+  function handlePresenceSync() {
+    updateOnlineUI();
+  }
+
+  function openOnlineSheet() {
+    const online = DarState.state.onlineUsers || [];
+    const onlineNames = new Set(online.map(u => u.name));
+    const allMembers = DarState.state.data.members || [];
+    const offline = allMembers.filter(m => !onlineNames.has(m.name));
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+
+    DarUI.openSheet({
+      title: `المتواجدون الآن في دار سَرَّة (${online.length})`,
+      subtitle: 'تحديث حي ومباشر لمن يفتح المنصة حالياً',
+      html: `
+        <div class="stack-md">
+          <div class="stack-sm">
+            <div class="row-between">
+              <strong class="text-sm" style="color:var(--success-700);">🟢 متصلون الآن (${online.length})</strong>
+              <span class="badge badge-success">مباشر الآن</span>
+            </div>
+            ${online.length === 0
+              ? '<div class="card card-compact text-xs text-muted" style="text-align:center;">جاري مزامنة المتصلين...</div>'
+              : online.map(u => `
+                  <div class="online-sheet-row">
+                    <div class="online-avatar ${u.isMom ? 'mom' : ''}">
+                      <span>${u.isMom ? '👑' : DarState.esc((u.name || '?').slice(0, 1))}</span>
+                      <span class="online-avatar-dot"></span>
+                    </div>
+                    <div style="flex:1;min-width:0;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(u.name)}${u.name === me ? ' (أنت)' : ''}</strong>
+                        ${u.isMom ? '<span class="badge badge-royal" style="font-size:10px;padding:2px 7px;">سيدة الدار</span>' : u.isAdmin ? '<span class="badge badge-gold" style="font-size:10px;padding:2px 7px;">أدمن</span>' : ''}
+                      </div>
+                      <div class="text-xs text-muted" style="margin-top:2px;">يتصفح: ${DarState.esc(getTabLabelAr(u.tab))}</div>
+                    </div>
+                    <span class="badge badge-success" style="font-size:10.5px;">أونلاين</span>
+                  </div>
+                `).join('')}
+          </div>
+
+          ${offline.length ? `
+            <div class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border-subtle);">
+              <strong class="text-xs text-muted">⚪ غير متصلين حالياً (${offline.length})</strong>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${offline.map(m => `<span class="offline-member-chip">${DarState.isMomAccount(m) ? '👑 ' : ''}${DarState.esc(m.name)}</span>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `
+    });
+  }
+
+  function toggleMomFontScale() {
+    const nowXl = !document.body.classList.contains('mom-xl');
+    document.body.classList.toggle('mom-xl', nowXl);
+    try { localStorage.setItem('darMomXlFont', nowXl ? '1' : '0'); } catch (e) {}
+    DarViews.Home.render();
+    DarUI.toast(nowXl ? 'تم تكبير الخط أكثر يا أمي 💛' : 'تم ضبط الخط على الحجم الكبير المريح 💛');
   }
 
   let lastAlertKey = '';
@@ -438,6 +545,7 @@ window.DarApp = (function () {
     document.querySelectorAll('.nav-item').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-tab') === tabName);
     });
+    DarAPI.updatePresenceTab(tabName);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -445,11 +553,18 @@ window.DarApp = (function () {
     if (expiryInterval) { clearInterval(expiryInterval); expiryInterval = null; }
     DarAPI.unsubscribeRealtime();
     DarState.saveSession(null);
+    document.body.classList.remove('mom-mode', 'mom-xl');
     document.getElementById('appView').classList.add('hidden');
     document.getElementById('authView').classList.remove('hidden');
     const pinEl = document.getElementById('pinInput');
     if (pinEl) pinEl.value = '';
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && DarState.state.currentUser) {
+      DarAPI.updatePresenceTab(DarState.state.activeTab || 'home');
+    }
+  });
 
   async function boot() {
     hydrateIcons();
@@ -481,6 +596,9 @@ window.DarApp = (function () {
     debouncedRealtimeRefresh,
     renderAll,
     openNotificationsSheet,
+    openOnlineSheet,
+    toggleMomFontScale,
+    getTabLabelAr,
     enableBrowserNotifications,
     navigateToActivity,
     showLiveAlert,

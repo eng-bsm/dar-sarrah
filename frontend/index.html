@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261224v10" />
-  <link rel="stylesheet" href="css/layout.css?v=20261224v10" />
-  <link rel="stylesheet" href="css/components.css?v=20261224v10" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261224v11" />
+  <link rel="stylesheet" href="css/layout.css?v=20261224v11" />
+  <link rel="stylesheet" href="css/components.css?v=20261224v11" />
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -110,6 +110,10 @@
       </div>
 
       <div class="header-actions">
+        <button id="onlinePillBtn" class="online-header-pill" onclick="DarApp.openOnlineSheet()" title="المتواجدون الآن في الدار" aria-label="المتواجدون الآن">
+          <span class="online-dot"></span>
+          <span id="onlineHeaderCount">1</span>
+        </button>
         <button id="notifBellBtn" class="icon-btn icon-btn-rel" onclick="DarApp.openNotificationsSheet()" title="التنبيهات والمستجدات" aria-label="التنبيهات">
           <span id="notifBellIcon"></span>
           <span id="notifBellBadge" class="icon-btn-badge hidden">0</span>
@@ -143,7 +147,7 @@
     <nav class="bottom-nav" aria-label="التنقل الرئيسي">
       <button class="nav-item active" data-tab="home" onclick="DarApp.switchTab('home')">
         <span class="nav-icon-wrap" data-nav-icon="home"></span>
-        <span>الرئيسية</span>
+        <span id="navHomeLabel">الرئيسية</span>
       </button>
       <button class="nav-item" data-tab="qattat" onclick="DarApp.switchTab('qattat')">
         <span class="nav-icon-wrap" data-nav-icon="wallet"></span>
@@ -152,7 +156,7 @@
       </button>
       <button class="nav-item" data-tab="dar" onclick="DarApp.switchTab('dar')">
         <span class="nav-icon-wrap" data-nav-icon="heart"></span>
-        <span>الدار</span>
+        <span id="navDarLabel">الدار</span>
         <span id="navBadgeDar" class="nav-badge hidden">0</span>
       </button>
       <button class="nav-item" data-tab="games" onclick="DarApp.switchTab('games')">
@@ -189,17 +193,17 @@
     <span id="toastMsg"></span>
   </div>
 
-  <script src="js/config.js?v=20261224v10"></script>
-  <script src="js/icons.js?v=20261224v10"></script>
-  <script src="js/state.js?v=20261224v10"></script>
-  <script src="js/ui.js?v=20261224v10"></script>
-  <script src="js/api-bridge.js?v=20261224v10"></script>
-  <script src="js/views/home.js?v=20261224v10"></script>
-  <script src="js/views/qattat.js?v=20261224v10"></script>
-  <script src="js/views/dar-hub.js?v=20261224v10"></script>
-  <script src="js/views/games.js?v=20261224v10"></script>
-  <script src="js/views/bsm-ai.js?v=20261224v10"></script>
-  <script src="js/views/admin.js?v=20261224v10"></script>
-  <script src="js/app.js?v=20261224v10"></script>
+  <script src="js/config.js?v=20261224v11"></script>
+  <script src="js/icons.js?v=20261224v11"></script>
+  <script src="js/state.js?v=20261224v11"></script>
+  <script src="js/ui.js?v=20261224v11"></script>
+  <script src="js/api-bridge.js?v=20261224v11"></script>
+  <script src="js/views/home.js?v=20261224v11"></script>
+  <script src="js/views/qattat.js?v=20261224v11"></script>
+  <script src="js/views/dar-hub.js?v=20261224v11"></script>
+  <script src="js/views/games.js?v=20261224v11"></script>
+  <script src="js/views/bsm-ai.js?v=20261224v11"></script>
+  <script src="js/views/admin.js?v=20261224v11"></script>
+  <script src="js/app.js?v=20261224v11"></script>
 </body>
 </html>

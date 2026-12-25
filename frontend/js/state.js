@@ -14,6 +14,7 @@ window.DarState = (function () {
     loading: false,
     soundMuted: false,
     adminShowAllQattat: false, // Allows admin to toggle "My Qattat" vs "All Platform Qattat"
+    onlineUsers: [], // Live Supabase Realtime Presence list: [{ name, role, isMom, isAdmin, tab, onlineAt }]
     data: {
       members: [],
       qattat: [],
