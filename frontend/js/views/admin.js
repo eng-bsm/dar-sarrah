@@ -120,6 +120,9 @@ window.DarViews.Admin = (function () {
     const engInactive = members.filter(m => !engActiveNames.has(m.name));
     const engTotalVisits = engRows.reduce((s, r) => s + r.visits, 0);
     const engTotalSec = engRows.reduce((s, r) => s + r.seconds, 0);
+    const engAppCount = engRows.filter(r => r.usedApp || r.mode === 'app').length;
+    const engWebOnlyCount = engRows.length - engAppCount;
+    const platIcon = p => p === 'ios' ? '🍎' : p === 'android' ? '🤖' : '💻';
 
     el.innerHTML = `
       ${profileCard}
@@ -152,7 +155,7 @@ window.DarViews.Admin = (function () {
         <div class="row-between">
           <div>
             <h3 class="section-title">📊 تفاعل الأعضاء اليومي</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">عدد مرات الدخول والمدة المقضية (${engDateKey})</p>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">عدد مرات الدخول والمدة ونوع الاستخدام (${engDateKey})</p>
           </div>
           <div style="display:flex;gap:4px;">
             <button class="btn ${engageOffsetDays === 0 ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setEngagementOffset(0)">اليوم</button>
@@ -175,25 +178,39 @@ window.DarViews.Admin = (function () {
           </div>
         </div>
 
+        ${engRows.length > 0 ? `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <span class="badge badge-success" style="font-size:11.5px;">📲 بالتطبيق المثبّت: ${engAppCount}</span>
+            <span class="badge badge-navy" style="font-size:11.5px;">🌐 بالرابط فقط: ${engWebOnlyCount}</span>
+          </div>
+        ` : ''}
+
         ${engRows.length === 0
           ? `<div class="calm-empty-line">لا توجد زيارات مسجلة بتاريخ ${engDateKey} بعد (يبدأ الرصد التلقائي من الآن ✓)</div>`
           : `<div class="stack-sm">
-               ${engRows.map((r, i) => `
-                 <div class="hosp-row" style="gap:8px;">
-                   <div style="min-width:0;flex:1;">
-                     <div class="font-bold text-sm" style="color:var(--se-navy-900);">
-                       ${i + 1}. ${DarState.esc(r.memberName)}
+               ${engRows.map((r, i) => {
+                 const isApp = Boolean(r.usedApp || r.mode === 'app');
+                 const modeBadge = isApp
+                   ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">📲 تطبيق ${platIcon(r.platform)}</span>`
+                   : `<span class="badge badge-navy" style="font-size:10px;padding:2px 7px;">🌐 رابط ${platIcon(r.platform)}</span>`;
+                 return `
+                   <div class="hosp-row" style="gap:8px;">
+                     <div style="min-width:0;flex:1;">
+                       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                         <strong class="text-sm" style="color:var(--se-navy-900);">${i + 1}. ${DarState.esc(r.memberName)}</strong>
+                         ${modeBadge}
+                       </div>
+                       <div class="text-xs text-muted" style="margin-top:2px;">
+                         آخر تواجد: ${DarState.formatRelativeAr(r.lastSeen) || 'اليوم'} • الأكثر زيارة: ${DarApp.getTabLabelAr ? DarState.esc(DarApp.getTabLabelAr(r.topTab)) : DarState.esc(r.topTab)}
+                       </div>
                      </div>
-                     <div class="text-xs text-muted">
-                       آخر تواجد: ${DarState.formatRelativeAr(r.lastSeen) || 'اليوم'} • الأكثر زيارة: ${DarApp.getTabLabelAr ? DarState.esc(DarApp.getTabLabelAr(r.topTab)) : DarState.esc(r.topTab)}
+                     <div style="text-align:left;flex-shrink:0;">
+                       <div class="badge badge-navy" style="font-size:11px;">${r.visits} ${r.visits === 1 ? 'دخول' : 'مرات'}</div>
+                       <div class="text-xs font-bold" style="color:var(--success-700);margin-top:3px;">⏱ ${formatDurationBrief(r.seconds)}</div>
                      </div>
                    </div>
-                   <div style="text-align:left;flex-shrink:0;">
-                     <div class="badge badge-navy" style="font-size:11px;">${r.visits} ${r.visits === 1 ? 'دخول' : 'مرات'}</div>
-                     <div class="text-xs font-bold" style="color:var(--success-700);margin-top:3px;">⏱ ${formatDurationBrief(r.seconds)}</div>
-                   </div>
-                 </div>
-               `).join('')}
+                 `;
+               }).join('')}
              </div>`}
 
         ${engInactive.length ? `
@@ -636,10 +653,12 @@ window.DarViews.Admin = (function () {
     const rows = DarAPI.getDailyEngagementReport ? DarAPI.getDailyEngagementReport(dateKey) : [];
     const totalVisits = rows.reduce((s, r) => s + r.visits, 0);
     const totalSec = rows.reduce((s, r) => s + r.seconds, 0);
-    const lines = rows.map((r, i) => `${i + 1}. ${r.memberName}: ${r.visits} دخول • ${formatDurationBrief(r.seconds)}`);
+    const appCnt = rows.filter(r => r.usedApp || r.mode === 'app').length;
+    const webCnt = rows.length - appCnt;
+    const lines = rows.map((r, i) => `${i + 1}. ${r.memberName} (${(r.usedApp || r.mode === 'app') ? '📲 تطبيق' : '🌐 رابط'}): ${r.visits} دخول • ${formatDurationBrief(r.seconds)}`);
     const msg = [
       `📊 تقرير تفاعل دار سَرَّة (${dateKey})`,
-      `• الأعضاء النشطون: ${rows.length} عضو`,
+      `• الأعضاء النشطون: ${rows.length} عضو (📲 بالتطبيق: ${appCnt} | 🌐 بالرابط: ${webCnt})`,
       `• إجمالي الدخول: ${totalVisits} مرة • إجمالي المدة: ${formatDurationBrief(totalSec)}`,
       lines.length ? `\nالتفاصيل:\n${lines.join('\n')}` : '\nلا توجد زيارات مسجلة في هذا اليوم بعد.'
     ].join('\n');

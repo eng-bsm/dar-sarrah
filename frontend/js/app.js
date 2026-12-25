@@ -109,12 +109,15 @@ window.DarApp = (function () {
     if (navMomLbl) navMomLbl.textContent = isMom ? 'طلباتي' : 'الوالدة';
 
     // Initialize self in onlineUsers immediately before WebSocket sync completes
+    const ci = DarAPI.getClientInfo ? DarAPI.getClientInfo() : { mode: 'web', platform: 'desktop' };
     DarState.state.onlineUsers = [{
       name: user.name,
       role: user.role || 'عضو',
       isMom,
       isAdmin: DarState.isAdmin(user),
       tab: DarState.state.activeTab || 'home',
+      clientMode: ci.mode,
+      platform: ci.platform,
       onlineAt: new Date().toISOString()
     }];
     updateOnlineUI();
@@ -133,6 +136,7 @@ window.DarApp = (function () {
     );
     startExpiryWatcher();
     startEngagementTracker();
+    maybeShowWelcomeInstallSheet();
   }
 
   function getTabLabelAr(tab) {
@@ -167,6 +171,8 @@ window.DarApp = (function () {
     const allMembers = DarState.state.data.members || [];
     const offline = allMembers.filter(m => !onlineNames.has(m.name));
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const isAdmin = DarState.isAdmin();
+    const platIcon = p => p === 'ios' ? '🍎' : p === 'android' ? '🤖' : '💻';
 
     DarUI.openSheet({
       title: `المتواجدون الآن في دار سَرَّة (${online.length})`,
@@ -187,9 +193,12 @@ window.DarApp = (function () {
                       <span class="online-avatar-dot"></span>
                     </div>
                     <div style="flex:1;min-width:0;">
-                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
                         <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(u.name)}${u.name === me ? ' (أنت)' : ''}</strong>
                         ${u.isMom ? '<span class="badge badge-royal" style="font-size:10px;padding:2px 7px;">سيدة الدار</span>' : u.isAdmin ? '<span class="badge badge-gold" style="font-size:10px;padding:2px 7px;">أدمن</span>' : ''}
+                        ${isAdmin ? (u.clientMode === 'app'
+                          ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">📲 تطبيق ${platIcon(u.platform)}</span>`
+                          : `<span class="badge badge-navy" style="font-size:10px;padding:2px 7px;">🌐 رابط ${platIcon(u.platform)}</span>`) : ''}
                       </div>
                       <div class="text-xs text-muted" style="margin-top:2px;">يتصفح: ${DarState.esc(getTabLabelAr(u.tab))}</div>
                     </div>
@@ -408,7 +417,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v22');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v23');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -525,6 +534,97 @@ window.DarApp = (function () {
     } catch (e) {}
   }
 
+  let deferredInstallPrompt = null;
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (DarState.state.currentUser && DarViews.Home) DarViews.Home.render();
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      DarUI.playSound('fanfare');
+      DarUI.toast('🎉 تم تثبيت تطبيق دار سَرَّة على شاشتك بنجاح!');
+      if (DarViews.Home) DarViews.Home.render();
+    });
+  }
+
+  function canNativeInstall() {
+    return Boolean(deferredInstallPrompt);
+  }
+
+  async function triggerAppInstall() {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredInstallPrompt = null;
+          DarUI.closeSheet();
+          DarUI.toast('🎉 جاري تثبيت تطبيق دار سَرَّة على شاشة جوالك...');
+          if (DarViews.Home) DarViews.Home.render();
+          return;
+        }
+      } catch (e) {}
+    }
+    openIosNotifGuideSheet();
+  }
+
+  function dismissInstallBanner() {
+    try { localStorage.setItem('darInstallBannerDismissedAt', String(Date.now())); } catch (e) {}
+    if (DarViews.Home) DarViews.Home.render();
+  }
+
+  function maybeShowWelcomeInstallSheet() {
+    const ci = DarAPI.getClientInfo ? DarAPI.getClientInfo() : { mode: 'web', platform: 'desktop' };
+    if (ci.mode === 'app') return;
+    if (DarState.isMomAccount()) return;
+    try {
+      const seenAt = Number(localStorage.getItem('darInstallSheetSeenAt') || 0);
+      if (seenAt && Date.now() - seenAt < 3 * 24 * 3600 * 1000) return;
+      localStorage.setItem('darInstallSheetSeenAt', String(Date.now()));
+    } catch (e) {}
+
+    setTimeout(() => {
+      if (!DarState.state.currentUser) return;
+      const backdrop = document.getElementById('bottomSheetBackdrop');
+      if (backdrop && backdrop.classList.contains('open')) return;
+      openWelcomeInstallSheet();
+    }, 1500);
+  }
+
+  function openWelcomeInstallSheet() {
+    const ci = DarAPI.getClientInfo ? DarAPI.getClientInfo() : { mode: 'web', platform: 'desktop' };
+    const isIos = ci.platform === 'ios';
+    const hasNative = canNativeInstall();
+    const ctaText = hasNative
+      ? '⬇️ تثبيت تطبيق دار سَرَّة الآن (ضغطة واحدة)'
+      : isIos
+        ? '🍎 عرض خطوات التثبيت للآيفون (10 ثواني)'
+        : '📲 تثبيت تطبيق دار سَرَّة على الشاشة';
+
+    DarUI.openSheet({
+      title: '📲 ثبّت دار سَرَّة كتطبيق على جوالك!',
+      subtitle: 'بدون App Store ولا Google Play — مجاني وخفيف جداً',
+      html: `
+        <div class="stack-md" style="text-align:center;">
+          <img src="../assets/dar-sarrah-icon-192.png" alt="دار سَرَّة" style="width:76px;height:76px;border-radius:20px;margin:0 auto;box-shadow:0 12px 26px -12px rgba(0,31,94,0.45);border:1px solid var(--border-subtle);" />
+          <div class="card card-compact stack-sm" style="text-align:right;background:var(--bg-subtle);font-size:13.5px;line-height:1.75;">
+            <div>🚀 <strong>فتح فوري</strong> من شاشة الجوال مثل الواتساب تماماً</div>
+            <div>🔔 <strong>إشعارات فورية</strong> للقطات الجديدة وطلبات الوالدة</div>
+            <div>🔄 <strong>تحديث تلقائي</strong> لكل الألعاب والمزايا الجديدة بدون روابط</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-block" style="padding:14px;font-size:15px;" onclick="DarApp.triggerAppInstall()">
+            ${ctaText}
+          </button>
+          <button type="button" class="btn btn-soft btn-block btn-sm" onclick="DarUI.closeSheet()">
+            متابعة بالمتصفح حالياً
+          </button>
+        </div>
+      `
+    });
+  }
+
   function dismissNotifPrompt() {
     try { localStorage.setItem('darNotifPromptDismissed', '1'); } catch (e) {}
     DarViews.Home.render();
@@ -538,7 +638,7 @@ window.DarApp = (function () {
         <div class="stack-md">
           <div class="card card-compact stack-sm" style="background:#EFF6FF;border-color:#93C5FD;font-size:13.5px;line-height:1.8;">
             <strong style="color:var(--se-navy-900);">🍎 على الآيفون (iPhone):</strong>
-            <div><strong>1.</strong> افتح الرابط في متصفح <strong>سفاري (Safari)</strong> — *(إذا فتحته من الواتساب، اضغط أيقونة سفاري 🧭 تحت يمين أولاً)*.</div>
+            <div><strong>1.</strong> افتح الرابط في متصفح <strong>سفاري (Safari)</strong> — <em>(إذا فتحته من الواتساب، اضغط أيقونة سفاري 🧭 تحت يمين أولاً)</em>.</div>
             <div><strong>2.</strong> اضغط زر <strong>المشاركة (⬆️)</strong> بأسفل الشاشة في الوسط.</div>
             <div><strong>3.</strong> انزل للأسفل واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong> ثم اضغط <strong>«إضافة»</strong>.</div>
             <div><strong>4.</strong> افتح أيقونة <strong>دار سَرَّة</strong> الجديدة من شاشة جوالك وفعّل الإشعارات!</div>
@@ -916,6 +1016,10 @@ window.DarApp = (function () {
     enableBrowserNotifications,
     dismissNotifPrompt,
     openIosNotifGuideSheet,
+    canNativeInstall,
+    triggerAppInstall,
+    dismissInstallBanner,
+    openWelcomeInstallSheet,
     checkAppUpdate,
     applyAppUpdate,
     testAppNotification,

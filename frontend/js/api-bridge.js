@@ -301,6 +301,17 @@ window.DarAPI = (function () {
     return DarState.state.data;
   }
 
+  // ================= Client Mode Detection (Installed App vs Browser Link) =================
+  function getClientInfo() {
+    const isStandalone = Boolean(
+      (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      (typeof window !== 'undefined' && window.navigator && window.navigator.standalone === true)
+    );
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    const platform = /iPad|iPhone|iPod/i.test(ua) ? 'ios' : /Android/i.test(ua) ? 'android' : 'desktop';
+    return { isStandalone, mode: isStandalone ? 'app' : 'web', platform };
+  }
+
   // ================= Supabase Realtime Subscription + Live Online Presence =================
   function parsePresenceList(ch) {
     if (!ch || !ch.presenceState) return [];
@@ -318,6 +329,8 @@ window.DarAPI = (function () {
             isMom: Boolean(p.isMom),
             isAdmin: Boolean(p.isAdmin),
             tab: p.tab || 'home',
+            clientMode: p.clientMode || 'web',
+            platform: p.platform || 'desktop',
             onlineAt: p.onlineAt || new Date().toISOString()
           });
         }
@@ -333,12 +346,15 @@ window.DarAPI = (function () {
   function buildPresencePayload(tabOverride) {
     const user = DarState.state.currentUser;
     if (!user || !user.name) return null;
+    const ci = getClientInfo();
     return {
       name: user.name,
       role: user.role || 'عضو',
       isMom: DarState.isMomAccount(user),
       isAdmin: DarState.isAdmin(user),
       tab: tabOverride || DarState.state.activeTab || 'home',
+      clientMode: ci.mode,
+      platform: ci.platform,
       onlineAt: new Date().toISOString()
     };
   }
@@ -1210,7 +1226,8 @@ window.DarAPI = (function () {
     if (!user || !user.name) return;
     const dateKey = getSaudiDateKey(0);
     const key = `stat_${dateKey}_${user.name}`;
-    let prev = { visits: 0, seconds: 0, lastSeen: '', tabs: {} };
+    const ci = getClientInfo();
+    let prev = { visits: 0, seconds: 0, lastSeen: '', tabs: {}, mode: ci.mode, platform: ci.platform, usedApp: ci.mode === 'app' };
 
     try {
       const rawExisting = DarState.state.data.settings && DarState.state.data.settings[key];
@@ -1222,6 +1239,7 @@ window.DarAPI = (function () {
           prev.visits = Math.max(prev.visits, Number(remote.visits || 0));
           prev.seconds = Math.max(prev.seconds, Number(remote.seconds || 0));
           prev.tabs = Object.assign({}, remote.tabs || {}, prev.tabs || {});
+          prev.usedApp = Boolean(prev.usedApp || remote.usedApp || remote.mode === 'app');
         }
       }
     } catch (e) {}
@@ -1230,7 +1248,10 @@ window.DarAPI = (function () {
       visits: Math.max(1, Number(prev.visits || 0) + Number(addVisit || 0)),
       seconds: Number(prev.seconds || 0) + Math.max(0, Math.round(Number(addSeconds || 0))),
       lastSeen: new Date().toISOString(),
-      tabs: Object.assign({}, prev.tabs || {})
+      tabs: Object.assign({}, prev.tabs || {}),
+      mode: ci.mode,
+      platform: ci.platform,
+      usedApp: Boolean(prev.usedApp || ci.mode === 'app')
     };
     if (activeTab) {
       next.tabs[activeTab] = Number(next.tabs[activeTab] || 0) + Math.max(1, Math.round(Number(addSeconds || 0)));
@@ -1261,7 +1282,10 @@ window.DarAPI = (function () {
           visits: Number(parsed.visits || 0),
           seconds: Number(parsed.seconds || 0),
           lastSeen: parsed.lastSeen || '',
-          topTab
+          topTab,
+          mode: parsed.mode || 'web',
+          platform: parsed.platform || 'desktop',
+          usedApp: Boolean(parsed.usedApp || parsed.mode === 'app')
         });
       } catch (e) {}
     });
@@ -1612,6 +1636,7 @@ window.DarAPI = (function () {
   return {
     initEngine,
     isSupabase,
+    getClientInfo,
     login,
     register,
     loadAll,

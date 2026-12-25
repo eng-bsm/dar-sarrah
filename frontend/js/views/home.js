@@ -277,20 +277,57 @@ window.DarViews.Home = (function () {
       </section>
     `;
 
+    const clientInfo = DarAPI.getClientInfo ? DarAPI.getClientInfo() : { mode: 'web', platform: 'desktop' };
+
+    const installBannerHtml = (function () {
+      if (clientInfo.mode === 'app') return '';
+      try {
+        const dismissedAt = Number(localStorage.getItem('darInstallBannerDismissedAt') || 0);
+        if (dismissedAt && Date.now() - dismissedAt < 24 * 3600 * 1000) return '';
+      } catch (e) {}
+
+      const isIos = clientInfo.platform === 'ios';
+      const hasNative = DarApp.canNativeInstall && DarApp.canNativeInstall();
+      const ctaLabel = hasNative
+        ? '⬇️ تثبيت التطبيق الآن (ضغطة واحدة)'
+        : isIos
+          ? '🍎 طريقة التثبيت على الآيفون (3 خطوات)'
+          : '📲 تثبيت دار سَرَّة كتطبيق الآن';
+
+      return `
+        <section class="install-app-card">
+          <div style="display:flex;align-items:center;gap:11px;">
+            <img src="../assets/dar-sarrah-icon-192.png" alt="تطبيق دار سَرَّة" class="install-app-ico" />
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <strong style="font-size:14.5px;color:#FFFFFF;">📲 دار سَرَّة متوفّر كتطبيق لجوالك!</strong>
+                <button type="button" onclick="DarApp.dismissInstallBanner()" aria-label="لاحقاً" style="background:rgba(255,255,255,0.16);color:#FFFFFF;border:none;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;">لاحقاً</button>
+              </div>
+              <p style="margin:3px 0 0;font-size:11.5px;color:rgba(255,255,255,0.88);line-height:1.45;">
+                ثبّته على شاشتك بدون متجر — فتح أسرع، تحديث تلقائي، وإشعارات فورية للقطات وطلبات الوالدة 🔔
+              </p>
+            </div>
+          </div>
+          <button type="button" class="install-app-cta" onclick="DarApp.triggerAppInstall()">
+            ${ctaLabel}
+          </button>
+        </section>
+      `;
+    })();
+
     const notifPromptHtml = (function () {
+      if (clientInfo.mode !== 'app') return ''; // On web, installBannerHtml already guides them cleanly
       try {
         if (localStorage.getItem('darNotifPromptDismissed') === '1') return '';
       } catch (e) {}
       const hasNotifApi = typeof window !== 'undefined' && 'Notification' in window;
-      if (hasNotifApi && Notification.permission === 'granted') return '';
-      if (hasNotifApi && Notification.permission === 'denied') return '';
       if (hasNotifApi && Notification.permission === 'default') {
         return `
           <div class="card card-compact row-between" style="background:#FFFBEB;border:1.5px solid #F59E0B;gap:8px;padding:10px 12px;">
             <div style="display:flex;align-items:center;gap:8px;min-width:0;">
               <span style="font-size:19px;">🔔</span>
               <div style="min-width:0;">
-                <div class="text-xs font-extrabold" style="color:#92400E;">فعّل إشعارات الجوال الفورية</div>
+                <div class="text-xs font-extrabold" style="color:#92400E;">فعّل إشعارات التطبيق الفورية</div>
                 <div class="text-xs text-muted" style="font-size:11px;">تصلك فور نزول قطة جديدة أو طلب للوالدة</div>
               </div>
             </div>
@@ -301,29 +338,11 @@ window.DarViews.Home = (function () {
           </div>
         `;
       }
-      // iOS Safari (not yet added to Home Screen)
-      const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/i.test(navigator.userAgent || '');
-      if (isIos) {
-        return `
-          <div class="card card-compact row-between" style="background:#EFF6FF;border:1.5px solid #93C5FD;gap:8px;padding:10px 12px;">
-            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-              <span style="font-size:19px;">📱</span>
-              <div style="min-width:0;">
-                <div class="text-xs font-extrabold" style="color:var(--se-navy-900);">لإشعارات مثل التطبيقات على الآيفون</div>
-                <div class="text-xs text-muted" style="font-size:11px;">أضف دار سَرَّة للشاشة الرئيسية بخطوتين</div>
-              </div>
-            </div>
-            <div style="display:flex;gap:5px;flex-shrink:0;">
-              <button class="btn btn-primary btn-xs" onclick="DarApp.openIosNotifGuideSheet()">الطريقة</button>
-              <button class="btn btn-soft btn-xs" aria-label="إخفاء" onclick="DarApp.dismissNotifPrompt()">✕</button>
-            </div>
-          </div>
-        `;
-      }
       return '';
     })();
 
     el.innerHTML = `
+      ${installBannerHtml}
       ${notifPromptHtml}
 
       <!-- 1. ملخص مالي مضغوط وأنيق بهوية السعودية للطاقة -->

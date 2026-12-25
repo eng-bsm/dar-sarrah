@@ -2838,6 +2838,46 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   flex-shrink: 0;
 }
 
+/* ================= Prominent Install App Card for Browser-Link Users (v23) ================= */
+.install-app-card {
+  background: linear-gradient(135deg, #001F5E 0%, #0052B4 62%, #0089A8 100%);
+  border: 1.5px solid rgba(0, 255, 134, 0.55);
+  border-radius: 20px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 12px 26px -16px rgba(0, 31, 94, 0.65);
+}
+
+.install-app-ico {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.45);
+}
+
+.install-app-cta {
+  width: 100%;
+  border: none;
+  border-radius: 13px;
+  padding: 10px 14px;
+  background: #00FF86;
+  color: #001233;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -10px rgba(0, 255, 134, 0.7);
+  transition: transform 130ms ease;
+}
+
+.install-app-cta:active {
+  transform: scale(0.98);
+}
+
+
 
 
 
