@@ -301,8 +301,8 @@ window.DarApp = (function () {
     const row = payload && payload.new ? payload.new : null;
     const oldRow = payload && payload.old ? payload.old : null;
 
-    // Silently ignore per-member daily engagement heartbeats so they never trigger refreshes
-    if (table === 'app_settings' && row && String(row.key || '').startsWith('stat_')) {
+    // Silently ignore per-member daily engagement & streak heartbeats so they never trigger refreshes
+    if (table === 'app_settings' && row && (String(row.key || '').startsWith('stat_') || String(row.key || '').startsWith('streak_'))) {
       DarState.state.data.settings[row.key] = row.value;
       return;
     }
@@ -417,7 +417,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v24');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v25');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);

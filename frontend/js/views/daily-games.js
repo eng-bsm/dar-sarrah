@@ -80,36 +80,114 @@ window.DarDailyGames = (function () {
     return `darDaily_${u}`;
   }
 
+  const DAILY_GAME_IDS = ['wordle', 'puzzle', 'connections', 'sprint', 'memory'];
+
+  function normalizeStreakRecord(rec, today, yest) {
+    const base = {
+      streak: Number(rec && rec.streak || 0),
+      best: Number(rec && rec.best || 0),
+      lastDate: String((rec && rec.lastDate) || '')
+    };
+    if (base.lastDate && base.lastDate !== today && base.lastDate !== yest) {
+      base.streak = 0;
+    }
+    if (base.streak > base.best) base.best = base.streak;
+    return base;
+  }
+
   function getStreakInfo() {
+    const today = getTodayKey();
+    const yest = getYesterdayKey();
+    let localObj = null;
     try {
       const raw = localStorage.getItem(`${userKeyPrefix()}_streak`);
-      const obj = raw ? JSON.parse(raw) : { streak: 0, lastDate: '', doneToday: {} };
-      const today = getTodayKey();
-      const yest = getYesterdayKey();
-      if (obj.lastDate && obj.lastDate !== today && obj.lastDate !== yest) {
-        obj.streak = 0;
-      }
-      if (obj.doneDate !== today) {
-        obj.doneDate = today;
-        obj.doneToday = {};
-      }
-      return obj;
-    } catch (e) {
-      return { streak: 0, lastDate: '', doneDate: getTodayKey(), doneToday: {} };
-    }
+      if (raw) localObj = JSON.parse(raw);
+    } catch (e) {}
+
+    const remoteObj = (window.DarAPI && DarAPI.getMemberStreaks) ? DarAPI.getMemberStreaks() : null;
+    const pickNewer = (a, b) => {
+      const na = normalizeStreakRecord(a, today, yest);
+      const nb = normalizeStreakRecord(b, today, yest);
+      if (nb.lastDate > na.lastDate) return nb;
+      if (na.lastDate > nb.lastDate) return na;
+      return {
+        streak: Math.max(na.streak, nb.streak),
+        best: Math.max(na.best, nb.best),
+        lastDate: na.lastDate || nb.lastDate
+      };
+    };
+
+    const overall = pickNewer(localObj, remoteObj);
+    const games = {};
+    const doneToday = {};
+    DAILY_GAME_IDS.forEach(gid => {
+      const locG = (localObj && localObj.games && localObj.games[gid])
+        || (localObj && localObj.doneDate === today && localObj.doneToday && localObj.doneToday[gid] ? { streak: 1, best: 1, lastDate: today } : null);
+      const remG = remoteObj && remoteObj.games && remoteObj.games[gid];
+      const merged = pickNewer(locG, remG);
+      games[gid] = merged;
+      if (merged.lastDate === today) doneToday[gid] = true;
+    });
+
+    return {
+      streak: overall.streak,
+      best: overall.best,
+      lastDate: overall.lastDate,
+      doneDate: today,
+      doneToday,
+      games
+    };
+  }
+
+  function getGameStreak(gameId) {
+    const info = getStreakInfo();
+    const today = getTodayKey();
+    const g = (info.games && info.games[gameId]) || { streak: 0, best: 0, lastDate: '' };
+    const doneToday = g.lastDate === today;
+    return {
+      streak: Number(g.streak || 0),
+      best: Number(g.best || 0),
+      doneToday,
+      atRisk: Number(g.streak || 0) > 0 && !doneToday
+    };
   }
 
   function markDailyDone(gameId) {
     const info = getStreakInfo();
     const today = getTodayKey();
     const yest = getYesterdayKey();
+
+    // 1) Update overall streak
     if (info.lastDate !== today) {
       info.streak = (info.lastDate === yest ? info.streak : 0) + 1;
       info.lastDate = today;
+      if (info.streak > info.best) info.best = info.streak;
     }
+
+    // 2) Update individual per-game streak!
+    info.games = info.games || {};
+    const prevG = info.games[gameId] || { streak: 0, best: 0, lastDate: '' };
+    if (prevG.lastDate !== today) {
+      const nextStreak = (prevG.lastDate === yest ? prevG.streak : 0) + 1;
+      info.games[gameId] = {
+        streak: nextStreak,
+        best: Math.max(Number(prevG.best || 0), nextStreak),
+        lastDate: today
+      };
+    }
+
     info.doneDate = today;
     info.doneToday = Object.assign({}, info.doneToday || {}, { [gameId]: true });
+
     try { localStorage.setItem(`${userKeyPrefix()}_streak`, JSON.stringify(info)); } catch (e) {}
+    if (window.DarAPI && DarAPI.saveMemberStreaks) {
+      DarAPI.saveMemberStreaks({
+        streak: info.streak,
+        best: info.best,
+        lastDate: info.lastDate,
+        games: info.games
+      }).catch(() => {});
+    }
     return info;
   }
 
@@ -125,6 +203,10 @@ window.DarDailyGames = (function () {
       localStorage.removeItem(`${userKeyPrefix()}_${gameId}_${getTodayKey()}`);
       const info = getStreakInfo();
       if (info.doneToday) delete info.doneToday[gameId];
+      if (info.games && info.games[gameId] && info.games[gameId].lastDate === getTodayKey()) {
+        info.games[gameId].lastDate = '';
+        info.games[gameId].streak = Math.max(0, info.games[gameId].streak - 1);
+      }
       localStorage.setItem(`${userKeyPrefix()}_streak`, JSON.stringify(info));
     } catch (e) {}
     puzzleSelected = -1;
@@ -1013,14 +1095,14 @@ window.DarDailyGames = (function () {
     DarUI.openWhatsappShare(msg);
   }
 
-  // ================= Dedicated «🔥 التحديات اليومية» Screen (5 Daily Games + Streak Banner) =================
+  // ================= Dedicated «🔥 التحديات اليومية» Screen (5 Daily Games + Per-Game Streaks) =================
   function renderDailyCategoryScreen(wordleTop3Html = '') {
     const unlocked = canAccessDaily();
     const livePublic = isPublicLive();
     const isAdmin = DarState.isAdmin();
     const streakInfo = getStreakInfo();
     const done = streakInfo.doneToday || {};
-    const doneCount = ['wordle', 'puzzle', 'connections', 'sprint', 'memory'].filter(k => done[k]).length;
+    const doneCount = DAILY_GAME_IDS.filter(k => done[k]).length;
 
     const badgeFor = (id, alwaysOpen = false) => {
       if (!alwaysOpen && !unlocked) return '<span class="badge" style="background:rgba(0,0,0,0.36);color:#FDE68A;white-space:nowrap;">⏳ قريباً</span>';
@@ -1028,27 +1110,42 @@ window.DarDailyGames = (function () {
       return '<span class="badge" style="background:rgba(255,255,255,0.22);color:#FFFFFF;white-space:nowrap;">العب الآن</span>';
     };
 
+    const gameStreakPill = (id) => {
+      const gs = getGameStreak(id);
+      const unit = gs.streak === 1 ? 'يوم' : 'أيام';
+      if (gs.streak > 0 && gs.doneToday) {
+        return `<div class="daily-game-streak active">🔥 ستريك: <strong>${gs.streak} ${unit}</strong>${gs.best > gs.streak ? ` <span style="opacity:0.8;">(أعلى ${gs.best})</span>` : ''}</div>`;
+      }
+      if (gs.atRisk) {
+        return `<div class="daily-game-streak risk">🔥 ستريك: <strong>${gs.streak} ${unit}</strong> • العب لتحافظ عليه!</div>`;
+      }
+      return `<div class="daily-game-streak zero">🔥 ستريك: 0 — ابدأ اليوم!</div>`;
+    };
+
     return `
       <div class="stack-md">
         <!-- بطاقة الستريك وحماس التحديات اليومية -->
         <section class="streak-banner-card">
-          <div class="row-between" style="position:relative;z-index:2;">
+          <div class="row-between" style="position:relative;z-index:2;gap:6px;flex-wrap:wrap;">
             <span class="badge" style="background:rgba(255,255,255,0.18);color:#FDE68A;">🔥 تتجدد 12:00 ص يومياً</span>
-            ${isAdmin && !livePublic
-              ? '<span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">👑 وضع التجربة (لك فقط)</span>'
-              : `<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">أنجزت ${doneCount} / 5 اليوم</span>`}
+            <div style="display:flex;gap:6px;align-items:center;">
+              ${isAdmin && !livePublic
+                ? '<span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">👑 وضع التجربة</span>'
+                : `<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">أنجزت ${doneCount} / 5 اليوم</span>`}
+              <button type="button" onclick="DarViews.Games.openScoringGuideSheet()" style="background:rgba(255,255,255,0.2);color:#FFFFFF;border:1px solid rgba(255,255,255,0.35);border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;">ℹ️ النقاط</button>
+            </div>
           </div>
           <div style="position:relative;z-index:2;margin-top:8px;">
-            <h2 style="margin:0 0 4px;font-size:21px;font-weight:800;">
-              ${streakInfo.streak > 0 ? `🔥 ستريكك اليومي: ${streakInfo.streak} ${streakInfo.streak === 1 ? 'يوم' : 'أيام'} متتالية!` : '🔥 ابدأ ستريكك اليومي الآن!'}
+            <h2 style="margin:0 0 4px;font-size:20px;font-weight:800;">
+              ${streakInfo.streak > 0 ? `🔥 ستريكك العام: ${streakInfo.streak} ${streakInfo.streak === 1 ? 'يوم' : 'أيام'} متتالية!` : '🔥 ابدأ ستريكك اليومي الآن!'}
             </h2>
-            <p style="margin:0;font-size:12.5px;color:rgba(255,255,255,0.88);line-height:1.6;">
-              العب أي تحدي يومياً عشان تحافظ على الستريك وما ينكسر — وشارك نتيجتك في قروب الواتساب بدون حرق 🏆
+            <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.9);line-height:1.6;">
+              كل لعبة يومية لها ستريك مستقل خاص فيها — حافظ عليها يومياً وتصدّر صدارة الأسبوع (تتجدد كل جمعة)! 🏆
             </p>
           </div>
         </section>
 
-        <!-- التحديات الـ 5 -->
+        <!-- التحديات الـ 5 (كل لعبة بستريكها المستقل) -->
         <div class="game-hub-grid">
           <!-- 1) تحدي الكلمة اليومي (مفتوح للجميع) -->
           <button class="game-cover wide" style="background:linear-gradient(135deg,#001338 0%,#004D99 100%);" onclick="DarViews.Games.openGame('wordle')">
@@ -1060,6 +1157,7 @@ window.DarDailyGames = (function () {
               <h3 style="margin:6px 0 4px;font-size:17px;font-weight:700;">تحدي الكلمة اليومي</h3>
               <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">خمّن كلمة اليوم من 5 حروف وشارك مربعاتك بالواتساب</p>
             </div>
+            ${gameStreakPill('wordle')}
             ${wordleTop3Html}
           </button>
 
@@ -1073,6 +1171,7 @@ window.DarDailyGames = (function () {
               <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:700;">🧩 بازل اليوم</h3>
               <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">ركّب صورة اليوم بأقل حركات</p>
             </div>
+            ${gameStreakPill('puzzle')}
           </button>
 
           <!-- 3) روابط الدار -->
@@ -1085,6 +1184,7 @@ window.DarDailyGames = (function () {
               <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:700;">🔗 روابط الدار</h3>
               <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">جمّع 16 كلمة في 4 مجموعات</p>
             </div>
+            ${gameStreakPill('connections')}
           </button>
 
           <!-- 4) تحدي 60 ثانية -->
@@ -1097,6 +1197,7 @@ window.DarDailyGames = (function () {
               <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:700;">⚡ تحدي 60 ثانية</h3>
               <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">محاولة واحدة يومياً للجميع</p>
             </div>
+            ${gameStreakPill('sprint')}
           </button>
 
           <!-- 5) ذاكرة اليوم -->
@@ -1109,6 +1210,7 @@ window.DarDailyGames = (function () {
               <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:700;">🃏 ذاكرة اليوم</h3>
               <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">نفس الترتيب لكل العائلة اليوم</p>
             </div>
+            ${gameStreakPill('memory')}
           </button>
         </div>
       </div>
@@ -1119,6 +1221,7 @@ window.DarDailyGames = (function () {
     isPublicLive,
     canAccessDaily,
     getStreakInfo,
+    getGameStreak,
     markDailyDone,
     clearDailyTimers,
     resetTodayForAdminTest,

@@ -2877,6 +2877,36 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   transform: scale(0.98);
 }
 
+/* ================= Per-Game Daily Streak Pills (v25) ================= */
+.daily-game-streak {
+  margin-top: 8px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  width: 100%;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.daily-game-streak.active {
+  background: rgba(0, 255, 134, 0.22);
+  color: #D1FAE5;
+  border: 1px solid rgba(0, 255, 134, 0.45);
+}
+
+.daily-game-streak.risk {
+  background: rgba(251, 191, 36, 0.28);
+  color: #FEF3C7;
+  border: 1px solid rgba(252, 211, 77, 0.55);
+}
+
+.daily-game-streak.zero {
+  background: rgba(0, 0, 0, 0.22);
+  color: rgba(255, 255, 255, 0.84);
+}
+
+
 
 
 

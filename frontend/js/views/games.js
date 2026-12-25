@@ -383,7 +383,7 @@ window.DarViews.Games = (function () {
     const anyMultiLive = tahadiLive || salfaLive || insanLive;
     const coord = DarState.getCoordinatorName();
     const lastPlayed = (DarState.state.data.games || [])
-      .filter(g => g.date)
+      .filter(g => g.date && !String(g.game || '').startsWith('w_'))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
     const streakInfo = window.DarDailyGames ? DarDailyGames.getStreakInfo() : { streak: 0, doneToday: {} };
@@ -1948,24 +1948,103 @@ window.DarViews.Games = (function () {
   }
 
   // =========================================================================
-  // 6) Unified Family Leaderboard
+  // 6) Unified Family Leaderboard (Weekly Friday Season + All-Time + Scoring Guide)
   // =========================================================================
+  let leaderboardScope = 'weekly'; // 'weekly' | 'all'
+
+  function setLeaderboardScope(scope) {
+    leaderboardScope = scope === 'all' ? 'all' : 'weekly';
+    render();
+  }
+
+  function openScoringGuideSheet() {
+    DarUI.openSheet({
+      title: 'ℹ️ كيف تُحسب النقاط والصدارة؟',
+      subtitle: 'نظام عادل يجمع بين حماس المنافسة الأسبوعية وتاريخ الدار',
+      html: `
+        <div class="stack-md">
+          <div class="card card-compact stack-sm" style="background:#FFFDF5;border:1.5px solid #F59E0B;font-size:13px;line-height:1.7;">
+            <strong style="color:#92400E;">🗓️ صدارة الأسبوع (تتجدد كل جمعة) vs الترتيب العام:</strong>
+            <div>• <strong>🔥 صدارة الأسبوع:</strong> تتصفّر تلقائياً كل <strong>جمعة الساعة 12:00 ص</strong> بتوقيت السعودية — عشان أي عضو ينضم جديد يكون عنده فرصة عادلة 100% يتصدر هذا الأسبوع!</div>
+            <div>• <strong>👑 الترتيب العام:</strong> يحفظ مجموع نقاطك التراكمي طوال السنة بدون ما يضيع جهدك.</div>
+          </div>
+
+          <div class="card card-compact stack-sm" style="background:var(--bg-subtle);font-size:12.5px;line-height:1.75;">
+            <strong style="color:var(--se-navy-900);font-size:13.5px;">🔥 التحديات اليومية (نقاط تراكمية + ستريك مستقل لكل لعبة):</strong>
+            <div>🔤 <strong>الكلمة اليومية:</strong> المحاولة 1 = <strong>600</strong> • 2 = <strong>500</strong> • 3 = <strong>400</strong> • 4 = <strong>300</strong> • 5 = <strong>200</strong> • 6 = <strong>100</strong> نقطة.</div>
+            <div>🧩 <strong>بازل اليوم:</strong> تبدأ من <strong>1000</strong> وتنقص 18 لكل حركة و3 لكل ثانية (أدنى حد 150).</div>
+            <div>🔗 <strong>روابط الدار:</strong> <strong>1000</strong> بدون أخطاء، وتنقص 150 لكل خطأ (أدنى حد 200).</div>
+            <div>⚡ <strong>تحدي 60 ثانية:</strong> <strong>250</strong> لكل سؤال صح + <strong>5</strong> نقاط لكل ثانية متبقية.</div>
+            <div>🃏 <strong>ذاكرة اليوم:</strong> تبدأ من <strong>1000</strong> وتنقص 28 لكل قلبة و4 لكل ثانية (أدنى حد 150).</div>
+          </div>
+
+          <div class="card card-compact stack-sm" style="background:var(--bg-subtle);font-size:12.5px;line-height:1.75;">
+            <strong style="color:var(--se-navy-900);font-size:13.5px;">👥 الألعاب الجماعية & 🎯 الفردية:</strong>
+            <div>🏆 <strong>تحدي الدار:</strong> <strong>100</strong> نقطة للإجابة الصحيحة + حتى <strong>50</strong> نقطة بونص سرعة (تراكمي).</div>
+            <div>✍️ <strong>إنسان حيوان نبات:</strong> <strong>10</strong> للكلمة الفريدة، <strong>5</strong> للمكررة، و<strong>+10</strong> بونص لأسرع لاعب يخلّص (تراكمي).</div>
+            <div>🐍 <strong>الثعبان & 🔢 2048:</strong> يُحفظ <strong>أعلى رقم قياسي</strong> تحققه.</div>
+          </div>
+
+          <button class="btn btn-primary btn-block" onclick="DarUI.closeSheet()">واضح، يلا نتنافس! 🏆</button>
+        </div>
+      `
+    });
+  }
+
   function renderLeaderboard() {
     const games = DarState.state.data.games || [];
+    const wk = (window.DarAPI && DarAPI.getSaudiFridayWeekKey)
+      ? DarAPI.getSaudiFridayWeekKey()
+      : { weekKey: 'w_current', startDate: '', daysLeft: 7 };
+    const isWeekly = leaderboardScope === 'weekly';
+
     const defs = [
-      { key: 'الكلمة اليومية', mode: 'تراكمي 🔥' },
-      { key: 'بازل اليوم', mode: 'تراكمي 🔥' },
-      { key: 'روابط الدار', mode: 'تراكمي 🔥' },
-      { key: 'تحدي 60 ثانية', mode: 'تراكمي 🔥' },
-      { key: 'ذاكرة اليوم', mode: 'تراكمي 🔥' },
-      { key: 'تحدي الدار', mode: 'تراكمي 🔥' },
-      { key: 'إنسان حيوان نبات', mode: 'تراكمي 🔥' },
-      { key: 'الثعبان', mode: 'أعلى رقم' },
-      { key: 'لعبة 2048', mode: 'أعلى رقم' }
+      { key: 'الكلمة اليومية', mode: 'تراكمي 🔥', cum: true },
+      { key: 'بازل اليوم', mode: 'تراكمي 🔥', cum: true },
+      { key: 'روابط الدار', mode: 'تراكمي 🔥', cum: true },
+      { key: 'تحدي 60 ثانية', mode: 'تراكمي 🔥', cum: true },
+      { key: 'ذاكرة اليوم', mode: 'تراكمي 🔥', cum: true },
+      { key: 'تحدي الدار', mode: 'تراكمي 🔥', cum: true },
+      { key: 'إنسان حيوان نبات', mode: 'تراكمي 🔥', cum: true },
+      { key: 'الثعبان', mode: 'أعلى رقم', cum: false },
+      { key: 'لعبة 2048', mode: 'أعلى رقم', cum: false }
     ];
     const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+
+    // Weekly overall champion across all cumulative games this week
+    let weeklyChampionHtml = '';
+    if (isWeekly) {
+      const totals = {};
+      defs.filter(d => d.cum).forEach(({ key }) => {
+        const dbKey = `${wk.weekKey}::${key}`;
+        games.filter(g => g.game === dbKey && DarState.num(g.score) > 0).forEach(g => {
+          totals[g.memberName] = (totals[g.memberName] || 0) + DarState.num(g.score);
+        });
+      });
+      const rankedOverall = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+      if (rankedOverall.length) {
+        weeklyChampionHtml = `
+          <div class="card card-compact stack-sm" style="background:linear-gradient(135deg,#001F5E 0%,#0052B4 100%);color:#FFFFFF;border:1.5px solid #FCD34D;">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(252,211,77,0.22);color:#FDE68A;">👑 نجوم الأسبوع (مجموع التحديات)</span>
+              <span class="text-xs" style="color:rgba(255,255,255,0.85);">باقي ${wk.daysLeft} ${wk.daysLeft === 1 ? 'يوم' : 'أيام'}</span>
+            </div>
+            <div class="stack-sm">
+              ${rankedOverall.slice(0, 3).map(([name, pts], i) => `
+                <div class="row-between" style="background:rgba(255,255,255,0.12);padding:7px 11px;border-radius:11px;">
+                  <strong style="font-size:13.5px;">${medals[i]} ${DarState.esc(name)}</strong>
+                  <span style="font-weight:800;color:#00FF86;font-size:13px;">${DarState.formatMoney(pts)} نقطة</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+    }
+
     const sections = defs.map(({ key: gk, mode }) => {
-      const entries = games.filter(g => g.game === gk && DarState.num(g.score) > 0).sort((a, b) => DarState.num(b.score) - DarState.num(a.score));
+      const dbKey = isWeekly ? `${wk.weekKey}::${gk}` : gk;
+      const entries = games.filter(g => g.game === dbKey && DarState.num(g.score) > 0).sort((a, b) => DarState.num(b.score) - DarState.num(a.score));
       if (!entries.length) return '';
       return `
         <div class="card card-compact stack-sm">
@@ -1990,8 +2069,24 @@ window.DarViews.Games = (function () {
 
     return `
       <div class="stack-md">
-        <h3 style="margin:0;font-size:18px;font-weight:800;">🏆 لوحة صدارة عائلة دار سَرَّة</h3>
-        ${sections || '<div class="card" style="text-align:center;">لا توجد نتائج مسجلة بعد — ابدأ اللعب الآن!</div>'}
+        <div class="row-between" style="gap:8px;">
+          <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--se-navy-900);">🏆 لوحة صدارة دار سَرَّة</h3>
+          <button class="btn btn-gold btn-xs" onclick="DarViews.Games.openScoringGuideSheet()">ℹ️ حساب النقاط</button>
+        </div>
+
+        <div class="segmented">
+          <button type="button" class="segmented-btn ${isWeekly ? 'active' : ''}" onclick="DarViews.Games.setLeaderboardScope('weekly')">🔥 صدارة الأسبوع</button>
+          <button type="button" class="segmented-btn ${!isWeekly ? 'active' : ''}" onclick="DarViews.Games.setLeaderboardScope('all')">👑 الترتيب العام</button>
+        </div>
+
+        <div class="card card-compact text-xs" style="background:#EFF6FF;border-color:#BFDBFE;color:var(--se-navy-900);line-height:1.55;">
+          ${isWeekly
+            ? `🗓️ <strong>موسم أسبوع الجمعة (${DarState.esc(wk.startDate)})</strong> — تتصفّر الصدارة الأسبوعية تلقائياً كل <strong>جمعة 12:00 ص</strong> لتعطي الجميع فرصة عادلة للتصدّر!`
+            : `👑 <strong>السجل العام التاريخي</strong> — مجموع نقاطك التراكمي في جميع الأسابيع وأعلى أرقامك القياسية.`}
+        </div>
+
+        ${weeklyChampionHtml}
+        ${sections || `<div class="card" style="text-align:center;">${isWeekly ? 'بانتظار أول نتيجة في موسم هذا الأسبوع — ابدأ اللعب الآن وتصدّر! 🔥' : 'لا توجد نتائج مسجلة بعد — ابدأ اللعب الآن!'}</div>`}
       </div>
     `;
   }
@@ -2183,6 +2278,8 @@ window.DarViews.Games = (function () {
     isTypingInInsan,
     clearTimers,
     openHelpSheet,
+    openScoringGuideSheet,
+    setLeaderboardScope,
     openGame,
     render,
     toggleSound,

@@ -1020,6 +1020,48 @@ window.DarAPI = (function () {
     'إنسان حيوان نبات'
   ]);
 
+  function getSaudiFridayWeekKey() {
+    const todayStr = getSaudiDateKey(0);
+    const [y, m, d] = todayStr.split('-').map(Number);
+    const utcMs = Date.UTC(y, m - 1, d);
+    const dow = new Date(utcMs).getUTCDay(); // 0=Sun..5=Fri, 6=Sat
+    const daysSinceFriday = (dow + 2) % 7; // Fri=0, Sat=1, Sun=2..Thu=6
+    const fridayMs = utcMs - daysSinceFriday * 86400000;
+    const fridayStr = new Date(fridayMs).toISOString().slice(0, 10);
+    return {
+      weekKey: `w_${fridayStr}`,
+      startDate: fridayStr,
+      daysLeft: 7 - daysSinceFriday
+    };
+  }
+
+  async function upsertSingleGameScore(dbGameKey, memberName, earned, details, isCumulative) {
+    let prevScore = 0;
+    const localExisting = (DarState.state.data.games || []).find(g => g.game === dbGameKey && g.memberName === memberName);
+    if (localExisting) prevScore = DarState.num(localExisting.score);
+    try {
+      const { data: remoteRow } = await sbClient
+        .from('game_scores')
+        .select('score')
+        .eq('game_key', dbGameKey)
+        .eq('member_name', memberName)
+        .maybeSingle();
+      if (remoteRow && remoteRow.score !== undefined) {
+        prevScore = DarState.num(remoteRow.score);
+      }
+    } catch (e) {}
+
+    const nextScore = isCumulative ? (prevScore + earned) : Math.max(earned, prevScore);
+    await sbClient.from('game_scores').upsert({
+      game_key: dbGameKey,
+      member_name: memberName,
+      score: nextScore,
+      details,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'game_key,member_name' });
+    return nextScore;
+  }
+
   async function saveGameScoreForMember(gameKey, memberName, score, details = '') {
     const cleanName = String(memberName || '').trim();
     const earned = Math.max(0, DarState.num(score));
@@ -1027,30 +1069,13 @@ window.DarAPI = (function () {
     const isCumulative = CUMULATIVE_GAMES.has(gameKey);
 
     if (isSupabase()) {
-      let prevScore = 0;
-      const localExisting = (DarState.state.data.games || []).find(g => g.game === gameKey && g.memberName === cleanName);
-      if (localExisting) prevScore = DarState.num(localExisting.score);
-      try {
-        const { data: remoteRow } = await sbClient
-          .from('game_scores')
-          .select('score')
-          .eq('game_key', gameKey)
-          .eq('member_name', cleanName)
-          .maybeSingle();
-        if (remoteRow && remoteRow.score !== undefined) {
-          prevScore = DarState.num(remoteRow.score);
-        }
-      } catch (e) {}
-
-      const nextScore = isCumulative ? (prevScore + earned) : Math.max(earned, prevScore);
-      await sbClient.from('game_scores').upsert({
-        game_key: gameKey,
-        member_name: cleanName,
-        score: nextScore,
-        details,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'game_key,member_name' });
-      return { ok: true, highScore: nextScore, added: earned, isCumulative };
+      const { weekKey } = getSaudiFridayWeekKey();
+      const weeklyDbKey = `${weekKey}::${gameKey}`;
+      const [allTimeNext, weeklyNext] = await Promise.all([
+        upsertSingleGameScore(gameKey, cleanName, earned, details, isCumulative),
+        upsertSingleGameScore(weeklyDbKey, cleanName, earned, details, isCumulative)
+      ]);
+      return { ok: true, highScore: allTimeNext, weeklyScore: weeklyNext, added: earned, isCumulative };
     }
     return gasPost({ action: 'saveGameScore', game: gameKey, memberName: cleanName, score: earned, details });
   }
@@ -1317,6 +1342,30 @@ window.DarAPI = (function () {
       } catch (e) {}
     });
     return rows.sort((a, b) => (b.seconds - a.seconds) || (b.visits - a.visits));
+  }
+
+  function getMemberStreaks(memberName) {
+    const clean = String(memberName || (DarState.state.currentUser && DarState.state.currentUser.name) || '').trim();
+    if (!clean) return null;
+    try {
+      const raw = DarState.state.data.settings && DarState.state.data.settings[`streak_${clean}`];
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function saveMemberStreaks(streakObj) {
+    const user = DarState.state.currentUser;
+    if (!user || !user.name || !streakObj) return;
+    const key = `streak_${user.name}`;
+    const serialized = JSON.stringify(streakObj);
+    DarState.state.data.settings[key] = serialized;
+    if (isSupabase()) {
+      try {
+        await sbClient.from('app_settings').upsert({ key, value: serialized, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      } catch (e) {}
+    }
   }
 
   async function updateMember(memberId, patch) {
@@ -1702,6 +1751,9 @@ window.DarAPI = (function () {
     gradeInsanWithAI,
     saveSettings,
     getSaudiDateKey,
+    getSaudiFridayWeekKey,
+    getMemberStreaks,
+    saveMemberStreaks,
     recordDailyEngagement,
     getDailyEngagementReport,
     updateMember,
