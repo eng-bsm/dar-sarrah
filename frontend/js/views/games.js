@@ -170,19 +170,38 @@ window.DarViews.Games = (function () {
     }
 
     const hasGuide = Boolean(GAME_GUIDES[activeGame]);
+    const isDailyChild = ['wordle', 'daily_puzzle', 'daily_connections', 'daily_sprint', 'daily_memory'].includes(activeGame);
+    const isSoloChild = ['snake', 'g2048'].includes(activeGame);
+    const isMultiChild = ['tahadi', 'salfa', 'insan'].includes(activeGame);
+    const backTarget = isDailyChild ? 'cat_daily' : isSoloChild ? 'cat_solo' : isMultiChild ? 'cat_multi' : 'hub';
+    const backLabel = isDailyChild ? '→ التحديات اليومية' : isSoloChild ? '→ الألعاب الفردية' : isMultiChild ? '→ الألعاب الجماعية' : '→ صالة الألعاب';
+    const isCategoryPage = activeGame === 'cat_daily' || activeGame === 'cat_solo' || activeGame === 'cat_multi';
+
     const backBar = `
       <div class="row-between">
-        <button class="btn btn-soft btn-sm" onclick="DarViews.Games.openGame('hub')">→ صالة الألعاب</button>
+        <button class="btn btn-soft btn-sm" onclick="DarViews.Games.openGame('${backTarget}')">${backLabel}</button>
         <div style="display:flex;gap:6px;">
           ${hasGuide ? `<button class="btn btn-gold btn-xs" onclick="DarViews.Games.openHelpSheet()">${DarIcons.get('help', 14)} شرح اللعبة</button>` : ''}
-          <button id="gamesSoundToggleBtn" class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
-            ${DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت'}
-          </button>
+          ${!isCategoryPage ? `
+            <button id="gamesSoundToggleBtn" class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
+              ${DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت'}
+            </button>
+          ` : `
+            <button class="btn btn-primary btn-xs" onclick="DarViews.Games.openGame('board')">
+              ${DarIcons.get('trophy', 13)} الصدارة
+            </button>
+          `}
         </div>
       </div>
     `;
 
-    if (activeGame === 'daily_puzzle' && window.DarDailyGames) {
+    if (activeGame === 'cat_daily' && window.DarDailyGames) {
+      el.innerHTML = backBar + DarDailyGames.renderDailyCategoryScreen(renderCardTop3('الكلمة اليومية'));
+    } else if (activeGame === 'cat_solo') {
+      el.innerHTML = backBar + renderSoloCategory();
+    } else if (activeGame === 'cat_multi') {
+      el.innerHTML = backBar + renderMultiCategory();
+    } else if (activeGame === 'daily_puzzle' && window.DarDailyGames) {
       el.innerHTML = backBar + DarDailyGames.renderPuzzle();
       DarDailyGames.startPuzzleClockIfNeeded();
     } else if (activeGame === 'daily_connections' && window.DarDailyGames) {
@@ -278,27 +297,24 @@ window.DarViews.Games = (function () {
   }
 
   function renderHub() {
-    const rooms = DarState.state.data.gameRooms || {};
     const tahadiLive = isMultiplayerRoomLive('tahadi');
     const salfaLive = isMultiplayerRoomLive('salfa');
     const insanLive = isMultiplayerRoomLive('insan');
-    const isCoord = DarState.canManageGames();
+    const anyMultiLive = tahadiLive || salfaLive || insanLive;
     const coord = DarState.getCoordinatorName();
     const lastPlayed = (DarState.state.data.games || [])
       .filter(g => g.date)
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
-    const mpBadge = (live) => live
-      ? '<span class="badge badge-success" style="white-space:nowrap;">● مفتوحة</span>'
-      : isCoord
-        ? '<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;white-space:nowrap;">👑 ابدأ</span>'
-        : `<span class="badge" style="background:rgba(0,0,0,0.34);color:#E2E8F0;white-space:nowrap;">🔒 ${DarState.esc(coord)}</span>`;
+    const streakInfo = window.DarDailyGames ? DarDailyGames.getStreakInfo() : { streak: 0, doneToday: {} };
+    const dailyPublic = window.DarDailyGames ? DarDailyGames.isPublicLive() : false;
+    const isAdmin = DarState.isAdmin();
 
     return `
       <div class="row-between">
         <div>
-          <h2 style="margin:0;font-size:19px;font-weight:700;">ألعاب دار سَرَّة</h2>
-          <p class="text-xs text-muted" style="margin:2px 0 0;">الألعاب الجماعية تفتح بإشارة ${DarState.esc(coord)} فقط، والفردية متاحة دائماً</p>
+          <h2 style="margin:0;font-size:19px;font-weight:800;color:var(--se-navy-900);">ألعاب دار سَرَّة</h2>
+          <p class="text-xs text-muted" style="margin:2px 0 0;">اختر القسم اللي يناسب مزاجك الآن 🎮</p>
         </div>
         <button class="btn btn-primary btn-sm" onclick="DarViews.Games.openGame('board')">
           ${DarIcons.get('trophy', 15)}
@@ -312,10 +328,120 @@ window.DarViews.Games = (function () {
         </div>
       ` : ''}
 
-      <!-- القسم 0: تحديات اليوم (مرة باليوم — «قريباً» للأعضاء ومفتوحة للأدمن للتجربة) -->
-      ${window.DarDailyGames ? DarDailyGames.renderDailyHubSection() : ''}
+      <div class="stack-md">
+        <!-- 1. بوابة التحديات اليومية (ستريك + 5 ألعاب يومية) -->
+        <button class="game-portal-card tone-daily" onclick="DarViews.Games.openGame('cat_daily')">
+          <div class="row-between" style="width:100%;">
+            <span class="badge" style="background:rgba(255,255,255,0.2);color:#FDE68A;">🔥 5 تحديات يومية</span>
+            ${streakInfo.streak > 0
+              ? `<span class="badge badge-success">🔥 ستريك ${streakInfo.streak} ${streakInfo.streak === 1 ? 'يوم' : 'أيام'}</span>`
+              : isAdmin && !dailyPublic
+                ? '<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">👑 وضع التجربة</span>'
+                : '<span class="badge" style="background:rgba(255,255,255,0.2);color:#FFFFFF;">تتجدد 12 ص</span>'}
+          </div>
+          <div style="text-align:right;width:100%;">
+            <h3 class="portal-title">🔥 التحديات اليومية</h3>
+            <p class="portal-desc">تحدي واحد باليوم + ستريك أيام متواصلة 🔥 + مشاركة واتساب بدون حرق!</p>
+          </div>
+          <div class="portal-tags">
+            <span>🔤 الكلمة اليومية</span>
+            <span>🧩 بازل العائلة</span>
+            <span>🔗 روابط الدار</span>
+            <span>⚡ 60 ثانية</span>
+            <span>🃏 الذاكرة</span>
+          </div>
+          <div class="portal-cta">ادخل تحديات اليوم ←</div>
+        </button>
 
-      <!-- القسم 1: الألعاب الجماعية (مقفلة لا تفتح إلا بواسطة المنسق بسام) -->
+        <!-- 2. بوابة الألعاب الفردية -->
+        <button class="game-portal-card tone-solo" onclick="DarViews.Games.openGame('cat_solo')">
+          <div class="row-between" style="width:100%;">
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">🎯 لعبتان</span>
+            <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">متاحة بأي وقت</span>
+          </div>
+          <div style="text-align:right;width:100%;">
+            <h3 class="portal-title">🎯 الألعاب الفردية</h3>
+            <p class="portal-desc">اكسر الرقم القياسي وتصدّر لوحة شرف العائلة بأي وقت يناسبك.</p>
+          </div>
+          <div class="portal-tags">
+            <span>🐍 لعبة الثعبان</span>
+            <span>🔢 تحدي 2048</span>
+          </div>
+          <div class="portal-cta">افتح الألعاب الفردية ←</div>
+        </button>
+
+        <!-- 3. بوابة الألعاب الجماعية -->
+        <button class="game-portal-card tone-multi" onclick="DarViews.Games.openGame('cat_multi')">
+          <div class="row-between" style="width:100%;">
+            <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">👥 3 ألعاب جماعية</span>
+            ${anyMultiLive
+              ? '<span class="badge badge-success">● جولة مفتوحة الآن!</span>'
+              : `<span class="badge" style="background:rgba(0,0,0,0.3);color:#E2E8F0;">🔒 بإشراف ${DarState.esc(coord)}</span>`}
+          </div>
+          <div style="text-align:right;width:100%;">
+            <h3 class="portal-title">👥 الألعاب الجماعية</h3>
+            <p class="portal-desc">حماس الجمعات العائلية المباشر — تفتح بإشارة المنسق (${DarState.esc(coord)}) فقط.</p>
+          </div>
+          <div class="portal-tags">
+            <span>🏆 تحدي الدار</span>
+            <span>🕵️ برا السالفة</span>
+            <span>✍️ إنسان حيوان نبات</span>
+          </div>
+          <div class="portal-cta">عرض الألعاب الجماعية ←</div>
+        </button>
+      </div>
+    `;
+  }
+
+  function renderSoloCategory() {
+    return `
+      <section class="games-section-box">
+        <div class="games-section-head">
+          <h3 class="section-title">🎯 الألعاب الفردية</h3>
+          <span class="badge badge-success">متاحة بأي وقت</span>
+        </div>
+
+        <div class="game-hub-grid">
+          <button class="game-cover" style="background:linear-gradient(135deg,#001F5E 0%,#0066CC 100%);" onclick="DarViews.Games.openGame('snake')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;white-space:nowrap;">لمس فقط</span>
+            </div>
+            <div>
+              <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">🐍 لعبة الثعبان</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">اسحب بإصبعك وتصدّر الصدارة</p>
+            </div>
+            ${renderCardTop3('الثعبان')}
+          </button>
+
+          <button class="game-cover" style="background:linear-gradient(135deg,#00369E 0%,#00B5E2 100%);" onclick="DarViews.Games.openGame('g2048')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;white-space:nowrap;">ذكاء</span>
+            </div>
+            <div>
+              <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">🔢 تحدي 2048</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">ادمج الأرقام بالسحب باللمس</p>
+            </div>
+            ${renderCardTop3('لعبة 2048')}
+          </button>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderMultiCategory() {
+    const tahadiLive = isMultiplayerRoomLive('tahadi');
+    const salfaLive = isMultiplayerRoomLive('salfa');
+    const insanLive = isMultiplayerRoomLive('insan');
+    const isCoord = DarState.canManageGames();
+    const coord = DarState.getCoordinatorName();
+
+    const mpBadge = (live) => live
+      ? '<span class="badge badge-success" style="white-space:nowrap;">● مفتوحة</span>'
+      : isCoord
+        ? '<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;white-space:nowrap;">👑 ابدأ</span>'
+        : `<span class="badge" style="background:rgba(0,0,0,0.34);color:#E2E8F0;white-space:nowrap;">🔒 ${DarState.esc(coord)}</span>`;
+
+    return `
       <section class="games-section-box">
         <div class="games-section-head">
           <h3 class="section-title">👥 الألعاب الجماعية</h3>
@@ -325,7 +451,7 @@ window.DarViews.Games = (function () {
         <div class="game-hub-grid">
           <button class="game-cover wide ${!isCoord && !tahadiLive ? 'mp-locked' : ''}" style="background:var(--se-grad-hero);" onclick="DarViews.Games.openGame('tahadi')">
             <div class="row-between">
-              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">جماعية حية</span>
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;white-space:nowrap;">جماعية حية</span>
               ${mpBadge(tahadiLive)}
             </div>
             <div>
@@ -337,7 +463,7 @@ window.DarViews.Games = (function () {
 
           <button class="game-cover ${!isCoord && !salfaLive ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#004D99 0%,#00A896 100%);" onclick="DarViews.Games.openGame('salfa')">
             <div class="row-between">
-              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">جماعية</span>
+              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;white-space:nowrap;">جماعية</span>
               ${mpBadge(salfaLive)}
             </div>
             <div>
@@ -348,7 +474,7 @@ window.DarViews.Games = (function () {
 
           <button class="game-cover ${!isCoord && !insanLive ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#002B7A 0%,#1D4ED8 100%);" onclick="DarViews.Games.openGame('insan')">
             <div class="row-between">
-              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">جماعية • 45 ث</span>
+              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;white-space:nowrap;">45 ثانية</span>
               ${mpBadge(insanLive)}
             </div>
             <div>
@@ -356,49 +482,6 @@ window.DarViews.Games = (function () {
               <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">سباق سرعة بإشراف ${DarState.esc(coord)}</p>
             </div>
             ${renderCardTop3('إنسان حيوان نبات')}
-          </button>
-        </div>
-      </section>
-
-      <!-- القسم 2: الألعاب الفردية (متاحة للجميع بأي وقت) -->
-      <section class="games-section-box" style="margin-top:4px;">
-        <div class="games-section-head">
-          <h3 class="section-title">🎯 الألعاب الفردية</h3>
-          <span class="badge badge-success">متاحة للجميع بأي وقت</span>
-        </div>
-
-        <div class="game-hub-grid">
-          <button class="game-cover" style="background:linear-gradient(135deg,#001F5E 0%,#0066CC 100%);" onclick="DarViews.Games.openGame('snake')">
-            <div class="row-between">
-              <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">فردية • لمس فقط</span>
-            </div>
-            <div>
-              <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">🐍 لعبة الثعبان</h3>
-              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">اسحب بإصبعك وتصدّر الصدارة</p>
-            </div>
-            ${renderCardTop3('الثعبان')}
-          </button>
-
-          <button class="game-cover" style="background:linear-gradient(135deg,#00369E 0%,#00B5E2 100%);" onclick="DarViews.Games.openGame('g2048')">
-            <div class="row-between">
-              <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">فردية • ذكاء</span>
-            </div>
-            <div>
-              <h3 style="margin:6px 0 4px;font-size:16px;font-weight:700;">🔢 تحدي 2048</h3>
-              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">ادمج الأرقام بالسحب باللمس</p>
-            </div>
-            ${renderCardTop3('لعبة 2048')}
-          </button>
-
-          <button class="game-cover wide" style="background:linear-gradient(135deg,#001338 0%,#004D99 100%);min-height:112px;" onclick="DarViews.Games.openGame('wordle')">
-            <div class="row-between">
-              <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">فردية • تحدي يومي</span>
-            </div>
-            <div>
-              <h3 style="margin:6px 0 4px;font-size:16.5px;font-weight:700;">🧩 تحدي الكلمة اليومي</h3>
-              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.82);">خمّن كلمة اليوم العربية وشارك مربعاتك في قروب الواتساب</p>
-            </div>
-            ${renderCardTop3('الكلمة اليومية')}
           </button>
         </div>
       </section>
@@ -1099,10 +1182,12 @@ window.DarViews.Games = (function () {
       if (ev.every(x => x === 'correct')) {
         ws.status = 'won';
         const score = (7 - ws.guesses.length) * 100;
+        if (window.DarDailyGames && DarDailyGames.markDailyDone) DarDailyGames.markDailyDone('wordle');
         DarUI.celebrate();
         await DarAPI.saveGameScore('الكلمة اليومية', score, `${ws.guesses.length}/6`);
       } else if (ws.guesses.length >= 6) {
         ws.status = 'lost';
+        if (window.DarDailyGames && DarDailyGames.markDailyDone) DarDailyGames.markDailyDone('wordle');
         DarUI.playSound('wrong');
       } else {
         DarUI.playSound('point');

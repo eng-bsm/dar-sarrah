@@ -1013,38 +1013,60 @@ window.DarDailyGames = (function () {
     DarUI.openWhatsappShare(msg);
   }
 
-  // ================= Hub Section HTML (Injected at Top of Games Hub) =================
-  function renderDailyHubSection() {
+  // ================= Dedicated «🔥 التحديات اليومية» Screen (5 Daily Games + Streak Banner) =================
+  function renderDailyCategoryScreen(wordleTop3Html = '') {
     const unlocked = canAccessDaily();
     const livePublic = isPublicLive();
     const isAdmin = DarState.isAdmin();
     const streakInfo = getStreakInfo();
     const done = streakInfo.doneToday || {};
+    const doneCount = ['wordle', 'puzzle', 'connections', 'sprint', 'memory'].filter(k => done[k]).length;
 
-    const badgeFor = (id) => {
-      if (!unlocked) return '<span class="badge" style="background:rgba(0,0,0,0.34);color:#FDE68A;white-space:nowrap;">⏳ قريباً</span>';
-      if (done[id]) return '<span class="badge badge-success" style="white-space:nowrap;">✅ أُنجز اليوم</span>';
-      return '<span class="badge" style="background:rgba(255,255,255,0.2);color:#FFFFFF;white-space:nowrap;">العب الآن</span>';
+    const badgeFor = (id, alwaysOpen = false) => {
+      if (!alwaysOpen && !unlocked) return '<span class="badge" style="background:rgba(0,0,0,0.36);color:#FDE68A;white-space:nowrap;">⏳ قريباً</span>';
+      if (done[id]) return '<span class="badge badge-success" style="white-space:nowrap;">✅ أُنجز</span>';
+      return '<span class="badge" style="background:rgba(255,255,255,0.22);color:#FFFFFF;white-space:nowrap;">العب الآن</span>';
     };
 
     return `
-      <section class="games-section-box" style="border-color:rgba(245,158,11,0.45);background:linear-gradient(180deg,#FFFDF7 0%,#FFFFFF 100%);">
-        <div class="games-section-head">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <h3 class="section-title">🔥 تحديات اليوم</h3>
-            <span class="badge badge-gold" style="font-size:11px;">مرة باليوم</span>
+      <div class="stack-md">
+        <!-- بطاقة الستريك وحماس التحديات اليومية -->
+        <section class="streak-banner-card">
+          <div class="row-between" style="position:relative;z-index:2;">
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FDE68A;">🔥 تتجدد 12:00 ص يومياً</span>
+            ${isAdmin && !livePublic
+              ? '<span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">👑 وضع التجربة (لك فقط)</span>'
+              : `<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">أنجزت ${doneCount} / 5 اليوم</span>`}
           </div>
-          ${isAdmin && !livePublic
-            ? '<span class="badge badge-navy" style="font-size:10.5px;">👑 وضع التجربة (أنت فقط)</span>'
-            : streakInfo.streak > 0
-              ? `<span class="badge badge-success" style="font-size:11px;">🔥 التزام ${streakInfo.streak} ${streakInfo.streak === 1 ? 'يوم' : 'أيام'}</span>`
-              : '<span class="badge badge-gold" style="font-size:10.5px;">تتجدد 12 ص</span>'}
-        </div>
+          <div style="position:relative;z-index:2;margin-top:8px;">
+            <h2 style="margin:0 0 4px;font-size:21px;font-weight:800;">
+              ${streakInfo.streak > 0 ? `🔥 ستريكك اليومي: ${streakInfo.streak} ${streakInfo.streak === 1 ? 'يوم' : 'أيام'} متتالية!` : '🔥 ابدأ ستريكك اليومي الآن!'}
+            </h2>
+            <p style="margin:0;font-size:12.5px;color:rgba(255,255,255,0.88);line-height:1.6;">
+              العب أي تحدي يومياً عشان تحافظ على الستريك وما ينكسر — وشارك نتيجتك في قروب الواتساب بدون حرق 🏆
+            </p>
+          </div>
+        </section>
 
+        <!-- التحديات الـ 5 -->
         <div class="game-hub-grid">
+          <!-- 1) تحدي الكلمة اليومي (مفتوح للجميع) -->
+          <button class="game-cover wide" style="background:linear-gradient(135deg,#001338 0%,#004D99 100%);" onclick="DarViews.Games.openGame('wordle')">
+            <div class="row-between">
+              <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;white-space:nowrap;">🔤 كلمة اليوم</span>
+              ${badgeFor('wordle', true)}
+            </div>
+            <div>
+              <h3 style="margin:6px 0 4px;font-size:17px;font-weight:700;">تحدي الكلمة اليومي</h3>
+              <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">خمّن كلمة اليوم من 5 حروف وشارك مربعاتك بالواتساب</p>
+            </div>
+            ${wordleTop3Html}
+          </button>
+
+          <!-- 2) بازل اليوم -->
           <button class="game-cover ${!unlocked ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#001F5E 0%,#0077C8 100%);" onclick="DarViews.Games.openGame('daily_puzzle')">
             <div class="row-between">
-              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">بازل 3×3</span>
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;white-space:nowrap;">بازل 3×3</span>
               ${badgeFor('puzzle')}
             </div>
             <div>
@@ -1053,9 +1075,10 @@ window.DarDailyGames = (function () {
             </div>
           </button>
 
+          <!-- 3) روابط الدار -->
           <button class="game-cover ${!unlocked ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#0F766E 0%,#0D9488 100%);" onclick="DarViews.Games.openGame('daily_connections')">
             <div class="row-between">
-              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">4 مجموعات</span>
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;white-space:nowrap;">4 مجموعات</span>
               ${badgeFor('connections')}
             </div>
             <div>
@@ -1064,9 +1087,10 @@ window.DarDailyGames = (function () {
             </div>
           </button>
 
+          <!-- 4) تحدي 60 ثانية -->
           <button class="game-cover ${!unlocked ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#92400E 0%,#D97706 100%);" onclick="DarViews.Games.openGame('daily_sprint')">
             <div class="row-between">
-              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">3 أسئلة</span>
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;white-space:nowrap;">3 أسئلة</span>
               ${badgeFor('sprint')}
             </div>
             <div>
@@ -1075,9 +1099,10 @@ window.DarDailyGames = (function () {
             </div>
           </button>
 
+          <!-- 5) ذاكرة اليوم -->
           <button class="game-cover ${!unlocked ? 'mp-locked' : ''}" style="background:linear-gradient(135deg,#3730A3 0%,#6366F1 100%);" onclick="DarViews.Games.openGame('daily_memory')">
             <div class="row-between">
-              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;">12 بطاقة</span>
+              <span class="badge" style="background:rgba(255,255,255,0.16);color:#FFFFFF;white-space:nowrap;">12 بطاقة</span>
               ${badgeFor('memory')}
             </div>
             <div>
@@ -1086,7 +1111,7 @@ window.DarDailyGames = (function () {
             </div>
           </button>
         </div>
-      </section>
+      </div>
     `;
   }
 
@@ -1097,7 +1122,7 @@ window.DarDailyGames = (function () {
     markDailyDone,
     clearDailyTimers,
     resetTodayForAdminTest,
-    renderDailyHubSection,
+    renderDailyCategoryScreen,
     renderPuzzle,
     startPuzzleClockIfNeeded,
     tapPuzzleTile,
