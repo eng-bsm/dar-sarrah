@@ -402,16 +402,75 @@ window.DarApp = (function () {
   }
 
   let swReg = null;
+  let updateCheckInterval = null;
+  let detectedUpdateVersion = '';
+
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v19');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v20');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
         }
       });
     } catch (e) {}
+  }
+
+  function renderAppUpdateBanner(info) {
+    const slot = document.getElementById('appUpdateSlot');
+    if (!slot || !info || !info.version) return;
+    const lbl = info.label || info.version;
+    const notes = info.notes || 'تحسينات ومزايا جديدة جاهزة لك';
+    slot.innerHTML = `
+      <div class="app-update-banner">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:13px;font-weight:800;line-height:1.3;">✨ يتوفر تحديث جديد لدار سَرَّة (${DarState.esc(lbl)})</div>
+          <div style="font-size:11px;color:rgba(255,255,255,0.88);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${DarState.esc(notes)}</div>
+        </div>
+        <button type="button" class="app-update-btn" onclick="DarApp.applyAppUpdate('${DarState.esc(info.version)}')">🔄 تحديث الآن</button>
+      </div>
+    `;
+  }
+
+  async function checkAppUpdate(manual = false) {
+    try {
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('version fetch failed');
+      const remote = await res.json();
+      const current = (window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION) || '';
+      if (remote && remote.version && current && remote.version !== current) {
+        const isFirstNotice = detectedUpdateVersion !== remote.version;
+        detectedUpdateVersion = remote.version;
+        renderAppUpdateBanner(remote);
+        if (isFirstNotice) {
+          DarUI.playSound('point');
+          sendBrowserNotification('✨ تحديث جديد لدار سَرَّة', `الإصدار ${remote.label || remote.version} جاهز — افتح التطبيق واضغط تحديث الآن`, { tab: 'home' });
+        }
+        if (manual) DarUI.toast(`يتوفر إصدار جديد (${remote.label || remote.version}) — اضغط «تحديث الآن» بالأعلى!`);
+        return true;
+      }
+      if (manual) {
+        DarUI.toast(`أنت على أحدث إصدار من دار سَرَّة (${(window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION_LABEL) || 'الأحدث'}) ✓`);
+      }
+      return false;
+    } catch (e) {
+      if (manual) DarUI.toast('تعذر التحقق من التحديثات حالياً — تأكد من الاتصال');
+      return false;
+    }
+  }
+
+  async function applyAppUpdate(targetVersion) {
+    DarUI.toast('جاري تحميل أحدث نسخة من دار سَرَّة...');
+    try {
+      if (swReg && typeof swReg.update === 'function') await swReg.update();
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+    } catch (e) {}
+    const v = encodeURIComponent(targetVersion || String(Date.now()));
+    window.location.replace(`./index.html?v=${v}&upd=${Date.now()}`);
   }
 
   function sendBrowserNotification(title, body, data = {}) {
@@ -452,16 +511,22 @@ window.DarApp = (function () {
 
   function openIosNotifGuideSheet() {
     DarUI.openSheet({
-      title: '📱 تفعيل إشعارات دار سَرَّة على الآيفون',
-      subtitle: 'بسبب نظام آبل، الإشعارات تعمل بعد إضافة المنصة للشاشة الرئيسية',
+      title: '📲 تثبيت دار سَرَّة كتطبيق على جوالك',
+      subtitle: 'بدون App Store ولا Google Play — خلال 10 ثواني فقط!',
       html: `
         <div class="stack-md">
-          <div class="card card-compact stack-sm" style="background:var(--bg-subtle);font-size:13.5px;line-height:1.8;">
-            <div><strong>1.</strong> اضغط زر <strong>المشاركة (⬆️)</strong> أسفل متصفح سفاري.</div>
-            <div><strong>2.</strong> انزل تحت واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong> ثم اضغط «إضافة».</div>
-            <div><strong>3.</strong> افتح أيقونة <strong>دار سَرَّة</strong> الجديدة من شاشة جوالك واضغط <strong>«تفعيل الإشعارات»</strong> — وستصلك الإشعارات مثل التطبيقات تماماً!</div>
+          <div class="card card-compact stack-sm" style="background:#EFF6FF;border-color:#93C5FD;font-size:13.5px;line-height:1.8;">
+            <strong style="color:var(--se-navy-900);">🍎 على الآيفون (iPhone):</strong>
+            <div><strong>1.</strong> افتح الرابط في متصفح <strong>سفاري (Safari)</strong> — *(إذا فتحته من الواتساب، اضغط أيقونة سفاري 🧭 تحت يمين أولاً)*.</div>
+            <div><strong>2.</strong> اضغط زر <strong>المشاركة (⬆️)</strong> بأسفل الشاشة في الوسط.</div>
+            <div><strong>3.</strong> انزل للأسفل واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong> ثم اضغط <strong>«إضافة»</strong>.</div>
+            <div><strong>4.</strong> افتح أيقونة <strong>دار سَرَّة</strong> الجديدة من شاشة جوالك وفعّل الإشعارات!</div>
           </div>
-          <button class="btn btn-primary btn-block" onclick="DarUI.closeSheet()">فهمت، بسويها الآن ✓</button>
+          <div class="card card-compact stack-sm" style="background:var(--bg-subtle);font-size:13px;line-height:1.75;">
+            <strong style="color:var(--se-navy-900);">🤖 على سامسونج / أندرويد:</strong>
+            <div>افتح الرابط في <strong>Chrome</strong> ← اضغط النقاط الثلاث (⋮) بالأعلى ← اختر <strong>«تثبيت التطبيق»</strong> أو <strong>«الإضافة إلى الشاشة الرئيسية»</strong>.</div>
+          </div>
+          <button class="btn btn-primary btn-block" onclick="DarUI.closeSheet()">فهمت، ممتاز ✓</button>
         </div>
       `
     });
@@ -752,6 +817,7 @@ window.DarApp = (function () {
     stopEngagementTracker();
     if (DarViews.Games && DarViews.Games.clearTimers) DarViews.Games.clearTimers();
     if (expiryInterval) { clearInterval(expiryInterval); expiryInterval = null; }
+    if (updateCheckInterval) { clearInterval(updateCheckInterval); updateCheckInterval = null; }
     DarAPI.unsubscribeRealtime();
     DarState.saveSession(null);
     document.body.classList.remove('mom-mode', 'mom-xl');
@@ -767,6 +833,7 @@ window.DarApp = (function () {
       lastEngageTick = Date.now();
       DarAPI.updatePresenceTab(DarState.state.activeTab || 'home');
       refreshData(false);
+      checkAppUpdate(false);
     } else {
       const now = Date.now();
       const elapsed = Math.min(90, Math.max(0, Math.round((now - lastEngageTick) / 1000)));
@@ -795,6 +862,12 @@ window.DarApp = (function () {
         applyBranding();
       } catch (e) {}
     }
+
+    checkAppUpdate(false);
+    if (updateCheckInterval) clearInterval(updateCheckInterval);
+    updateCheckInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') checkAppUpdate(false);
+    }, 4 * 60 * 1000);
   }
 
   window.addEventListener('DOMContentLoaded', boot);
@@ -814,6 +887,8 @@ window.DarApp = (function () {
     enableBrowserNotifications,
     dismissNotifPrompt,
     openIosNotifGuideSheet,
+    checkAppUpdate,
+    applyAppUpdate,
     testAppNotification,
     navigateToActivity,
     showLiveAlert,

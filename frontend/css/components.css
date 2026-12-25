@@ -2803,6 +2803,42 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   white-space: nowrap;
 }
 
+/* ================= In-App Auto-Update Banner (v20) ================= */
+.app-update-slot:empty {
+  display: none;
+}
+
+.app-update-slot {
+  padding: 8px 12px 0;
+}
+
+.app-update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #001F5E 0%, #0066CC 100%);
+  color: #FFFFFF;
+  border: 1.5px solid #00FF86;
+  box-shadow: 0 10px 24px -14px rgba(0, 31, 94, 0.7);
+}
+
+.app-update-btn {
+  background: #00FF86;
+  color: #001233;
+  border: none;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+
 
 
 
