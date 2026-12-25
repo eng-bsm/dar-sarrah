@@ -203,6 +203,11 @@ window.DarViews.BsmAi = (function () {
       // Never treat Mom's name as a member-balance query if the question is about a Qatta topic like حمام أمي or راتب خادمة أمي
       if (DarState.isMomAccount(m) && /حمام|تاهيل|خادمه|راتب|طلبات|طلب|هديه/.test(qNorm)) continue;
 
+      // Never misread the Saudi preposition "عليّ" ("وش القطات المفتوحة علي؟" / "كم علي؟" / "اللي علي") as member "علي"!
+      if (mNorm === 'علي' && /(مفتوحه|مفتوح|وش|ايش|كم|اللي|الي|باقي|هل|متبقي|مستحق|قطاتي)\s+علي(\s|$)|^علي\s+(شي|قطات|قطه|مبلغ|كم)/.test(qNorm)) {
+        continue;
+      }
+
       const tokens = qNorm.split(' ');
       if (tokens.includes(mNorm) || qNorm === mNorm) return m;
       if (tokens.some(t => t.length >= 3 && (t === mNorm || (t.length === mNorm.length + 1 && /^[لوبف]/.test(t) && t.slice(1) === mNorm)))) {
@@ -602,12 +607,14 @@ window.DarViews.BsmAi = (function () {
     const activeGameKey = getActiveGameKey();
     const activeGuide = activeGameKey && DarViews.Games.getGameGuide ? DarViews.Games.getGameGuide(activeGameKey) : null;
 
+    const canSeeBathroom = isAdmin || DarState.getVisibleQattat(false).some(q => /حمام|تأهيل|تاهيل/.test(q.title || ''));
+
     if (history.length === 0) {
       history.push({
         role: 'ai',
         text: DarState.isMomAccount()
           ? `يا هلا وغلا بأمنا سَرَّة 👑💛\nأنا ${aiName} — اسأليني عن أي طلب، مين تكفّل بها، أو أي خبر في الدار!`
-          : `حياك الله يا ${user ? user.name : 'غالي'} في ${aiName}! ⚡\nاسألني عن أي قطة أو مشروع (مثلاً: «إجمالي اللي اندفع في حمام أمي»)، قطاتك، طلبات الوالدة، أو متصدري الألعاب.`
+          : `حياك الله يا ${user ? user.name : 'غالي'} في ${aiName}! ⚡\nاسألني عن قطاتك المفتوحة، طلبات الوالدة، متصدري الألعاب، مين أونلاين الآن، أو أي خبر في الدار.`
       });
     }
 
@@ -620,8 +627,9 @@ window.DarViews.BsmAi = (function () {
           <button class="template-pill" onclick="DarViews.BsmAi.quickAsk('وش القطات المفتوحة علي؟')">قطاتي المفتوحة</button>
           ${isAdmin ? `<button class="template-pill" onclick="DarViews.BsmAi.quickAsk('مين ما سدد في القطات المفتوحة؟')">مين ما سدد؟</button>` : ''}
           <button class="template-pill" onclick="DarViews.BsmAi.quickAsk('كم إجمالي مدفوعاتي؟')">كم دفعت؟</button>
-          <button class="template-pill" onclick="DarViews.BsmAi.quickAsk('إجمالي اللي اندفع في حمام أمي؟')">تكلفة حمام أمي</button>
+          ${canSeeBathroom ? `<button class="template-pill" onclick="DarViews.BsmAi.quickAsk('إجمالي اللي اندفع في حمام أمي؟')">تكلفة حمام أمي</button>` : ''}
           <button class="template-pill" onclick="DarViews.BsmAi.quickAsk('وش طلبات الوالدة حالياً؟')">طلبات الوالدة</button>
+          <button class="template-pill" onclick="DarViews.BsmAi.quickAsk('مين أونلاين الآن في الدار؟')">مين أونلاين؟</button>
           <button class="template-pill" onclick="DarViews.BsmAi.quickAsk('من متصدر الألعاب حالياً؟')">متصدر الألعاب</button>
           <button class="template-pill" onclick="DarViews.BsmAi.clearChat()">محادثة جديدة ↺</button>
         </div>
@@ -629,9 +637,9 @@ window.DarViews.BsmAi = (function () {
         <div id="bsmChatStream" class="chat-stream"></div>
 
         <form onsubmit="DarViews.BsmAi.send(event)" style="display:flex;gap:8px;align-items:center;padding-top:8px;border-top:1px solid var(--border-subtle);">
-          <input id="bsmChatInput" class="input" style="padding:11px 13px;font-size:13.5px;" placeholder="اسأل عن أي عضو، قطة، مشروع، لعبة، أو طلب..." autocomplete="off" />
+          <input id="bsmChatInput" class="input" style="padding:11px 13px;font-size:13.5px;" placeholder="اسأل عن قطاتك، طلبات الوالدة، الألعاب، أو مين أونلاين..." autocomplete="off" />
           <button type="button" id="bsmMicBtn" class="icon-btn" onclick="DarUI.toggleSpeech('bsmChatInput','bsmMicBtn')" aria-label="تحدث بالصوت">${DarIcons.get('mic', 18)}</button>
-          <button type="submit" id="bsmSendBtn" class="btn btn-primary btn-sm" style="padding:11px 14px;">${DarIcons.get('send', 16)}</button>
+          <button type="submit" id="bsmSendBtn" class="btn btn-primary btn-sm" style="padding:11px 14px;" aria-label="إرسال الرسالة">${DarIcons.get('send', 16)}</button>
         </form>
       `
     });

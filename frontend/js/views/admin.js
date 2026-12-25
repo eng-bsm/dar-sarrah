@@ -26,6 +26,10 @@ window.DarViews.Admin = (function () {
             </div>
           </div>
 
+          <button class="btn btn-gold btn-block mom-senior-big-btn" onclick="DarViews.Admin.openWrappedSheet()">
+            💛 حصاد برّ عيالكِ بكِ (2026)
+          </button>
+
           <button class="btn btn-primary btn-block mom-senior-big-btn" onclick="DarApp.toggleMomFontScale()">
             ${isXl ? 'أ — إعادة الخط للحجم الكبير العادي' : 'أ+ — تكبير الخط أكثر لراحة النظر'}
           </button>
@@ -368,32 +372,136 @@ window.DarViews.Admin = (function () {
 
   function openWrappedSheet() {
     const user = DarState.state.currentUser;
+    const isAdmin = DarState.isAdmin(user);
+    const isMom = DarState.isMomAccount(user);
+    const isCore = String(user.category || '').trim() === 'أساسي';
+    const canSeeFamilyTotal = isAdmin || isCore || isMom;
+
     const allPays = (DarState.state.data.payments || []).filter(p => p.status === 'معتمد');
     const grandTotal = allPays.reduce((s, p) => s + DarState.num(p.amount), 0);
     const myPays = allPays.filter(p => p.memberName === user.name);
     const myTotal = myPays.reduce((s, p) => s + DarState.num(p.amount), 0);
     const qCount = (DarState.state.data.qattat || []).length;
     const badges = DarState.getMemberBadges(user.name);
-    const topGamer = (DarState.state.data.games || []).slice().sort((a, b) => DarState.num(b.score) - DarState.num(a.score))[0];
+    const topGamer = (DarState.state.data.games || []).filter(g => DarState.num(g.score) > 0).sort((a, b) => DarState.num(b.score) - DarState.num(a.score))[0];
+    const memoriesCount = (DarState.state.data.memories || []).length;
 
-    const shareText = `✨ حصاد دار سَرَّة 2026 ✨\nأنجزنا ${qCount} قطة عائلية بإجمالي ${DarState.formatMoney(grandTotal)} ريال للبر والتكافل 🌿\nمساهمتي (${user.name}): ${DarState.formatMoney(myTotal)} ريال\nاللهم احفظ الوالدة وبارك في عمرها\n${window.DAR_CONFIG.APP_URL}`;
+    const momReqs = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest);
+    const doneMomReqs = momReqs.filter(r => r.status === 'تم التنفيذ');
+    const birrCounts = {};
+    doneMomReqs.forEach(r => {
+      if (r.claimedByName) birrCounts[r.claimedByName] = (birrCounts[r.claimedByName] || 0) + 1;
+    });
+    const birrRanked = Object.entries(birrCounts).sort((a, b) => b[1] - a[1]);
+    const topBirr = birrRanked[0] ? `${birrRanked[0][0]} (${birrRanked[0][1]})` : '—';
 
+    // 1. Special Heartwarming Large-Font Wrapped for Mom (سرة) — gathers EVERYTHING to bring her joy!
+    if (isMom) {
+      const medals = ['🥇', '🥈', '🥉'];
+      DarUI.openSheet({
+        title: 'حصاد برّ عيالكِ بكِ • 2026 💛👑',
+        subtitle: 'كل خير ومبادرة جمعها عيالكِ لخدمتكِ وإسعادكِ',
+        html: `
+          <div class="stack-md">
+            <div class="hero-wallet" style="text-align:center;padding:22px 18px;">
+              <p style="margin:0 0 8px;font-size:17px;color:#FDE68A;font-weight:700;">✨ حصاد برّ عيالكِ بكِ يا أمنا سَرَّة ✨</p>
+              <h2 style="margin:0 0 6px;font-size:32px;font-weight:800;">${DarState.formatMoney(grandTotal)} <small style="font-size:18px;">ريال</small></h2>
+              <p style="margin:0 0 16px;font-size:16px;color:rgba(255,255,255,0.92);">إجمالي قطات الخير والبر عبر ${qCount} قطة لعيالكِ 🌿</p>
+              <div class="grid-2" style="gap:10px;">
+                <div class="hero-metric" style="background:rgba(255,255,255,0.12);padding:12px;border-radius:14px;">
+                  <span class="hero-metric-lbl" style="font-size:14px;">طلباتكِ المُنجزة</span>
+                  <span class="hero-metric-val" style="font-size:22px;">${doneMomReqs.length} ✓</span>
+                </div>
+                <div class="hero-metric" style="background:rgba(255,255,255,0.12);padding:12px;border-radius:14px;">
+                  <span class="hero-metric-lbl" style="font-size:14px;">ذكريات وأخبار الدار</span>
+                  <span class="hero-metric-val" style="font-size:22px;">${memoriesCount} 📰</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card mom-senior-card stack-sm" style="border:2px solid #F59E0B;background:#FFFDF5;">
+              <h3 style="margin:0;font-size:20px;font-weight:800;color:var(--se-navy-900);">🏆 فرسان البرّ من عيالكِ</h3>
+              ${birrRanked.length
+                ? birrRanked.slice(0, 5).map(([name, cnt], i) => `
+                    <div class="row-between" style="padding:10px 12px;background:#FFFFFF;border-radius:14px;border:1px solid #FDE68A;">
+                      <strong style="font-size:19px;color:var(--se-navy-900);">${medals[i] || '💛'} ${DarState.esc(name)}</strong>
+                      <span class="badge badge-success">${cnt} ${cnt === 1 ? 'طلب' : 'طلبات'}</span>
+                    </div>
+                  `).join('')
+                : `<p class="text-sm text-muted" style="margin:0;">عيالكِ كلهم تحت أمركِ وفي خدمتكِ دايماً 💛</p>`}
+            </div>
+
+            ${topGamer ? `
+              <div class="card mom-senior-card" style="text-align:center;">
+                <div style="font-size:17px;color:var(--ink-500);">🎮 نجم ألعاب العائلة الآن</div>
+                <div style="font-size:22px;font-weight:800;color:var(--se-navy-900);margin-top:4px;">🏆 ${DarState.esc(topGamer.memberName)} (${DarState.num(topGamer.score)} نقطة)</div>
+              </div>
+            ` : ''}
+
+            <div style="text-align:center;padding:12px;font-size:17px;font-weight:700;color:var(--se-navy-900);background:#F0FDF4;border-radius:16px;border:1.5px solid #86EFAC;">
+              الله يطوّل بعمركِ يا أمي ويجمع عيالكِ دايماً على برّكِ ورضاكِ 💛🌿
+            </div>
+          </div>
+        `
+      });
+      return;
+    }
+
+    // 2. Admin & Core Members (الأساسيين): Full Family Financial + Community Wrapped
+    if (canSeeFamilyTotal) {
+      const shareText = `✨ حصاد دار سَرَّة 2026 ✨\nأنجزنا ${qCount} قطة عائلية بإجمالي ${DarState.formatMoney(grandTotal)} ريال للبر والتكافل 🌿\nمساهمتي (${user.name}): ${DarState.formatMoney(myTotal)} ريال\nاللهم احفظ الوالدة وبارك في عمرها\n${window.DAR_CONFIG.APP_URL}`;
+
+      DarUI.openSheet({
+        title: 'حصاد دار سَرَّة • 2026',
+        subtitle: 'ملخص إنجازات العائلة في البر والتواصل (خاص بالأدمن والأساسيين)',
+        html: `
+          <div class="hero-wallet" style="text-align:center;">
+            <p class="hero-blessing" style="margin-bottom:8px;">✨ حصاد دار سَرَّة السنوي ✨</p>
+            <h2 style="margin:0 0 6px;font-size:28px;font-weight:800;">${DarState.formatMoney(grandTotal)} <small style="font-size:14px;">ريال</small></h2>
+            <p style="margin:0 0 16px;font-size:12.5px;color:rgba(255,255,255,0.78);">إجمالي قطات الخير والبر عبر ${qCount} قطة • ${doneMomReqs.length} طلب مُنجز للوالدة</p>
+            <div class="hero-metrics">
+              <div class="hero-metric">
+                <span class="hero-metric-lbl">مساهمتك</span>
+                <span class="hero-metric-val">${DarState.formatMoney(myTotal)}</span>
+              </div>
+              <div class="hero-metric">
+                <span class="hero-metric-lbl">فارس البرّ</span>
+                <span class="hero-metric-val">${DarState.esc(topBirr)}</span>
+              </div>
+              <div class="hero-metric">
+                <span class="hero-metric-lbl">نجم الألعاب</span>
+                <span class="hero-metric-val">${topGamer ? DarState.esc(topGamer.memberName) : '—'}</span>
+              </div>
+            </div>
+            ${badges.length ? `<div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:14px;">${badges.map(b => `<span class="badge" style="background:rgba(198,155,70,0.22);color:var(--gold-400);">✦ ${DarState.esc(b.label)}</span>`).join('')}</div>` : ''}
+          </div>
+
+          <button class="btn btn-whatsapp btn-block" onclick="DarUI.openWhatsappShare(${JSON.stringify(shareText).replace(/"/g, '&quot;')})">
+            ${DarIcons.get('whatsapp', 16)} مشاركة بطاقة الحصاد في قروب العائلة
+          </button>
+        `
+      });
+      return;
+    }
+
+    // 3. Regular / Participant Members: Strictly Personal Summary + Public Community Highlights (NO private family grand total!)
+    const myDoneBirr = doneMomReqs.filter(r => r.claimedByName === user.name).length;
     DarUI.openSheet({
-      title: 'حصاد دار سَرَّة • 2026',
-      subtitle: 'ملخص إنجازات العائلة في البر والتواصل',
+      title: `حصادك في دار سَرَّة • 2026`,
+      subtitle: 'ملخص مشاركاتك الشخصية ونشاطك في الدار',
       html: `
         <div class="hero-wallet" style="text-align:center;">
-          <p class="hero-blessing" style="margin-bottom:8px;">✨ حصاد دار سَرَّة السنوي ✨</p>
-          <h2 style="margin:0 0 6px;font-size:28px;font-weight:800;">${DarState.formatMoney(grandTotal)} <small style="font-size:14px;">ريال</small></h2>
-          <p style="margin:0 0 16px;font-size:12.5px;color:rgba(255,255,255,0.78);">إجمالي قطات الخير والبر عبر ${qCount} قطة مكتملة</p>
+          <p class="hero-blessing" style="margin-bottom:8px;">✨ حصادك الشخصي يا ${DarState.esc(user.name)} ✨</p>
+          <h2 style="margin:0 0 6px;font-size:28px;font-weight:800;">${DarState.formatMoney(myTotal)} <small style="font-size:14px;">ريال</small></h2>
+          <p style="margin:0 0 16px;font-size:12.5px;color:rgba(255,255,255,0.78);">إجمالي مشاركاتك المعتمدة عبر ${myPays.length} دفعة في 2026</p>
           <div class="hero-metrics">
             <div class="hero-metric">
-              <span class="hero-metric-lbl">مساهمتك</span>
-              <span class="hero-metric-val">${DarState.formatMoney(myTotal)}</span>
+              <span class="hero-metric-lbl">مبادراتك للوالدة</span>
+              <span class="hero-metric-val">${myDoneBirr} ✓</span>
             </div>
             <div class="hero-metric">
-              <span class="hero-metric-lbl">دفعاتك</span>
-              <span class="hero-metric-val">${myPays.length} دفعة</span>
+              <span class="hero-metric-lbl">فارس البرّ</span>
+              <span class="hero-metric-val">${DarState.esc(topBirr)}</span>
             </div>
             <div class="hero-metric">
               <span class="hero-metric-lbl">نجم الألعاب</span>
@@ -402,10 +510,6 @@ window.DarViews.Admin = (function () {
           </div>
           ${badges.length ? `<div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:14px;">${badges.map(b => `<span class="badge" style="background:rgba(198,155,70,0.22);color:var(--gold-400);">✦ ${DarState.esc(b.label)}</span>`).join('')}</div>` : ''}
         </div>
-
-        <button class="btn btn-whatsapp btn-block" onclick="DarUI.openWhatsappShare(${JSON.stringify(shareText).replace(/"/g, '&quot;')})">
-          ${DarIcons.get('whatsapp', 16)} مشاركة بطاقة الحصاد في قروب العائلة
-        </button>
       `
     });
   }

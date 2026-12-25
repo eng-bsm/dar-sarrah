@@ -538,6 +538,7 @@ window.DarApp = (function () {
     if (tabName === 'dar') {
       resolved = darSubTab === 'memories' ? 'news' : 'mom';
     }
+    const alreadyOnGames = DarState.state.activeTab === 'games' && resolved === 'games';
     DarState.state.activeTab = resolved;
     document.querySelectorAll('.tab-view').forEach(v => v.classList.add('hidden'));
     const target = document.getElementById('view-' + resolved);
@@ -546,6 +547,9 @@ window.DarApp = (function () {
     document.querySelectorAll('.nav-item').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-tab') === resolved);
     });
+    if (alreadyOnGames && DarViews.Games && DarViews.Games.getActiveGame && DarViews.Games.getActiveGame() !== 'hub') {
+      DarViews.Games.openGame('hub');
+    }
     DarAPI.updatePresenceTab(resolved);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }

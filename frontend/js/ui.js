@@ -9,7 +9,10 @@ window.DarUI = (function () {
     const el = document.getElementById('toast');
     const txt = document.getElementById('toastMsg');
     if (!el || !txt) return;
-    txt.textContent = msg;
+    const text = String(msg || '');
+    const isErr = /غير صحيح|تعذر|خطأ|فشل|مطلوب|يرجى|أكمل|لا تفتح|🔒|مخصص/.test(text);
+    el.classList.toggle('toast-error', isErr);
+    txt.textContent = text;
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 3200);

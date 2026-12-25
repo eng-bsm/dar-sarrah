@@ -77,7 +77,9 @@ window.DarViews.DarHub = (function () {
             ${DarState.esc(r.title)}
           </h3>
           ${r.notes ? `<p class="text-xs text-muted" style="margin:0;">${DarState.esc(r.notes)}</p>` : ''}
-          <p class="text-xs text-muted" style="margin:4px 0 0;">بواسطة: <strong>${DarState.esc(r.createdByName)}</strong></p>
+          <p class="text-xs text-muted" style="margin:4px 0 0;">
+            بواسطة: <strong>${DarState.esc(r.createdByName)}</strong>${isDone && r.claimedByName ? ` • <strong style="color:var(--success-700);">✓ تكفّل بها ${DarState.esc(r.claimedByName)}</strong>` : ''}
+          </p>
         </div>
 
         ${r.hasQatta ? `
@@ -196,7 +198,7 @@ window.DarViews.DarHub = (function () {
             <h3 class="section-title" style="font-size:15.5px;">🏆 فرسان البرّ — الأكثر تفاعلاً</h3>
             <p class="text-xs text-muted" style="margin:2px 0 0;">التنافس المحمود على برّ الوالدة — وفي ذلك فليتنافس المتنافسون 💛</p>
           </div>
-          <span class="badge badge-success">${totalDone} مُنجز ✓</span>
+          <span class="badge badge-success" style="white-space:nowrap;flex-shrink:0;">${totalDone} مُنجز ✓</span>
         </div>
 
         ${ranked.length === 0 ? `

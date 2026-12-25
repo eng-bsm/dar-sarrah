@@ -179,15 +179,15 @@ window.DarViews.Home = (function () {
 
       <!-- 4. أزرار سريعة كبيرة -->
       <div class="grid-2">
-        <button class="mom-shortcut-card" onclick="DarApp.switchTab('dar', 'memories')">
+        <button class="mom-shortcut-card" style="border-color:#F59E0B;background:#FFFDF5;" onclick="DarViews.Admin.openWrappedSheet()">
+          <span style="font-size:32px;">💛</span>
+          <strong>حصاد برّ عيالكِ</strong>
+          <span>إنجازات 2026 لكِ</span>
+        </button>
+        <button class="mom-shortcut-card" onclick="DarApp.switchTab('news')">
           <span style="font-size:32px;">📰</span>
           <strong>أخبار وصور العائلة</strong>
           <span>${memoriesCount > 0 ? `${memoriesCount} خبر وذكرى` : 'شاهدي الجديد'}</span>
-        </button>
-        <button class="mom-shortcut-card" onclick="DarViews.BsmAi.open()">
-          <span style="font-size:32px;">🤖</span>
-          <strong>اسألي BSM Ai</strong>
-          <span>يجاوبك بالصوت</span>
         </button>
       </div>
     `;

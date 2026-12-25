@@ -55,7 +55,7 @@ window.DarViews.Games = (function () {
       title: 'لعبة الثعبان',
       guide:
         'فكرة لعبة «الثعبان»:\n' +
-        '1. اضغط «ابدأ اللعب» وتحكّم باتجاه الثعبان بالسحب بإصبعك مباشرة فوق اللوحة في أي اتجاه (فوق، تحت، يمين، يسار).\n' +
+        '1. اضغط «ابدأ / إعادة اللعب» وتحكّم باتجاه الثعبان بالسحب بإصبعك مباشرة فوق اللوحة في أي اتجاه (فوق، تحت، يمين، يسار).\n' +
         '2. اجمع النقاط المضيئة لزيادة السكور وطول الثعبان (+10 نقاط لكل نقطة).\n' +
         '3. تجنّب الاصطدام بالجدران أو بجسم الثعبان، وعند نهاية الجولة يُحفظ رقمك القياسي تلقائياً في لوحة صدارة العائلة!'
     },
@@ -99,6 +99,9 @@ window.DarViews.Games = (function () {
     clearTimers();
     activeGame = name;
     render();
+    if (typeof window !== 'undefined' && window.scrollTo) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   function clearTimers() {
@@ -236,10 +239,10 @@ window.DarViews.Games = (function () {
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
     const mpBadge = (live) => live
-      ? '<span class="badge badge-success">● مفتوحة الآن — انضم!</span>'
+      ? '<span class="badge badge-success" style="white-space:nowrap;">● مفتوحة</span>'
       : isCoord
-        ? '<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">👑 ابدأ الجولة</span>'
-        : `<span class="badge" style="background:rgba(0,0,0,0.32);color:#E2E8F0;">🔒 تفتح بواسطة ${DarState.esc(coord)}</span>`;
+        ? '<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;white-space:nowrap;">👑 ابدأ</span>'
+        : `<span class="badge" style="background:rgba(0,0,0,0.34);color:#E2E8F0;white-space:nowrap;">🔒 ${DarState.esc(coord)}</span>`;
 
     return `
       <div class="row-between">
@@ -987,7 +990,7 @@ window.DarViews.Games = (function () {
     const kbRows = [
       ['ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج'],
       ['ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م', 'ك', 'ة'],
-      ['إدخال', 'ئ', 'ء', 'ؤ', 'ر', 'ز', 'و', 'د', 'ط', 'ذ', 'حذف']
+      ['ئ', 'ء', 'ؤ', 'ر', 'لا', 'ى', 'ز', 'و', 'د', 'ط', 'ذ']
     ];
 
     return `
@@ -1015,12 +1018,13 @@ window.DarViews.Games = (function () {
           <div class="ar-kb">
             ${kbRows.map(row => `
               <div class="ar-kb-row">
-                ${row.map(k => {
-                  const isWide = k === 'إدخال' || k === 'حذف';
-                  return `<button class="ar-key ${isWide ? 'wide' : ''} ${keyStatus[k] || ''}" onclick="DarViews.Games.wordleKey('${k}')">${k}</button>`;
-                }).join('')}
+                ${row.filter(k => k !== 'لا').map(k => `<button class="ar-key ${keyStatus[k] || ''}" onclick="DarViews.Games.wordleKey('${k}')">${k}</button>`).join('')}
               </div>
             `).join('')}
+            <div class="ar-kb-actions">
+              <button class="ar-key action-submit" onclick="DarViews.Games.wordleKey('إدخال')">✓ إدخال الكلمة</button>
+              <button class="ar-key action-del" onclick="DarViews.Games.wordleKey('حذف')">⌫ حذف</button>
+            </div>
           </div>
         `}
       </div>
