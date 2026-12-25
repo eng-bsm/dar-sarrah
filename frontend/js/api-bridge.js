@@ -1712,6 +1712,7 @@ window.DarAPI = (function () {
   return {
     initEngine,
     isSupabase,
+    getSupabaseClient: () => sbClient,
     getClientInfo,
     login,
     register,

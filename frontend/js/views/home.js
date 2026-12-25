@@ -111,6 +111,14 @@ window.DarViews.Home = (function () {
           </span>
         </button>
 
+        <button class="mom-call-bassam-btn" onclick="DarAssist.requestHelpFromMom()">
+          <span class="mom-call-bassam-ico">🤝</span>
+          <span style="text-align:right;">
+            <strong style="display:block;font-size:19.5px;line-height:1.3;color:#FFFFFF;">💛 نادِ بسام للمساعدة</strong>
+            <span style="display:block;font-size:14px;font-weight:700;color:#D1FAE5;margin-top:2px;">يدخل معكِ مباشرة على الشاشة بالصوت والإشارة 👆🎙️</span>
+          </span>
+        </button>
+
         <svg viewBox="0 0 800 44" preserveAspectRatio="none" aria-hidden="true"
              style="position:absolute;bottom:0;left:0;width:100%;height:26px;pointer-events:none;opacity:0.45;">
           <defs>

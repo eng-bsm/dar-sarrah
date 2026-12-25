@@ -127,6 +127,20 @@ window.DarViews.Admin = (function () {
     el.innerHTML = `
       ${profileCard}
 
+      <!-- 0.5 مساعدة الوالدة الحية (مؤشر حي + صوت مباشر داخل المنصة) -->
+      <section class="card stack-sm" style="background:linear-gradient(135deg,#ECFDF5 0%,#FFFFFF 100%);border-color:#6EE7B7;">
+        <div class="row-between">
+          <div>
+            <h3 class="section-title">🤝 مساعدة الوالدة مباشرة (لايف)</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">ادخل على صفحة الوالدة داخل دار سَرَّة بمؤشر حي «👆 بسام» وصوت مباشر 🎙️</p>
+          </div>
+          <span class="badge badge-success">لايف</span>
+        </div>
+        <button class="btn btn-success btn-sm btn-block" onclick="DarAssist.startHelpFromAdmin()">
+          🟢 ابدأ جلسة مساعدة حية مع الوالدة الآن 👆🎙️
+        </button>
+      </section>
+
       <!-- 1. إيصالات بانتظار الاعتماد -->
       <section class="card stack-sm">
         <div class="row-between">

@@ -134,6 +134,7 @@ window.DarApp = (function () {
       (table, payload) => handleRealtimeEvent(table, payload),
       () => handlePresenceSync()
     );
+    if (window.DarAssist && DarAssist.init) DarAssist.init();
     startExpiryWatcher();
     startEngagementTracker();
     maybeShowWelcomeInstallSheet();
@@ -307,6 +308,15 @@ window.DarApp = (function () {
       return;
     }
 
+    // Forward live Mom<->Bassam assist session updates directly without re-rendering views
+    if (table === 'app_settings' && row && row.key === 'جلسة_مساعدة_بسام') {
+      DarState.state.data.settings[row.key] = row.value;
+      if (window.DarAssist && DarAssist.onSessionSettingUpdate) {
+        DarAssist.onSessionSettingUpdate(row.value);
+      }
+      return;
+    }
+
     // Never pop banners for game_scores — those live quietly in the News Ticker & Bell!
     if (table === 'mom_requests' && row) {
       if (ev === 'INSERT' && row.created_by_name !== me) {
@@ -417,7 +427,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v26');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v27');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -428,6 +438,7 @@ window.DarApp = (function () {
 
   function isUserBusyForAutoUpdate() {
     if (isActivelyPlayingGame()) return true;
+    if (window.DarAssist && DarAssist.isActive && DarAssist.isActive()) return true;
     const sheet = document.getElementById('bottomSheetBackdrop');
     if (sheet && sheet.classList.contains('open')) return true;
     const active = document.activeElement;
@@ -930,12 +941,14 @@ window.DarApp = (function () {
       DarViews.Games.render();
     }
     DarAPI.updatePresenceTab(resolved);
+    if (window.DarAssist && DarAssist.broadcastMomState) DarAssist.broadcastMomState();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function logout() {
     flushEngagement(0);
     stopEngagementTracker();
+    if (window.DarAssist && DarAssist.destroy) DarAssist.destroy();
     if (DarViews.Games && DarViews.Games.clearTimers) DarViews.Games.clearTimers();
     if (expiryInterval) { clearInterval(expiryInterval); expiryInterval = null; }
     if (updateCheckInterval) { clearInterval(updateCheckInterval); updateCheckInterval = null; }
