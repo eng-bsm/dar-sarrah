@@ -273,21 +273,21 @@ window.DarViews.Games = (function () {
     `;
 
     if (activeGame === 'cat_daily' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderDailyCategoryScreen(renderCardTop3('الكلمة اليومية'));
+      el.innerHTML = backBar + DarDailyGames.renderDailyCategoryScreen(k => renderCardTop3(k, true));
     } else if (activeGame === 'cat_solo') {
       el.innerHTML = backBar + renderSoloCategory();
     } else if (activeGame === 'cat_multi') {
       el.innerHTML = backBar + renderMultiCategory();
     } else if (activeGame === 'daily_puzzle' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderPuzzle();
+      el.innerHTML = backBar + DarDailyGames.renderPuzzle() + `<div class="card card-compact">${renderGamePodium('بازل اليوم', 'صدارة بازل اليوم (هذا الأسبوع)', '', true)}</div>`;
       DarDailyGames.startPuzzleClockIfNeeded();
     } else if (activeGame === 'daily_connections' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderConnections();
+      el.innerHTML = backBar + DarDailyGames.renderConnections() + `<div class="card card-compact">${renderGamePodium('روابط الدار', 'صدارة روابط الدار (هذا الأسبوع)', '', true)}</div>`;
     } else if (activeGame === 'daily_sprint' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderSprint();
+      el.innerHTML = backBar + DarDailyGames.renderSprint() + `<div class="card card-compact">${renderGamePodium('تحدي 60 ثانية', 'صدارة تحدي 60 ثانية (هذا الأسبوع)', '', true)}</div>`;
       DarDailyGames.startSprintClockIfNeeded();
     } else if (activeGame === 'daily_memory' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderMemory();
+      el.innerHTML = backBar + DarDailyGames.renderMemory() + `<div class="card card-compact">${renderGamePodium('ذاكرة اليوم', 'صدارة ذاكرة اليوم (هذا الأسبوع)', '', true)}</div>`;
       DarDailyGames.startMemoryClockIfNeeded();
     } else if (activeGame === 'tahadi') {
       el.innerHTML = backBar + renderTahadi();
@@ -324,22 +324,29 @@ window.DarViews.Games = (function () {
     render();
   }
 
-  function topOf(gameKey) {
-    return topNOf(gameKey, 1)[0] || null;
+  function resolveScopedGameKey(gameKey, useWeekly = false) {
+    if (!useWeekly) return gameKey;
+    const wk = (window.DarAPI && DarAPI.getSaudiFridayWeekKey) ? DarAPI.getSaudiFridayWeekKey().weekKey : '';
+    return wk ? `${wk}::${gameKey}` : gameKey;
   }
 
-  function topNOf(gameKey, limit = 3) {
+  function topOf(gameKey, useWeekly = false) {
+    return topNOf(gameKey, 1, useWeekly)[0] || null;
+  }
+
+  function topNOf(gameKey, limit = 3, useWeekly = false) {
+    const dbKey = resolveScopedGameKey(gameKey, useWeekly);
     return (DarState.state.data.games || [])
-      .filter(g => g.game === gameKey && DarState.num(g.score) > 0)
+      .filter(g => g.game === dbKey && DarState.num(g.score) > 0)
       .sort((a, b) => DarState.num(b.score) - DarState.num(a.score))
       .slice(0, limit);
   }
 
-  function renderCardTop3(gameKey) {
-    const list = topNOf(gameKey, 3);
+  function renderCardTop3(gameKey, useWeekly = false) {
+    const list = topNOf(gameKey, 3, useWeekly);
     const medals = ['🥇', '🥈', '🥉'];
     if (!list.length) {
-      return `<div class="game-top3-strip"><div class="game-top3-line" style="justify-content:center;opacity:0.8;"><span>لا توجد نتائج بعد — كن الأول!</span></div></div>`;
+      return `<div class="game-top3-strip"><div class="game-top3-line" style="justify-content:center;opacity:0.8;"><span>لا توجد نتائج هذا الأسبوع — كن الأول!</span></div></div>`;
     }
     return `
       <div class="game-top3-strip">
@@ -353,8 +360,8 @@ window.DarViews.Games = (function () {
     `;
   }
 
-  function renderGamePodium(gameKey, titleText, containerId = '') {
-    const list = topNOf(gameKey, 5);
+  function renderGamePodium(gameKey, titleText, containerId = '', useWeekly = false) {
+    const list = topNOf(gameKey, 5, useWeekly);
     const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
     return `
       <div ${containerId ? `id="${containerId}"` : ''} class="stack-sm" style="padding-top:4px;">
@@ -366,8 +373,11 @@ window.DarViews.Games = (function () {
           ? `<div class="game-podium-list">
                ${list.map((e, i) => `
                  <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
-                   <span style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</span>
-                   <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}">${DarState.num(e.score)} نقطة</span>
+                   <div style="min-width:0;">
+                     <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</div>
+                     ${e.details ? `<div class="text-xs text-muted" style="font-size:10.5px;margin-top:1px;">${DarState.esc(e.details)}</div>` : ''}
+                   </div>
+                   <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}" style="flex-shrink:0;">${DarState.num(e.score)} نقطة</span>
                  </div>
                `).join('')}
              </div>`
@@ -1730,6 +1740,8 @@ window.DarViews.Games = (function () {
       ['ئ', 'ء', 'ؤ', 'ر', 'لا', 'ى', 'ز', 'و', 'د', 'ط', 'ذ']
     ];
 
+    const cloudDoneWordle = !DarState.isAdmin() && ws.status === 'playing' && window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud('wordle');
+
     return `
       <div class="card stack-md">
         <div class="row-between">
@@ -1740,31 +1752,40 @@ window.DarViews.Games = (function () {
           <span class="badge badge-gold">${getTodayKey()}</span>
         </div>
 
-        <div class="wordle-board">${rowsHtml}</div>
-
-        ${ws.status !== 'playing' ? `
-          <div class="card card-compact stack-sm" style="text-align:center;background:${ws.status === 'won' ? 'var(--success-100)' : 'var(--warning-100)'};">
-            <p class="font-extrabold" style="margin:0;">
-              ${ws.status === 'won' ? `كفو! كشفت كلمة اليوم في ${ws.guesses.length} محاولات 🎉` : `حظ أوفر غداً! كلمة اليوم كانت: «${target}»`}
+        ${cloudDoneWordle ? `
+          <div class="card card-compact" style="text-align:center;background:var(--success-100);border-color:#A7F3D0;">
+            <p class="font-bold text-sm" style="margin:0;color:var(--success-700);">
+              ✅ أتممت «تحدي الكلمة اليومي» اليوم بالفعل وسُجّلت نقاطك — نراك غداً الساعة 12:00 ص! 🔥
             </p>
-            <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Games.shareWordleWhatsapp()">
-              ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة (بدون حرق!)
-            </button>
           </div>
         ` : `
-          <div class="ar-kb">
-            ${kbRows.map(row => `
-              <div class="ar-kb-row">
-                ${row.filter(k => k !== 'لا').map(k => `<button class="ar-key ${keyStatus[k] || ''}" onclick="DarViews.Games.wordleKey('${k}')">${k}</button>`).join('')}
-              </div>
-            `).join('')}
-            <div class="ar-kb-actions">
-              <button class="ar-key action-submit" onclick="DarViews.Games.wordleKey('إدخال')">✓ إدخال الكلمة</button>
-              <button class="ar-key action-del" onclick="DarViews.Games.wordleKey('حذف')">⌫ حذف</button>
+          <div class="wordle-board">${rowsHtml}</div>
+
+          ${ws.status !== 'playing' ? `
+            <div class="card card-compact stack-sm" style="text-align:center;background:${ws.status === 'won' ? 'var(--success-100)' : 'var(--warning-100)'};">
+              <p class="font-extrabold" style="margin:0;">
+                ${ws.status === 'won' ? `كفو! كشفت كلمة اليوم في ${ws.guesses.length} محاولات 🎉` : `حظ أوفر غداً! كلمة اليوم كانت: «${target}»`}
+              </p>
+              <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Games.shareWordleWhatsapp()">
+                ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة (بدون حرق!)
+              </button>
             </div>
-          </div>
+          ` : `
+            <div class="ar-kb">
+              ${kbRows.map(row => `
+                <div class="ar-kb-row">
+                  ${row.filter(k => k !== 'لا').map(k => `<button class="ar-key ${keyStatus[k] || ''}" onclick="DarViews.Games.wordleKey('${k}')">${k}</button>`).join('')}
+                </div>
+              `).join('')}
+              <div class="ar-kb-actions">
+                <button class="ar-key action-submit" onclick="DarViews.Games.wordleKey('إدخال')">✓ إدخال الكلمة</button>
+                <button class="ar-key action-del" onclick="DarViews.Games.wordleKey('حذف')">⌫ حذف</button>
+              </div>
+            </div>
+          `}
         `}
       </div>
+      <div class="card card-compact">${renderGamePodium('الكلمة اليومية', 'صدارة الكلمة اليومية (هذا الأسبوع)', '', true)}</div>
     `;
   }
 
@@ -2058,8 +2079,11 @@ window.DarViews.Games = (function () {
           <div class="game-podium-list">
             ${entries.slice(0, 5).map((e, i) => `
               <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
-                <span style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</span>
-                <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}">${DarState.num(e.score)} نقطة</span>
+                <div style="min-width:0;">
+                  <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</div>
+                  ${e.details ? `<div class="text-xs text-muted" style="font-size:10.5px;margin-top:1px;">آخر جولة: ${DarState.esc(e.details)}</div>` : ''}
+                </div>
+                <span class="badge ${i === 0 ? 'badge-royal' : 'badge-navy'}" style="flex-shrink:0;">${DarState.num(e.score)} نقطة</span>
               </div>
             `).join('')}
           </div>

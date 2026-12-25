@@ -14,7 +14,7 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.mode === 'navigate' || req.url.includes('version.json')) {
     event.respondWith(
-      fetch(new Request(req, { cache: 'no-cache' })).catch(() => fetch(req))
+      fetch(new Request(req.url, { cache: 'reload', credentials: 'same-origin' })).catch(() => fetch(req))
     );
   }
 });

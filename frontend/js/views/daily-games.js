@@ -435,11 +435,31 @@ window.DarDailyGames = (function () {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
+  function renderCloudDoneIfLocked(gameId, title) {
+    if (DarState.isAdmin()) return '';
+    if (!(window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud(gameId))) return '';
+    return `
+      <div class="card stack-md" style="text-align:center;">
+        <div style="font-size:44px;">✅</div>
+        <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--se-navy-900);">${DarState.esc(title)}</h3>
+        <div class="card card-compact" style="background:var(--success-100);border-color:#A7F3D0;">
+          <p class="font-bold text-sm" style="margin:0;color:var(--success-700);">
+            أتممت تحدي اليوم بالفعل وسُجّلت نقاطك وحُسب ستريكك — نراك غداً الساعة 12:00 ص! 🔥
+          </p>
+        </div>
+      </div>
+    `;
+  }
+
   function renderPuzzle() {
     const item = getTodayPuzzleItem();
     const st = loadPuzzleState();
     const isAdmin = DarState.isAdmin();
     const solved = st.status === 'won';
+    if (!solved) {
+      const lockedHtml = renderCloudDoneIfLocked('puzzle', '🧩 بازل دار سَرَّة اليومي');
+      if (lockedHtml) return lockedHtml;
+    }
     const albumCount = getUnifiedPhotoAlbum().length;
 
     const tilesHtml = st.order.map((origIdx, slotIdx) => {
@@ -1063,6 +1083,10 @@ window.DarDailyGames = (function () {
   function renderConnections() {
     const puz = getTodayConnections();
     const st = loadConnectionsState();
+    if (st.status === 'playing') {
+      const lockedHtml = renderCloudDoneIfLocked('connections', '🔗 روابط الدار اليومية');
+      if (lockedHtml) return lockedHtml;
+    }
     const isAdmin = DarState.isAdmin();
     const lives = Math.max(0, 4 - st.mistakes);
 
@@ -1319,6 +1343,10 @@ window.DarDailyGames = (function () {
 
   function renderSprint() {
     const st = loadSprintState();
+    if (st.status !== 'done') {
+      const lockedHtml = renderCloudDoneIfLocked('sprint', '⚡ تحدي الـ 60 ثانية اليومي');
+      if (lockedHtml) return lockedHtml;
+    }
     const qs = getTodaySprintQuestions();
     const isAdmin = DarState.isAdmin();
 
@@ -1538,6 +1566,10 @@ window.DarDailyGames = (function () {
 
   function renderMemory() {
     const st = loadMemoryState();
+    if (st.status !== 'won') {
+      const lockedHtml = renderCloudDoneIfLocked('memory', '🃏 ذاكرة اليوم');
+      if (lockedHtml) return lockedHtml;
+    }
     const isAdmin = DarState.isAdmin();
     const isPhotoMode = st.deckMode === 'photo';
     const albumCount = getUnifiedPhotoAlbum().length;
@@ -1619,8 +1651,11 @@ window.DarDailyGames = (function () {
     DarUI.openWhatsappShare(msg);
   }
 
-  // ================= Dedicated «🔥 التحديات اليومية» Screen (5 Daily Games + Per-Game Streaks) =================
-  function renderDailyCategoryScreen(wordleTop3Html = '') {
+  // ================= Dedicated «🔥 التحديات اليومية» Screen (5 Daily Games + Per-Game Streaks + Top 3) =================
+  function renderDailyCategoryScreen(top3Provider = null) {
+    const getTop3 = typeof top3Provider === 'function'
+      ? top3Provider
+      : (k => (k === 'الكلمة اليومية' ? String(top3Provider || '') : ''));
     const unlocked = canAccessDaily();
     const livePublic = isPublicLive();
     const isAdmin = DarState.isAdmin();
@@ -1664,12 +1699,12 @@ window.DarDailyGames = (function () {
               ${streakInfo.streak > 0 ? `🔥 ستريكك العام: ${streakInfo.streak} ${streakInfo.streak === 1 ? 'يوم' : 'أيام'} متتالية!` : '🔥 ابدأ ستريكك اليومي الآن!'}
             </h2>
             <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.9);line-height:1.6;">
-              كل لعبة يومية لها ستريك مستقل خاص فيها — حافظ عليها يومياً وتصدّر صدارة الأسبوع (تتجدد كل جمعة)! 🏆
+              كل لعبة يومية لها ستريك مستقل خاص فيها — والنتائج أدناه هي صدارة هذا الأسبوع (تتجدد كل جمعة)! 🏆
             </p>
           </div>
         </section>
 
-        <!-- التحديات الـ 5 (كل لعبة بستريكها المستقل) -->
+        <!-- التحديات الـ 5 (كل لعبة بستريكها المستقل + أفضل 3 لاعبين هذا الأسبوع) -->
         <div class="game-hub-grid">
           <!-- 1) تحدي الكلمة اليومي (مفتوح للجميع) -->
           <button class="game-cover wide" style="background:linear-gradient(135deg,#001338 0%,#004D99 100%);" onclick="DarViews.Games.openGame('wordle')">
@@ -1682,7 +1717,7 @@ window.DarDailyGames = (function () {
               <p style="margin:0;font-size:11.5px;color:rgba(255,255,255,0.84);">خمّن كلمة اليوم من 5 حروف وشارك مربعاتك بالواتساب</p>
             </div>
             ${gameStreakPill('wordle')}
-            ${wordleTop3Html}
+            ${getTop3('الكلمة اليومية')}
           </button>
 
           <!-- 2) بازل اليوم -->
@@ -1696,6 +1731,7 @@ window.DarDailyGames = (function () {
               <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">ركّب صورة اليوم بأقل حركات</p>
             </div>
             ${gameStreakPill('puzzle')}
+            ${getTop3('بازل اليوم')}
           </button>
 
           <!-- 3) روابط الدار -->
@@ -1709,6 +1745,7 @@ window.DarDailyGames = (function () {
               <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">جمّع 16 كلمة في 4 مجموعات</p>
             </div>
             ${gameStreakPill('connections')}
+            ${getTop3('روابط الدار')}
           </button>
 
           <!-- 4) تحدي 60 ثانية -->
@@ -1722,6 +1759,7 @@ window.DarDailyGames = (function () {
               <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">محاولة واحدة يومياً للجميع</p>
             </div>
             ${gameStreakPill('sprint')}
+            ${getTop3('تحدي 60 ثانية')}
           </button>
 
           <!-- 5) ذاكرة اليوم -->
@@ -1735,6 +1773,7 @@ window.DarDailyGames = (function () {
               <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.85);">نفس الترتيب لكل العائلة اليوم</p>
             </div>
             ${gameStreakPill('memory')}
+            ${getTop3('ذاكرة اليوم')}
           </button>
         </div>
       </div>

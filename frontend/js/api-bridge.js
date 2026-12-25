@@ -1049,6 +1049,34 @@ window.DarAPI = (function () {
     'إنسان حيوان نبات'
   ]);
 
+  const DAILY_GAME_META = {
+    'الكلمة اليومية': { id: 'wordle', max: 600 },
+    'بازل اليوم': { id: 'puzzle', max: 1000 },
+    'روابط الدار': { id: 'connections', max: 1000 },
+    'تحدي 60 ثانية': { id: 'sprint', max: 1050 },
+    'ذاكرة اليوم': { id: 'memory', max: 1000 }
+  };
+
+  function hasCompletedDailyInCloud(gameId, memberNameOverride = '') {
+    const name = String(memberNameOverride || (DarState.state.currentUser && DarState.state.currentUser.name) || '').trim();
+    if (!name || !gameId) return false;
+    const today = getSaudiDateKey(0);
+    // 1) Check dedicated cloud daily lock
+    try {
+      const raw = DarState.state.data.settings[`daily_done_${today}_${name}`];
+      if (raw) {
+        const obj = JSON.parse(raw);
+        if (obj && obj[gameId]) return true;
+      }
+    } catch (e) {}
+    // 2) Check synced per-game streak date
+    try {
+      const st = getMemberStreaks(name);
+      if (st && st.games && st.games[gameId] && st.games[gameId].lastDate === today) return true;
+    } catch (e) {}
+    return false;
+  }
+
   function getSaudiFridayWeekKey() {
     const todayStr = getSaudiDateKey(0);
     const [y, m, d] = todayStr.split('-').map(Number);
@@ -1093,11 +1121,40 @@ window.DarAPI = (function () {
 
   async function saveGameScoreForMember(gameKey, memberName, score, details = '') {
     const cleanName = String(memberName || '').trim();
-    const earned = Math.max(0, DarState.num(score));
+    const dailyCfg = DAILY_GAME_META[gameKey] || null;
+    let earned = Math.max(0, DarState.num(score));
+    if (dailyCfg) earned = Math.min(earned, dailyCfg.max);
     if (!cleanName || earned <= 0) return { ok: false };
     const isCumulative = CUMULATIVE_GAMES.has(gameKey);
 
     if (isSupabase()) {
+      // STRICT CLOUD ONCE-PER-DAY LOCK for all 5 Daily Challenges (blocks double points across browser vs installed app!)
+      if (dailyCfg) {
+        const today = getSaudiDateKey(0);
+        const lockKey = `daily_done_${today}_${cleanName}`;
+        let lockObj = {};
+        try {
+          const { data: lockRow } = await sbClient
+            .from('app_settings')
+            .select('value')
+            .eq('key', lockKey)
+            .maybeSingle();
+          if (lockRow && lockRow.value) lockObj = JSON.parse(lockRow.value) || {};
+        } catch (e) {}
+
+        if (lockObj[dailyCfg.id]) {
+          DarState.state.data.settings[lockKey] = JSON.stringify(lockObj);
+          return { ok: false, alreadyCountedToday: true };
+        }
+
+        lockObj[dailyCfg.id] = earned;
+        const lockVal = JSON.stringify(lockObj);
+        DarState.state.data.settings[lockKey] = lockVal;
+        try {
+          await sbClient.from('app_settings').upsert({ key: lockKey, value: lockVal }, { onConflict: 'key' });
+        } catch (e) {}
+      }
+
       const { weekKey } = getSaudiFridayWeekKey();
       const weeklyDbKey = `${weekKey}::${gameKey}`;
       const [allTimeNext, weeklyNext] = await Promise.all([
@@ -1783,6 +1840,7 @@ window.DarAPI = (function () {
     saveSettings,
     getSaudiDateKey,
     getSaudiFridayWeekKey,
+    hasCompletedDailyInCloud,
     getMemberStreaks,
     saveMemberStreaks,
     recordDailyEngagement,

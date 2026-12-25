@@ -237,8 +237,15 @@ window.DarApp = (function () {
   let lastAlertKey = '';
   let lastAlertAt = 0;
 
+  const ACTUAL_GAMEPLAY_SCREENS = new Set([
+    'snake', 'g2048', 'wordle', 'tahadi', 'salfa', 'insan',
+    'daily_puzzle', 'daily_connections', 'daily_sprint', 'daily_memory'
+  ]);
+
   function isActivelyPlayingGame() {
-    return DarState.state.activeTab === 'games' && DarViews.Games && DarViews.Games.getActiveGame && DarViews.Games.getActiveGame() !== 'hub';
+    if (DarState.state.activeTab !== 'games') return false;
+    const g = DarViews.Games && DarViews.Games.getActiveGame ? DarViews.Games.getActiveGame() : 'hub';
+    return ACTUAL_GAMEPLAY_SCREENS.has(g);
   }
 
   function startExpiryWatcher() {
@@ -307,8 +314,8 @@ window.DarApp = (function () {
     const row = payload && payload.new ? payload.new : null;
     const oldRow = payload && payload.old ? payload.old : null;
 
-    // Silently ignore per-member daily engagement & streak heartbeats so they never trigger refreshes
-    if (table === 'app_settings' && row && (String(row.key || '').startsWith('stat_') || String(row.key || '').startsWith('streak_'))) {
+    // Silently ignore per-member daily engagement, streak & daily_done lock heartbeats so they never trigger refreshes
+    if (table === 'app_settings' && row && (String(row.key || '').startsWith('stat_') || String(row.key || '').startsWith('streak_') || String(row.key || '').startsWith('daily_done_'))) {
       DarState.state.data.settings[row.key] = row.value;
       return;
     }
@@ -432,7 +439,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v31');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v32');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -947,6 +954,7 @@ window.DarApp = (function () {
     }
     DarAPI.updatePresenceTab(resolved);
     if (window.DarAssist && DarAssist.broadcastMomState) DarAssist.broadcastMomState();
+    checkAppUpdate(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -1028,7 +1036,7 @@ window.DarApp = (function () {
     if (updateCheckInterval) clearInterval(updateCheckInterval);
     updateCheckInterval = setInterval(() => {
       if (document.visibilityState === 'visible') checkAppUpdate(false);
-    }, 35 * 1000);
+    }, 25 * 1000);
   }
 
   window.addEventListener('DOMContentLoaded', boot);
