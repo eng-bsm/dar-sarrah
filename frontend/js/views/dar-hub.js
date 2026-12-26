@@ -54,6 +54,7 @@ window.DarViews.DarHub = (function () {
 
   let celCountdownInterval = null;
   let pickedCelImgDataUrl = '';
+  let pickedCelPortraitDataUrl = '';
   let activeCelSlide = 0;
   let celCollapsedInNews = false;
   let celTouchStartX = 0;
@@ -935,6 +936,11 @@ window.DarViews.DarHub = (function () {
           ${cel.imageUrl ? `<img src="${DarState.esc(cel.imageUrl)}" alt="" class="cel-home-teaser-bg" loading="lazy" />` : ''}
           <div class="cel-home-teaser-overlay"></div>
           <div class="cel-home-teaser-inner">
+            ${cel.portraitUrl ? `
+              <div class="cel-portrait-medallion sm">
+                <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" />
+              </div>
+            ` : ''}
             <div style="min-width:0;text-align:right;flex:1;">
               <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
                 <span class="cel-mini-badge">${DarState.esc(cel.badge)}</span>
@@ -966,6 +972,31 @@ window.DarViews.DarHub = (function () {
     const dateLabel = cel.targetDate ? DarState.formatDateAr(cel.targetDate) : '';
     const themeCls = getCelThemeClass(cel.theme);
     const cid = DarState.esc(cel.id);
+    const hasPortrait = Boolean(cel.portraitUrl);
+    const isSidePortrait = hasPortrait && cel.portraitStyle === 'side';
+
+    const titleVisualHtml = isSidePortrait ? `
+      <div class="cel-portrait-side-row">
+        <div class="cel-portrait-side">
+          <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" />
+        </div>
+        <div style="min-width:0;flex:1;">
+          ${cel.portraitLabel ? `<span class="cel-mini-badge" style="margin-bottom:5px;">${DarState.esc(cel.portraitLabel)}</span>` : ''}
+          <h2 class="cel-hero-title" style="margin:2px 0 4px;font-size:21px;text-align:right;">${DarState.esc(cel.title)}</h2>
+          ${cel.subtitle ? `<p class="cel-hero-verse" style="text-align:right;max-width:100%;">${DarState.esc(cel.subtitle)}</p>` : ''}
+        </div>
+      </div>
+    ` : hasPortrait ? `
+      <div class="cel-portrait-medallion">
+        <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" />
+        ${cel.portraitLabel ? `<span class="cel-portrait-tag">${DarState.esc(cel.portraitLabel)}</span>` : ''}
+      </div>
+      <h2 class="cel-hero-title" style="margin-top:8px;">${DarState.esc(cel.title)}</h2>
+      ${cel.subtitle ? `<p class="cel-hero-verse">${DarState.esc(cel.subtitle)}</p>` : ''}
+    ` : `
+      <h2 class="cel-hero-title" style="${cel.imageUrl ? '' : 'margin-top:14px;'}">${DarState.esc(cel.title)}</h2>
+      ${cel.subtitle ? `<p class="cel-hero-verse">${DarState.esc(cel.subtitle)}</p>` : ''}
+    `;
 
     return `
       <section class="cel-hero-card ${themeCls}"
@@ -983,8 +1014,7 @@ window.DarViews.DarHub = (function () {
             </div>
           </div>
 
-          <h2 class="cel-hero-title" style="${cel.imageUrl ? '' : 'margin-top:14px;'}">${DarState.esc(cel.title)}</h2>
-          ${cel.subtitle ? `<p class="cel-hero-verse">${DarState.esc(cel.subtitle)}</p>` : ''}
+          ${titleVisualHtml}
 
           <div class="cel-meta-line">
             ${cel.dateConfirmed && dateLabel
@@ -1300,22 +1330,23 @@ window.DarViews.DarHub = (function () {
       : DarState.getCelebrationConfig(celId);
 
     pickedCelImgDataUrl = '';
+    pickedCelPortraitDataUrl = '';
     const cid = DarState.esc(isNew ? '__new__' : cel.id);
 
     DarUI.openSheet({
       title: isNew ? '➕ إضافة مناسبة جديدة بعدّاد' : '⚙️ ضبط بطاقة المناسبة والعدّاد',
-      subtitle: 'حدّد التاريخ الدقيق واللون والصورة في أي وقت',
+      subtitle: 'حدّد التاريخ الدقيق، العبارة، صورة العريس (اختياري)، والخلفية',
       html: `
         <form onsubmit="DarViews.DarHub.submitCelebrationConfig(event, '${cid}')" class="stack-md">
           <div class="field">
-            <label class="field-label">عنوان المناسبة</label>
-            <input id="celEdTitle" class="input" required value="${DarState.esc(cel.title)}" placeholder="مثال: زواج مازن وشوق / جمعة عيد الفطر" />
+            <label class="field-label">عنوان المناسبة (تقدر تختار عبارة إبداعية)</label>
+            <input id="celEdTitle" class="input" required value="${DarState.esc(cel.title)}" placeholder="مثال: مازن 💍 شوق / ليلة عمر مازن وشوق" />
           </div>
 
           <div class="grid-2">
             <div class="field">
               <label class="field-label">الشارة العلوية</label>
-              <input id="celEdBadge" class="input" value="${DarState.esc(cel.badge)}" placeholder="فرحة دار سَرَّة 💍" />
+              <input id="celEdBadge" class="input" value="${DarState.esc(cel.badge)}" placeholder="فرحة دار سَرَّة المنتظرة ✨" />
             </div>
             <div class="field">
               <label class="field-label">لون البطاقة</label>
@@ -1344,7 +1375,7 @@ window.DarViews.DarHub = (function () {
 
           <div class="field">
             <label class="field-label">الآية أو العبارة أسفل العنوان (اختياري)</label>
-            <input id="celEdSub" class="input" value="${DarState.esc(cel.subtitle || '')}" placeholder="مثال: بارك الله لهما وبارك عليهما..." />
+            <input id="celEdSub" class="input" value="${DarState.esc(cel.subtitle || '')}" placeholder="مثال: نعدّ الأيام لليلة العمر..." />
           </div>
 
           <div class="field">
@@ -1357,6 +1388,41 @@ window.DarViews.DarHub = (function () {
             <span>التاريخ مؤكد رسمياً (يُظهر التاريخ بوضوح تحت العنوان)</span>
           </label>
 
+          <!-- خيار صورة العريس / الشخصية بإطار ذهبي أنيق (اختياري) -->
+          <div class="card card-compact stack-sm" style="background:#FFFDF5;border-color:#FDE68A;">
+            <label class="field-label" style="margin:0;color:#92400E;">👑 صورة العريس / صاحب المناسبة (اختياري)</label>
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div class="cel-portrait-medallion sm" style="width:56px;height:56px;flex-shrink:0;">
+                <img id="celEdPortraitPreview" src="${DarState.esc(cel.portraitUrl || '')}" alt="" class="${cel.portraitUrl ? '' : 'hidden'}" />
+                <div id="celEdPortraitPlaceholder" class="${cel.portraitUrl ? 'hidden' : ''}" style="width:100%;height:100%;border-radius:50%;background:#001B4E;display:flex;align-items:center;justify-content:center;font-size:20px;">🤵</div>
+              </div>
+              <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <label class="btn btn-primary btn-xs" style="cursor:pointer;flex:1;">
+                    📸 رفع صورة العريس
+                    <input type="file" accept="image/*" class="hidden" onchange="DarViews.DarHub.onPickCelPortrait(event)" />
+                  </label>
+                  <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearCelPortrait()">إزالة</button>
+                </div>
+                <span class="text-xs text-muted">إذا تركتها فاضية تظهر البطاقة الملكية الصافية بدون صورة</span>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field" style="margin:0;">
+                <label class="field-label" style="font-size:11.5px;">شكل الإطار الذهبي</label>
+                <select id="celEdPortraitStyle" class="select">
+                  <option value="medallion" ${(cel.portraitStyle || 'medallion') === 'medallion' ? 'selected' : ''}>👑 ميدالية دائرية بالمنتصف</option>
+                  <option value="side" ${cel.portraitStyle === 'side' ? 'selected' : ''}>🖼️ إطار جانبي أنيق</option>
+                </select>
+              </div>
+              <div class="field" style="margin:0;">
+                <label class="field-label" style="font-size:11.5px;">الوسم تحت الصورة (اختياري)</label>
+                <input id="celEdPortraitLabel" class="input" value="${DarState.esc(cel.portraitLabel || '')}" placeholder="مثال: 👑 العريس مازن" />
+              </div>
+            </div>
+            <input id="celEdPortraitClearFlag" type="hidden" value="0" />
+          </div>
+
           <div class="stack-sm">
             <label class="field-label" style="margin:0;">صورة خلفية البطاقة (اختياري)</label>
             <div id="celEdPreviewWrap" style="border-radius:14px;overflow:hidden;border:1.5px solid var(--border-subtle);position:relative;height:110px;background:#001B4E;display:flex;align-items:center;justify-content:center;color:#FDE68A;font-size:12px;font-weight:700;">
@@ -1366,7 +1432,7 @@ window.DarViews.DarHub = (function () {
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <label class="btn btn-soft btn-xs" style="cursor:pointer;flex:1;">
-                🖼️ رفع صورة من الجوال
+                🖼️ رفع صورة خلفية
                 <input type="file" accept="image/*" class="hidden" onchange="DarViews.DarHub.onPickCelImg(event)" />
               </label>
               <button type="button" class="btn btn-soft btn-xs" onclick="DarViews.DarHub.resetCelDefaultImg('royal')">💍 لوحة الدبلتين</button>
@@ -1379,6 +1445,35 @@ window.DarViews.DarHub = (function () {
         </form>
       `
     });
+  }
+
+  async function onPickCelPortrait(e) {
+    const file = e && e.target && e.target.files ? e.target.files[0] : null;
+    if (!file) return;
+    try {
+      const { dataUrl } = await DarState.compressImage(file, 640, 0.86);
+      pickedCelPortraitDataUrl = dataUrl;
+      const img = document.getElementById('celEdPortraitPreview');
+      const ph = document.getElementById('celEdPortraitPlaceholder');
+      if (img) { img.src = dataUrl; img.classList.remove('hidden'); }
+      if (ph) ph.classList.add('hidden');
+      const cf = document.getElementById('celEdPortraitClearFlag');
+      if (cf) cf.value = '0';
+      DarUI.toast('تم تجهيز صورة العريس بإطار ذهبي ✓');
+    } catch (err) {
+      DarUI.toast('تعذر قراءة الصورة');
+    }
+  }
+
+  function clearCelPortrait() {
+    pickedCelPortraitDataUrl = '';
+    const cf = document.getElementById('celEdPortraitClearFlag');
+    if (cf) cf.value = '1';
+    const img = document.getElementById('celEdPortraitPreview');
+    const ph = document.getElementById('celEdPortraitPlaceholder');
+    if (img) { img.src = ''; img.classList.add('hidden'); }
+    if (ph) ph.classList.remove('hidden');
+    DarUI.toast('تمت إزالة الصورة الشخصية ✓');
   }
 
   async function onPickCelImg(e) {
@@ -1431,15 +1526,26 @@ window.DarViews.DarHub = (function () {
       const dateConfirmed = Boolean(document.getElementById('celEdConfirmed').checked);
       const visibility = document.getElementById('celEdVis').value;
       const resetFlag = document.getElementById('celEdResetFlag')?.value || '0';
+      const portraitStyle = document.getElementById('celEdPortraitStyle')?.value || 'medallion';
+      const portraitLabel = document.getElementById('celEdPortraitLabel')?.value.trim() || '';
+      const portraitClear = document.getElementById('celEdPortraitClearFlag')?.value === '1';
 
       const targetDate = dtVal ? new Date(dtVal).toISOString() : DarState.DEFAULT_CELEBRATION.targetDate;
-      const patch = { enabled: true, title, badge, theme, location, subtitle, targetDate, dateConfirmed, visibility, isNew: celId === '__new__' };
+      const patch = {
+        enabled: true, title, badge, theme, location, subtitle,
+        targetDate, dateConfirmed, visibility, portraitStyle, portraitLabel,
+        isNew: celId === '__new__'
+      };
       if (pickedCelImgDataUrl) patch.imageDataUrl = pickedCelImgDataUrl;
       else if (resetFlag === 'royal') patch.imageUrl = DarState.DEFAULT_CELEBRATION.imageUrl;
       else if (resetFlag === 'none') patch.imageUrl = '';
 
+      if (pickedCelPortraitDataUrl) patch.portraitDataUrl = pickedCelPortraitDataUrl;
+      else if (portraitClear) patch.portraitUrl = '';
+
       await DarAPI.saveCelebrationConfig(patch, celId);
       pickedCelImgDataUrl = '';
+      pickedCelPortraitDataUrl = '';
       DarUI.closeSheet();
       DarUI.playSound('correct');
       DarUI.toast(celId === '__new__' ? '🎉 تمت إضافة المناسبة الجديدة للعدّاد بنجاح ✓' : '💾 تم تحديث بطاقة المناسبة والعدّاد بنجاح ✓');
@@ -2677,6 +2783,8 @@ window.DarViews.DarHub = (function () {
     openCelebrationsManagerSheet,
     confirmDeleteCelebration,
     openCelebrationEditorSheet,
+    onPickCelPortrait,
+    clearCelPortrait,
     onPickCelImg,
     resetCelDefaultImg,
     submitCelebrationConfig,

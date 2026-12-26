@@ -1123,6 +1123,15 @@ window.DarAPI = (function () {
       }
     }
 
+    let portraitUrl = patch.portraitUrl !== undefined ? patch.portraitUrl : (cur.portraitUrl || '');
+    if (patch.portraitDataUrl) {
+      try {
+        portraitUrl = await uploadMedia(patch.portraitDataUrl, 'celebrations');
+      } catch (e) {
+        portraitUrl = patch.portraitDataUrl;
+      }
+    }
+
     const next = Object.assign({}, cur, {
       enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : cur.enabled,
       visibility: ['admin_only', 'all', 'hidden'].includes(patch.visibility) ? patch.visibility : cur.visibility,
@@ -1133,7 +1142,10 @@ window.DarAPI = (function () {
       targetDate: patch.targetDate !== undefined ? String(patch.targetDate).trim() : cur.targetDate,
       dateConfirmed: patch.dateConfirmed !== undefined ? Boolean(patch.dateConfirmed) : cur.dateConfirmed,
       location: patch.location !== undefined ? String(patch.location).trim() : cur.location,
-      imageUrl: imageUrl !== undefined ? imageUrl : cur.imageUrl
+      imageUrl: imageUrl !== undefined ? imageUrl : cur.imageUrl,
+      portraitUrl: portraitUrl || '',
+      portraitLabel: patch.portraitLabel !== undefined ? String(patch.portraitLabel).trim() : (cur.portraitLabel || ''),
+      portraitStyle: ['medallion', 'side'].includes(patch.portraitStyle) ? patch.portraitStyle : (cur.portraitStyle || 'medallion')
     });
 
     const nextList = list.slice();

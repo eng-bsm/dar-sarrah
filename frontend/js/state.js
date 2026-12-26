@@ -223,13 +223,16 @@ window.DarState = (function () {
     enabled: true,
     visibility: 'admin_only', // 'admin_only' | 'all' | 'hidden'
     theme: 'royal', // 'royal' | 'emerald' | 'gold'
-    badge: 'فرحة دار سَرَّة 💍',
-    title: 'زواج مازن وشوق',
-    subtitle: '﴿وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا﴾',
+    badge: 'فرحة دار سَرَّة المنتظرة ✨',
+    title: 'مازن 💍 شوق',
+    subtitle: 'نعدّ الأيام لليلة العمر • ﴿وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا﴾',
     targetDate: '2027-07-26T20:00:00+03:00',
     dateConfirmed: false,
     location: '',
-    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v41',
+    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v42',
+    portraitUrl: '',
+    portraitLabel: '👑 العريس مازن',
+    portraitStyle: 'medallion', // 'medallion' | 'side'
     blessings: [],
     guestbook: []
   };
@@ -263,12 +266,16 @@ window.DarState = (function () {
           dateConfirmed: false,
           location: '',
           imageUrl: '',
+          portraitUrl: '',
+          portraitLabel: '',
+          portraitStyle: 'medallion',
           blessings: [],
           guestbook: []
         };
     const merged = Object.assign({}, base, rawItem || {});
     if (!merged.id) merged.id = idx === 0 ? DEFAULT_CELEBRATION.id : ('cel_' + (idx + 1));
     if (!['royal', 'emerald', 'gold'].includes(merged.theme)) merged.theme = 'royal';
+    if (!['medallion', 'side'].includes(merged.portraitStyle)) merged.portraitStyle = 'medallion';
     if (!['admin_only', 'all', 'hidden'].includes(merged.visibility)) merged.visibility = 'admin_only';
     if (!Array.isArray(merged.blessings)) merged.blessings = [];
     if (!Array.isArray(merged.guestbook)) merged.guestbook = [];

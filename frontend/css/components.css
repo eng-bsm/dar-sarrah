@@ -4418,4 +4418,74 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   cursor: pointer;
 }
 
+/* Optional Groom / Honoree Golden Portrait Frame (v42) */
+.cel-portrait-medallion {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  padding: 3.5px;
+  background: linear-gradient(135deg, #FDE68A, #D97706, #FEF3C7, #B45309);
+  box-shadow: 0 0 0 4px rgba(245, 208, 122, 0.16), 0 12px 26px -8px rgba(0, 0, 0, 0.55);
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+.cel-portrait-medallion img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  background: #001B4E;
+}
+.cel-portrait-medallion.sm {
+  width: 48px;
+  height: 48px;
+  padding: 2.5px;
+  margin-top: 0;
+  box-shadow: 0 0 0 2.5px rgba(245, 208, 122, 0.22);
+}
+.cel-portrait-tag {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(135deg, #B45309, #F59E0B);
+  color: #FFFBEB;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  border: 1px solid #FDE68A;
+  white-space: nowrap;
+}
+.cel-portrait-side-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: right;
+  margin-top: 12px;
+}
+.cel-portrait-side {
+  width: 84px;
+  height: 104px;
+  border-radius: 17px;
+  padding: 3px;
+  background: linear-gradient(145deg, #FDE68A, #D97706, #FEF3C7);
+  box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.6);
+  flex-shrink: 0;
+}
+.cel-portrait-side img {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  background: #001B4E;
+}
+
+
 
