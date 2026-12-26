@@ -4339,3 +4339,83 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
 .feed-card-accent.kind-mom { background: linear-gradient(90deg, #F59E0B, #FBBF24); }
 .feed-card-accent.kind-trip { background: linear-gradient(90deg, #059669, #34D399); }
 
+/* ================= Multi-Celebrations Carousel & Themes (v41) ================= */
+.cel-theme-emerald {
+  background: linear-gradient(135deg, #042F2E 0%, #064E3B 55%, #022C22 100%) !important;
+  border-color: rgba(110, 231, 183, 0.58) !important;
+}
+.cel-theme-emerald .cel-hero-overlay,
+.cel-theme-emerald .cel-home-teaser-overlay {
+  background: linear-gradient(180deg, rgba(2, 44, 34, 0.35) 0%, rgba(6, 78, 59, 0.72) 55%, rgba(2, 44, 34, 0.94) 100%);
+}
+.cel-theme-gold {
+  background: linear-gradient(135deg, #3B1D0A 0%, #78350F 52%, #451A03 100%) !important;
+  border-color: rgba(252, 211, 77, 0.65) !important;
+}
+.cel-theme-gold .cel-hero-overlay,
+.cel-theme-gold .cel-home-teaser-overlay {
+  background: linear-gradient(180deg, rgba(69, 26, 3, 0.35) 0%, rgba(120, 53, 15, 0.72) 55%, rgba(45, 16, 4, 0.94) 100%);
+}
+
+.cel-carousel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cel-carousel-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.cel-nav-arrow {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: #FFFFFF;
+  color: var(--se-navy-900);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cel-dots-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.cel-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(0, 31, 94, 0.22);
+  cursor: pointer;
+  transition: all 180ms ease;
+}
+.cel-dot.active {
+  width: 22px;
+  background: #D97706;
+}
+.cel-home-teaser.is-crown {
+  border-color: rgba(245, 208, 122, 0.72);
+  box-shadow: 0 12px 26px -14px rgba(0, 27, 78, 0.62);
+}
+.cel-home-teaser.is-crown .cel-home-teaser-inner {
+  padding: 11px 13px;
+}
+.cel-collapsed-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 15px;
+  border: 1.5px solid rgba(245, 208, 122, 0.65);
+  background: linear-gradient(135deg, #001A4D, #002C70);
+  color: #FFFFFF;
+  cursor: pointer;
+}
+
+

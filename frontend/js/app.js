@@ -687,7 +687,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v40');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v41');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);

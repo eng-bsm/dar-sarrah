@@ -1036,8 +1036,8 @@ window.DarAPI = (function () {
     return { ok: true };
   }
 
-  // ================= v40 Preview Mode & Featured Celebration Countdown (فرحة الدار) =================
-  async function readFreshCelebrationFromCloud() {
+  // ================= v40/v41 Preview Mode & Multi-Celebrations Countdown (مناسبات الدار) =================
+  async function readFreshCelebrationsFromCloud() {
     if (isSupabase()) {
       try {
         const { data } = await sbClient.from('app_settings').select('value').eq('key', 'مناسبة_مميزة').maybeSingle();
@@ -1046,11 +1046,12 @@ window.DarAPI = (function () {
         }
       } catch (e) {}
     }
-    return DarState.getCelebrationConfig();
+    return DarState.getCelebrationsList();
   }
 
-  async function persistCelebrationObject(obj) {
-    const val = JSON.stringify(obj);
+  async function persistCelebrationsList(items) {
+    const cleanItems = Array.isArray(items) ? items : [];
+    const val = JSON.stringify({ items: cleanItems });
     DarState.state.data.settings['مناسبة_مميزة'] = val;
     if (isSupabase()) {
       const { error } = await sbClient.from('app_settings').upsert({
@@ -1059,33 +1060,60 @@ window.DarAPI = (function () {
         updated_at: new Date().toISOString()
       });
       if (error) throw new Error(error.message);
-      return obj;
+      return cleanItems;
     }
     const extra = DarState.loadExtraLocal();
     extra.localSettings = Object.assign({}, extra.localSettings || {}, { 'مناسبة_مميزة': val });
     DarState.saveExtraLocal(extra);
-    return obj;
+    return cleanItems;
   }
 
   async function setNewsV40Mode(mode) {
     if (!DarState.isPrimaryAdmin()) throw new Error('تبديل وضع التحديث مخصص لبسّام (الأدمن الرئيسي) فقط');
     const cleanMode = ['admin_only', 'live', 'off'].includes(mode) ? mode : 'admin_only';
     await saveSettings({ 'وضع_تحديث_الأخبار_v40': cleanMode });
-    // Keep celebration visibility in sync when toggling preview vs live
-    const cel = await readFreshCelebrationFromCloud();
-    if (cleanMode === 'live' && cel.visibility === 'admin_only') {
-      cel.visibility = 'all';
-      await persistCelebrationObject(cel);
-    } else if (cleanMode === 'admin_only' && cel.visibility === 'all') {
-      cel.visibility = 'admin_only';
-      await persistCelebrationObject(cel);
-    }
+    // Keep all non-hidden celebrations in sync when toggling preview vs live
+    const list = await readFreshCelebrationsFromCloud();
+    let changed = false;
+    const nextList = list.map(cel => {
+      if (cleanMode === 'live' && cel.visibility === 'admin_only') {
+        changed = true;
+        return Object.assign({}, cel, { visibility: 'all' });
+      }
+      if (cleanMode === 'admin_only' && cel.visibility === 'all') {
+        changed = true;
+        return Object.assign({}, cel, { visibility: 'admin_only' });
+      }
+      return cel;
+    });
+    if (changed) await persistCelebrationsList(nextList);
     return { ok: true, mode: cleanMode };
   }
 
-  async function saveCelebrationConfig(patch = {}) {
-    if (!DarState.isStaff()) throw new Error('تعديل بطاقة المناسبة المميزة مخصص للأدمن والمشرفين فقط');
-    const cur = await readFreshCelebrationFromCloud();
+  async function saveCelebrationConfig(patch = {}, celId = '') {
+    if (!DarState.isStaff()) throw new Error('تعديل بطاقات المناسبات مخصص للأدمن والمشرفين فقط');
+    const list = await readFreshCelebrationsFromCloud();
+    const targetId = celId || patch.id || '';
+    const existingIdx = targetId ? list.findIndex(c => String(c.id) === String(targetId)) : -1;
+    const isNew = targetId === '__new__' || (existingIdx === -1 && Boolean(patch.isNew));
+    const cur = !isNew && existingIdx > -1
+      ? list[existingIdx]
+      : (!isNew && !targetId && list[0] ? list[0] : {
+          id: 'cel_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+          enabled: true,
+          visibility: DarState.getNewsV40Mode() === 'live' ? 'all' : 'admin_only',
+          theme: 'emerald',
+          badge: 'مناسبة عائلية ✨',
+          title: 'مناسبة جديدة في دار سَرَّة',
+          subtitle: '',
+          targetDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+          dateConfirmed: false,
+          location: '',
+          imageUrl: '',
+          blessings: [],
+          guestbook: []
+        });
+
     let imageUrl = patch.imageUrl !== undefined ? patch.imageUrl : cur.imageUrl;
     if (patch.imageDataUrl) {
       try {
@@ -1094,40 +1122,68 @@ window.DarAPI = (function () {
         imageUrl = patch.imageDataUrl;
       }
     }
+
     const next = Object.assign({}, cur, {
       enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : cur.enabled,
       visibility: ['admin_only', 'all', 'hidden'].includes(patch.visibility) ? patch.visibility : cur.visibility,
+      theme: ['royal', 'emerald', 'gold'].includes(patch.theme) ? patch.theme : (cur.theme || 'royal'),
       badge: patch.badge !== undefined ? String(patch.badge).trim() || cur.badge : cur.badge,
       title: patch.title !== undefined ? String(patch.title).trim() || cur.title : cur.title,
       subtitle: patch.subtitle !== undefined ? String(patch.subtitle).trim() : cur.subtitle,
       targetDate: patch.targetDate !== undefined ? String(patch.targetDate).trim() : cur.targetDate,
       dateConfirmed: patch.dateConfirmed !== undefined ? Boolean(patch.dateConfirmed) : cur.dateConfirmed,
       location: patch.location !== undefined ? String(patch.location).trim() : cur.location,
-      imageUrl: imageUrl || DarState.DEFAULT_CELEBRATION.imageUrl
+      imageUrl: imageUrl !== undefined ? imageUrl : cur.imageUrl
     });
-    await persistCelebrationObject(next);
+
+    const nextList = list.slice();
+    if (isNew) {
+      nextList.push(next);
+    } else if (existingIdx > -1) {
+      nextList[existingIdx] = next;
+    } else if (!targetId && nextList.length > 0) {
+      nextList[0] = next;
+    } else {
+      nextList.push(next);
+    }
+    await persistCelebrationsList(nextList);
     return next;
   }
 
-  async function toggleCelebrationBlessing() {
-    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
-    if (!me) throw new Error('يرجى تسجيل الدخول أولاً');
-    const cur = await readFreshCelebrationFromCloud();
-    const list = Array.isArray(cur.blessings) ? cur.blessings.slice() : [];
-    const idx = list.indexOf(me);
-    const added = idx === -1;
-    if (added) list.push(me);
-    else list.splice(idx, 1);
-    cur.blessings = list;
-    await persistCelebrationObject(cur);
-    return { added, count: list.length, blessings: list };
+  async function deleteCelebrationItem(celId) {
+    if (!DarState.isStaff()) throw new Error('حذف المناسبات مخصص للأدمن والمشرفين فقط');
+    const list = await readFreshCelebrationsFromCloud();
+    const nextList = list.filter(c => String(c.id) !== String(celId));
+    await persistCelebrationsList(nextList);
+    return nextList;
   }
 
-  async function addCelebrationWish(text) {
+  async function toggleCelebrationBlessing(celId = '') {
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    if (!me) throw new Error('يرجى تسجيل الدخول أولاً');
+    const list = await readFreshCelebrationsFromCloud();
+    const idx = celId ? list.findIndex(c => String(c.id) === String(celId)) : 0;
+    if (idx < 0 || !list[idx]) throw new Error('المناسبة غير موجودة');
+    const cur = Object.assign({}, list[idx]);
+    const bList = Array.isArray(cur.blessings) ? cur.blessings.slice() : [];
+    const pos = bList.indexOf(me);
+    const added = pos === -1;
+    if (added) bList.push(me);
+    else bList.splice(pos, 1);
+    cur.blessings = bList;
+    list[idx] = cur;
+    await persistCelebrationsList(list);
+    return { added, count: bList.length, blessings: bList };
+  }
+
+  async function addCelebrationWish(text, celId = '') {
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
     const clean = String(text || '').trim();
     if (!me || !clean) throw new Error('اكتب دعوة أو تهنئة أولاً');
-    const cur = await readFreshCelebrationFromCloud();
+    const list = await readFreshCelebrationsFromCloud();
+    const idx = celId ? list.findIndex(c => String(c.id) === String(celId)) : 0;
+    if (idx < 0 || !list[idx]) throw new Error('المناسبة غير موجودة');
+    const cur = Object.assign({}, list[idx]);
     const book = Array.isArray(cur.guestbook) ? cur.guestbook.slice() : [];
     book.unshift({
       id: 'w_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -1136,13 +1192,17 @@ window.DarAPI = (function () {
       at: new Date().toISOString()
     });
     cur.guestbook = book.slice(0, 150);
-    await persistCelebrationObject(cur);
+    list[idx] = cur;
+    await persistCelebrationsList(list);
     return cur.guestbook;
   }
 
-  async function deleteCelebrationWish(wishId) {
+  async function deleteCelebrationWish(wishId, celId = '') {
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
-    const cur = await readFreshCelebrationFromCloud();
+    const list = await readFreshCelebrationsFromCloud();
+    const idx = celId ? list.findIndex(c => String(c.id) === String(celId)) : 0;
+    if (idx < 0 || !list[idx]) return [];
+    const cur = Object.assign({}, list[idx]);
     const book = Array.isArray(cur.guestbook) ? cur.guestbook : [];
     const target = book.find(w => w.id === wishId);
     if (!target) return book;
@@ -1150,7 +1210,8 @@ window.DarAPI = (function () {
       throw new Error('لا تملك صلاحية حذف هذه التهنئة');
     }
     cur.guestbook = book.filter(w => w.id !== wishId);
-    await persistCelebrationObject(cur);
+    list[idx] = cur;
+    await persistCelebrationsList(list);
     return cur.guestbook;
   }
 
@@ -2254,6 +2315,7 @@ window.DarAPI = (function () {
     deleteMemory,
     setNewsV40Mode,
     saveCelebrationConfig,
+    deleteCelebrationItem,
     toggleCelebrationBlessing,
     addCelebrationWish,
     deleteCelebrationWish,

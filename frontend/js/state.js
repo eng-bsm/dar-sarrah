@@ -219,15 +219,17 @@ window.DarState = (function () {
   ];
 
   const DEFAULT_CELEBRATION = {
+    id: 'cel_mazen_shooq',
     enabled: true,
     visibility: 'admin_only', // 'admin_only' | 'all' | 'hidden'
+    theme: 'royal', // 'royal' | 'emerald' | 'gold'
     badge: 'فرحة دار سَرَّة 💍',
     title: 'زواج مازن وشوق',
     subtitle: '﴿وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا﴾',
     targetDate: '2027-07-26T20:00:00+03:00',
     dateConfirmed: false,
     location: '',
-    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v40',
+    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v41',
     blessings: [],
     guestbook: []
   };
@@ -246,31 +248,88 @@ window.DarState = (function () {
     return false;
   }
 
-  function getCelebrationConfig() {
-    const raw = getSetting('مناسبة_مميزة', '');
-    let parsed = {};
-    if (raw) {
-      try {
-        parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      } catch (e) {
-        parsed = {};
-      }
-    }
-    const merged = Object.assign({}, DEFAULT_CELEBRATION, parsed || {});
-    if (!merged.imageUrl) merged.imageUrl = DEFAULT_CELEBRATION.imageUrl;
+  function normalizeCelebrationItem(rawItem, idx = 0) {
+    const base = idx === 0
+      ? DEFAULT_CELEBRATION
+      : {
+          id: 'cel_' + (idx + 1),
+          enabled: true,
+          visibility: 'admin_only',
+          theme: 'emerald',
+          badge: 'مناسبة عائلية ✨',
+          title: 'مناسبة في دار سَرَّة',
+          subtitle: '',
+          targetDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+          dateConfirmed: false,
+          location: '',
+          imageUrl: '',
+          blessings: [],
+          guestbook: []
+        };
+    const merged = Object.assign({}, base, rawItem || {});
+    if (!merged.id) merged.id = idx === 0 ? DEFAULT_CELEBRATION.id : ('cel_' + (idx + 1));
+    if (!['royal', 'emerald', 'gold'].includes(merged.theme)) merged.theme = 'royal';
+    if (!['admin_only', 'all', 'hidden'].includes(merged.visibility)) merged.visibility = 'admin_only';
     if (!Array.isArray(merged.blessings)) merged.blessings = [];
     if (!Array.isArray(merged.guestbook)) merged.guestbook = [];
+    if (merged.id === DEFAULT_CELEBRATION.id && !merged.imageUrl) {
+      merged.imageUrl = DEFAULT_CELEBRATION.imageUrl;
+    }
     return merged;
   }
 
-  function getVisibleCelebration(user = state.currentUser) {
-    if (!user) return null;
-    const cfg = getCelebrationConfig();
-    if (!cfg.enabled || cfg.visibility === 'hidden') return null;
-    if (cfg.visibility === 'admin_only') {
-      return isPrimaryAdmin(user) ? cfg : null;
+  function getCelebrationsList() {
+    const raw = getSetting('مناسبة_مميزة', '');
+    if (!raw) return [normalizeCelebrationItem(DEFAULT_CELEBRATION, 0)];
+    let parsed = null;
+    try {
+      parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch (e) {
+      parsed = null;
     }
-    return cfg;
+    if (!parsed) return [normalizeCelebrationItem(DEFAULT_CELEBRATION, 0)];
+    if (Array.isArray(parsed)) {
+      return parsed.length ? parsed.map((item, i) => normalizeCelebrationItem(item, i)) : [];
+    }
+    if (Array.isArray(parsed.items)) {
+      return parsed.items.map((item, i) => normalizeCelebrationItem(item, i));
+    }
+    // Legacy single celebration object -> wrap cleanly
+    return [normalizeCelebrationItem(parsed, 0)];
+  }
+
+  function getCelebrationById(celId) {
+    const list = getCelebrationsList();
+    if (!celId) return list[0] || null;
+    return list.find(c => String(c.id) === String(celId)) || list[0] || null;
+  }
+
+  function getCelebrationConfig(celId = '') {
+    return getCelebrationById(celId) || normalizeCelebrationItem(DEFAULT_CELEBRATION, 0);
+  }
+
+  function getVisibleCelebrations(user = state.currentUser) {
+    if (!user) return [];
+    const list = getCelebrationsList().filter(cfg => {
+      if (!cfg.enabled || cfg.visibility === 'hidden') return false;
+      if (cfg.visibility === 'admin_only') return isPrimaryAdmin(user);
+      return true;
+    });
+    // Sort upcoming soonest first (with past events after upcoming)
+    const now = Date.now();
+    return list.slice().sort((a, b) => {
+      const ta = new Date(a.targetDate || 0).getTime() || 0;
+      const tb = new Date(b.targetDate || 0).getTime() || 0;
+      const aFuture = ta >= now;
+      const bFuture = tb >= now;
+      if (aFuture !== bFuture) return aFuture ? -1 : 1;
+      return ta - tb;
+    });
+  }
+
+  function getVisibleCelebration(user = state.currentUser) {
+    const list = getVisibleCelebrations(user);
+    return list.length ? list[0] : null;
   }
 
   function canPostInMajlis(majlis, user = state.currentUser) {
@@ -1343,7 +1402,10 @@ window.DarState = (function () {
     DEFAULT_CELEBRATION,
     getNewsV40Mode,
     isNewsV40EnabledForUser,
+    getCelebrationsList,
+    getCelebrationById,
     getCelebrationConfig,
+    getVisibleCelebrations,
     getVisibleCelebration,
     canPostInMajlis,
     canCommentOnMemory,
