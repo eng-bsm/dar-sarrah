@@ -427,16 +427,23 @@ window.DarAPI = (function () {
   const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB (full Supabase Free tier single-file limit)
 
   async function uploadMedia(dataUrl, folder, fileName) {
+    const cleanUrl = (dataUrl && typeof dataUrl === 'object' && dataUrl.dataUrl) ? dataUrl.dataUrl : String(dataUrl || '');
+    if (!cleanUrl || !cleanUrl.startsWith('data:')) {
+      throw new Error('تعذر تجهيز الصورة للرفع — يرجى اختيار الصورة مرة أخرى');
+    }
     if (isSupabase()) {
-      const res = await fetch(dataUrl);
+      const res = await fetch(cleanUrl);
       const blob = await res.blob();
       const path = `${folder}/${Date.now()}_${fileName}`;
-      const { error } = await sbClient.storage.from('dar-sarrah-media').upload(path, blob, { upsert: true });
+      const { error } = await sbClient.storage.from('dar-sarrah-media').upload(path, blob, {
+        contentType: blob.type || 'image/jpeg',
+        upsert: true
+      });
       if (error) throw new Error(error.message);
       const { data } = sbClient.storage.from('dar-sarrah-media').getPublicUrl(path);
       return data.publicUrl;
     }
-    return dataUrl; // Stored locally / forwarded to GAS for logo & receipts
+    return cleanUrl; // Stored locally / forwarded to GAS for logo & receipts
   }
 
   async function uploadMediaFile(file, folder, prefix = 'video') {

@@ -121,7 +121,7 @@ window.DarViews.Admin = (function () {
           </button>
         ` : ''}
         <div class="row-between" style="padding-top:8px;border-top:1px solid var(--border-subtle);gap:6px;flex-wrap:wrap;">
-          <span class="text-xs text-muted">الإصدار: <strong>${DarState.esc((window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION_LABEL) || 'v46')}</strong></span>
+          <span class="text-xs text-muted">الإصدار: <strong>${DarState.esc((window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION_LABEL) || 'v47')}</strong></span>
           <div style="display:flex;gap:6px;">
             <button class="btn btn-soft btn-xs" onclick="DarApp.checkAppUpdate(true)">🔄 تحقق من التحديث</button>
             <button class="btn btn-soft btn-xs" onclick="DarApp.openIosNotifGuideSheet()">📲 تثبيت التطبيق</button>

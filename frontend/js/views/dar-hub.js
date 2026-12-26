@@ -648,12 +648,17 @@ window.DarViews.DarHub = (function () {
     if (!file) return;
     try {
       DarUI.toast('جاري تجهيز الصورة...');
-      pickedMomShareImg = await DarState.compressImage(file, 1100, 0.82);
+      const compressed = await DarState.compressImage(file, 1100, 0.82);
+      pickedMomShareImg = (compressed && compressed.dataUrl) ? compressed.dataUrl : String(compressed || '');
+      if (!pickedMomShareImg.startsWith('data:image/')) {
+        throw new Error('invalid image');
+      }
       const wrap = document.getElementById('momSharePhotoPreview');
       if (wrap) {
         wrap.innerHTML = `
           <div class="mom-photo-preview-box">
             <img src="${pickedMomShareImg}" alt="معاينة الصورة" />
+            <div style="font-size:15px;font-weight:800;color:#065F46;text-align:center;">✅ الصورة جاهزة! تقدرين الآن تضغطين الزر الأزرق تحت وتضيفين صوتكِ عليها أيضاً 🎙️</div>
             <button type="button" class="btn btn-danger-soft btn-block btn-sm" onclick="DarViews.DarHub.clearMomSharePhoto()">
               ✕ إزالة الصورة واختيار غيرها
             </button>
@@ -662,8 +667,9 @@ window.DarViews.DarHub = (function () {
         wrap.classList.remove('hidden');
       }
       DarUI.playSound('point');
-      DarUI.toast('✅ تم تجهيز الصورة يا أمي — اضغطي الأخضر للإرسال 💛');
+      DarUI.toast('✅ تم تجهيز الصورة يا أمي — تقدرين تضيفين صوتكِ عليها أو ترسلينها الآن 💛');
     } catch (err) {
+      pickedMomShareImg = '';
       DarUI.toast('تعذر قراءة الصورة، جرّبي صورة أخرى');
     }
   }
@@ -681,32 +687,38 @@ window.DarViews.DarHub = (function () {
     pickedMomShareImg = '';
     DarUI.openSheet({
       title: '🎤📸 أرسلي صوت أو صورة لعيالكِ',
-      subtitle: 'سجّلي صوتكِ أو اختاري صورة من جوالكِ (أو الاثنين سوا!) 💛',
+      subtitle: 'تقدرين تختارين صورة + تسجّلين صوتكِ عليها سوا في نفس الوقت 💛',
       html: `
         <form onsubmit="DarViews.DarHub.submitMomVoiceMessage(event)" class="stack-md">
-          <!-- خيار 1: تسجيل صوتي -->
-          <button type="button" id="momVoiceRecBtn" class="mom-rec-hero-btn" onclick="DarViews.DarHub.toggleMomVoiceRec()">
-            <span class="mom-rec-emoji">🎙️</span>
-            <span class="mom-rec-main">اضغطي هنا وتكلمي بصوتكِ</span>
-          </button>
-
-          <div id="momVoiceRecPreview" class="hidden"></div>
-
-          <!-- خيار 2: اختيار صورة من الجوال -->
+          <!-- خيار 1: اختيار صورة من الجوال -->
           <label class="mom-photo-pick-btn">
             <input type="file" id="momSharePhotoInput" accept="image/*" class="hidden" onchange="DarViews.DarHub.onPickMomSharePhoto(this)" />
             <span style="font-size:32px;line-height:1;">📸</span>
             <span style="text-align:right;flex:1;">
-              <strong style="display:block;font-size:20px;color:#78350F;">أو اختاري صورة من جوالكِ</strong>
-              <span style="display:block;font-size:14.5px;font-weight:700;color:#92400E;margin-top:2px;">صورة من الألبوم أو الكاميرا مباشرة</span>
+              <strong style="display:block;font-size:20px;color:#78350F;">1) اختاري صورة من جوالكِ</strong>
+              <span style="display:block;font-size:14.5px;font-weight:700;color:#92400E;margin-top:2px;">من الألبوم أو الكاميرا (اختياري)</span>
             </span>
           </label>
 
           <div id="momSharePhotoPreview" class="hidden"></div>
 
+          <!-- خيار 2: تسجيل مقطع صوتي (يُرفق مع الصورة أو لحاله!) -->
+          <button type="button" id="momVoiceRecBtn" class="mom-rec-hero-btn" onclick="DarViews.DarHub.toggleMomVoiceRec()">
+            <span class="mom-rec-emoji">🎙️</span>
+            <span class="mom-rec-main">2) سجّلي صوتكِ (مع الصورة أو لحاله)</span>
+          </button>
+
+          <div id="momVoiceRecPreview" class="hidden"></div>
+
+          <!-- خيار 3: كتابة أو إملاء صوتي يتحول لنص مكتوب على الصورة -->
           <div class="field">
-            <label class="field-label" style="font-size:18px;color:#001233;font-weight:800;">أو اكتبي كلمة (اختياري):</label>
-            <textarea id="momVoiceMsgText" class="textarea" style="font-size:21px;min-height:80px;line-height:1.55;color:#001233;border-width:2px;" placeholder="مثال: صباح الخير يا عيالي الله يحفظكم..."></textarea>
+            <div class="row-between" style="margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+              <label class="field-label" style="font-size:18px;color:#001233;font-weight:800;margin:0;">أو اكتبي كلام على الصورة (اختياري):</label>
+              <button type="button" id="momDictateBtn" class="btn btn-soft btn-xs" style="border:2px solid #0066CC;color:#001F5E;font-size:15px;font-weight:800;padding:6px 12px;" onclick="DarUI.toggleSpeech('momVoiceMsgText','momDictateBtn')">
+                🗣️ اكتبي بصوتكِ
+              </button>
+            </div>
+            <textarea id="momVoiceMsgText" class="textarea" style="font-size:21px;min-height:80px;line-height:1.55;color:#001233;border-width:2px;" placeholder="مثال: صباح الخير يا عيالي، الله يحفظكم..."></textarea>
           </div>
 
           <button type="submit" id="momVoiceSubmitBtn" class="btn btn-success btn-block" style="padding:20px;font-size:22px;font-weight:800;border-radius:18px;min-height:66px;">
