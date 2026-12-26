@@ -80,6 +80,14 @@ window.DarViews.Games = (function () {
         '2. كل مربعين يحملان نفس الرقم يندمجان معاً ويتضاعف الرقم (2+2=4، 4+4=8... حتى تصل إلى 2048!).\n' +
         '3. تقدمك محفوظ تلقائياً، واضغط «حفظ السكور» لتسجيل رقمك القياسي في لوحة صدارة العائلة.'
     },
+    baby_runner: {
+      title: 'مغامرات عبدالرحمن و جود',
+      guide:
+        'فكرة لعبة «مغامرات عبدالرحمن و جود» في غرفة الوالدة:\n' +
+        '1. اختر بطلك (عبدالرحمن 🔵 أو جود 🩷) وانطلق على سجادة الصالة بـ 3 مسارات!\n' +
+        '2. اسحب يمين ويسار لتغيير المسار، لفوق ⬆️ للقفز فوق المخدات والكرة، ولتحت ⬇️ للزحف تحت طاولة الخدمة السوداء.\n' +
+        '3. اجمع اللهايات 👶 والرضّاعات 🍼 والحفاظات 🧷 والخشخاشة السحرية 🧲 لرفع المضاعف وكسر أرقام العائلة في لوحة الصدارة!'
+    },
     daily_puzzle: {
       title: 'بازل دار سَرَّة اليومي',
       guide:
@@ -179,12 +187,20 @@ window.DarViews.Games = (function () {
   function getBackTarget(name = activeGame) {
     if (!name || name === 'hub') return '';
     if (['wordle', 'daily_puzzle', 'daily_connections', 'daily_sprint', 'daily_memory'].includes(name)) return 'cat_daily';
-    if (['snake', 'g2048'].includes(name)) return 'cat_solo';
+    if (['snake', 'g2048', 'baby_runner'].includes(name)) return 'cat_solo';
     if (['tahadi', 'salfa', 'insan'].includes(name)) return 'cat_multi';
     return 'hub';
   }
 
+  function canAccessBabyRunner() {
+    return Boolean(window.DarBabyRunner && DarBabyRunner.canAccess());
+  }
+
   function openGame(name, opts = {}) {
+    if (name === 'baby_runner' && !canAccessBabyRunner()) {
+      DarUI.toast('🔒 هذه اللعبة حالياً في وضع التجربة الخاصة بإشراف بسّام');
+      return;
+    }
     if (DAILY_PREVIEW_GAMES.includes(name) && window.DarDailyGames && !DarDailyGames.canAccessDaily()) {
       DarUI.toast('⏳ قريباً في دار سَرَّة — يجهّزها لكم بسّام الآن 🔥');
       return;
@@ -215,6 +231,7 @@ window.DarViews.Games = (function () {
     if (snakeInterval) { clearInterval(snakeInterval); snakeInterval = null; }
     stopRoomSync();
     if (window.DarDailyGames && DarDailyGames.clearDailyTimers) DarDailyGames.clearDailyTimers();
+    if (window.DarBabyRunner && DarBabyRunner.cleanup) DarBabyRunner.cleanup();
   }
 
   function render() {
@@ -225,6 +242,13 @@ window.DarViews.Games = (function () {
     if (activeGame === 'snake' && snakeInterval !== null && document.getElementById('snakeCanvas')) {
       const listEl = document.getElementById('snakeTopList');
       if (listEl) listEl.outerHTML = renderGamePodium('الثعبان', 'متصدرو لعبة الثعبان', 'snakeTopList');
+      return;
+    }
+
+    // Never wipe out an active Baby Runner session on background Realtime refreshes!
+    if (activeGame === 'baby_runner' && window.DarBabyRunner && DarBabyRunner.isRunning()) {
+      const listEl = document.getElementById('babyRunnerTopList');
+      if (listEl) listEl.outerHTML = renderGamePodium(DarBabyRunner.GAME_KEY, 'متصدرو مغامرات عبدالرحمن و جود', 'babyRunnerTopList');
       return;
     }
 
@@ -250,6 +274,10 @@ window.DarViews.Games = (function () {
     if (DAILY_PREVIEW_GAMES.includes(activeGame) && window.DarDailyGames && !DarDailyGames.canAccessDaily()) {
       activeGame = 'hub';
     }
+    if (activeGame === 'baby_runner' && !canAccessBabyRunner()) {
+      clearTimers();
+      activeGame = 'hub';
+    }
 
     if (activeGame === 'hub') {
       stopRoomSync();
@@ -259,7 +287,7 @@ window.DarViews.Games = (function () {
 
     const hasGuide = Boolean(GAME_GUIDES[activeGame]);
     const isDailyChild = ['wordle', 'daily_puzzle', 'daily_connections', 'daily_sprint', 'daily_memory'].includes(activeGame);
-    const isSoloChild = ['snake', 'g2048'].includes(activeGame);
+    const isSoloChild = ['snake', 'g2048', 'baby_runner'].includes(activeGame);
     const isMultiChild = ['tahadi', 'salfa', 'insan'].includes(activeGame);
     const backTarget = getBackTarget(activeGame) || 'hub';
     const backLabel = isDailyChild ? '→ رجوع للتحديات' : isSoloChild ? '→ رجوع للفردية' : isMultiChild ? '→ رجوع للجماعية' : '→ رجوع للألعاب';
@@ -308,6 +336,9 @@ window.DarViews.Games = (function () {
       el.innerHTML = backBar + renderSnake();
       drawSnakeFrame(false);
       bindSnakeSwipe();
+    } else if (activeGame === 'baby_runner' && window.DarBabyRunner) {
+      el.innerHTML = backBar + DarBabyRunner.render() + `<div class="card card-compact">${renderGamePodium(DarBabyRunner.GAME_KEY, 'متصدرو مغامرات عبدالرحمن و جود', 'babyRunnerTopList')}</div>`;
+      DarBabyRunner.mount();
     } else if (activeGame === 'salfa') {
       el.innerHTML = backBar + renderSalfa();
       if (!roomSyncInterval && DarState.state.activeTab === 'games') startRoomSyncIfNeeded();
@@ -327,7 +358,7 @@ window.DarViews.Games = (function () {
 
   function toggleSound() {
     DarState.state.soundMuted = !DarState.state.soundMuted;
-    if (activeGame === 'snake' && snakeInterval !== null) {
+    if ((activeGame === 'snake' && snakeInterval !== null) || (activeGame === 'baby_runner' && window.DarBabyRunner && DarBabyRunner.isRunning())) {
       const btn = document.getElementById('gamesSoundToggleBtn');
       if (btn) btn.textContent = DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت';
       return;
@@ -367,6 +398,13 @@ window.DarViews.Games = (function () {
       const listEl = document.getElementById('snakeTopList');
       if (listEl) {
         listEl.outerHTML = renderGamePodium('الثعبان', 'متصدرو لعبة الثعبان', 'snakeTopList');
+        return;
+      }
+    }
+    if (activeGame === 'baby_runner' && window.DarBabyRunner) {
+      const listEl = document.getElementById('babyRunnerTopList');
+      if (listEl) {
+        listEl.outerHTML = renderGamePodium(DarBabyRunner.GAME_KEY, 'متصدرو مغامرات عبدالرحمن و جود', 'babyRunnerTopList');
         return;
       }
     }
@@ -503,14 +541,15 @@ window.DarViews.Games = (function () {
         <!-- 2. بوابة الألعاب الفردية -->
         <button class="game-portal-card tone-solo" onclick="DarViews.Games.openGame('cat_solo')">
           <div class="row-between" style="width:100%;">
-            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">🎯 لعبتان</span>
-            <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">متاحة بأي وقت</span>
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;">${canAccessBabyRunner() ? '🎯 3 ألعاب فردية' : '🎯 لعبتان'}</span>
+            <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">${canAccessBabyRunner() && window.DarBabyRunner && DarBabyRunner.getMode() !== 'live' ? '👑 تجربة خاصة' : 'متاحة بأي وقت'}</span>
           </div>
           <div style="text-align:right;width:100%;">
             <h3 class="portal-title">🎯 الألعاب الفردية</h3>
             <p class="portal-desc">اكسر الرقم القياسي وتصدّر لوحة شرف العائلة بأي وقت يناسبك.</p>
           </div>
           <div class="portal-tags">
+            ${canAccessBabyRunner() ? '<span>👶 مغامرات عبدالرحمن و جود</span>' : ''}
             <span>🐍 لعبة الثعبان</span>
             <span>🔢 تحدي 2048</span>
           </div>
@@ -541,14 +580,37 @@ window.DarViews.Games = (function () {
   }
 
   function renderSoloCategory() {
+    const showBaby = canAccessBabyRunner();
+    const brMode = (window.DarBabyRunner && DarBabyRunner.getMode) ? DarBabyRunner.getMode() : 'admin_only';
+    const brTestersCount = (window.DarBabyRunner && DarBabyRunner.getTesters) ? DarBabyRunner.getTesters().length : 0;
+    const isPrimAdmin = DarState.isPrimaryAdmin();
+
     return `
       <section class="games-section-box">
         <div class="games-section-head">
           <h3 class="section-title">🎯 الألعاب الفردية</h3>
-          <span class="badge badge-success">متاحة بأي وقت</span>
+          ${showBaby && isPrimAdmin
+            ? `<button type="button" class="btn btn-gold btn-xs" onclick="DarBabyRunner.openAccessSheet()">👑 صلاحية لعبة النونو (${brMode === 'live' ? 'للجميع' : (brTestersCount ? `+${brTestersCount}` : 'أدمن فقط')})</button>`
+            : '<span class="badge badge-success">متاحة بأي وقت</span>'}
         </div>
 
         <div class="game-hub-grid">
+          ${showBaby ? `
+            <button class="game-cover wide" style="background:linear-gradient(135deg,#0B1D4D 0%,#1E3A8A 55%,#B45309 100%);border:1.5px solid rgba(253,230,138,0.55);" onclick="DarViews.Games.openGame('baby_runner')">
+              <div class="row-between">
+                <span class="badge" style="background:rgba(253,230,138,0.22);color:#FEF08A;white-space:nowrap;">✨ 3D غرفة الوالدة</span>
+                <span class="badge" style="background:${brMode === 'live' ? 'rgba(0,255,134,0.22);color:#A7F3D0' : 'rgba(245,158,11,0.28);color:#FEF08A'};white-space:nowrap;">
+                  ${brMode === 'live' ? '🔥 جديدة' : (isPrimAdmin ? `🔒 تجربة خاصة${brTestersCount ? ` (+${brTestersCount})` : ''}` : '🧪 دعوة تجربة خاصة')}
+                </span>
+              </div>
+              <div>
+                <h3 style="margin:6px 0 4px;font-size:18px;font-weight:800;">👶 مغامرات عبدالرحمن و جود</h3>
+                <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.88);">سباق الحبو على سجادة صالة الوالدة! اجمع اللهايات والرضّاعات والحفاظات وتجاوز أرقام العائلة!</p>
+              </div>
+              ${renderCardTop3(DarBabyRunner.GAME_KEY)}
+            </button>
+          ` : ''}
+
           <button class="game-cover" style="background:linear-gradient(135deg,#001F5E 0%,#0066CC 100%);" onclick="DarViews.Games.openGame('snake')">
             <div class="row-between">
               <span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;white-space:nowrap;">لمس فقط</span>
@@ -2092,6 +2154,7 @@ window.DarViews.Games = (function () {
       { key: 'ذاكرة اليوم', mode: 'تراكمي 🔥', cum: true },
       { key: 'تحدي الدار', mode: 'تراكمي 🔥', cum: true },
       { key: 'إنسان حيوان نبات', mode: 'تراكمي 🔥', cum: true },
+      ...(canAccessBabyRunner() && window.DarBabyRunner ? [{ key: DarBabyRunner.GAME_KEY, mode: 'أعلى رقم', cum: false }] : []),
       { key: 'الثعبان', mode: 'أعلى رقم', cum: false },
       { key: 'لعبة 2048', mode: 'أعلى رقم', cum: false }
     ];
