@@ -28,12 +28,69 @@ window.DarViews.DarHub = (function () {
   let recTarget = 'memory'; // 'memory' | 'mom'
 
   const KIND_META = {
+    'فرحة ومناسبة': { cls: 'kind-baby', icon: '🎉', badge: 'فرحة ومناسبة', group: 'celebration' },
+    'فخر وإنجاز': { cls: 'kind-grad', icon: '🎓', badge: 'فخر وإنجاز', group: 'achievement' },
+    'لحظات مع الوالدة': { cls: 'kind-mom', icon: '💛', badge: 'لحظات مع الوالدة', group: 'mom' },
+    'رحلات وكشتات': { cls: 'kind-trip', icon: '🏕️', badge: 'رحلات وكشتات', group: 'trips' },
+    'أرشيف الذكريات': { cls: 'kind-memory', icon: '🕰️', badge: 'أرشيف الذكريات', group: 'archive' },
+    'إعلانات الدار': { cls: 'kind-news', icon: '📢', badge: 'إعلان الدار', group: 'announcements' },
+    // Legacy kinds mapped seamlessly
     'مولود': { cls: 'kind-baby', icon: '🍼', badge: 'بشارة مولود', group: 'celebration' },
     'ذكرى زواج': { cls: 'kind-wedding', icon: '💍', badge: 'ذكرى زواج', group: 'celebration' },
-    'تخرج': { cls: 'kind-grad', icon: '🎓', badge: 'تخرج وإنجاز', group: 'celebration' },
-    'ذكريات': { cls: 'kind-memory', icon: '📸', badge: 'ذكريات الدار', group: 'memory' },
-    'خبر': { cls: 'kind-news', icon: '📰', badge: 'خبر جديد', group: 'news' }
+    'تخرج': { cls: 'kind-grad', icon: '🎓', badge: 'تخرج وإنجاز', group: 'achievement' },
+    'ذكريات': { cls: 'kind-memory', icon: '📸', badge: 'ذكريات الدار', group: 'archive' },
+    'خبر': { cls: 'kind-news', icon: '📰', badge: 'خبر جديد', group: 'announcements' }
   };
+
+  const EDITORIAL_CATEGORIES = [
+    { id: 'all', icon: '✨', label: 'الكل' },
+    { id: 'celebration', icon: '🎉', label: 'فرحة ومناسبة' },
+    { id: 'achievement', icon: '🎓', label: 'فخر وإنجاز' },
+    { id: 'mom', icon: '💛', label: 'مع الوالدة' },
+    { id: 'trips', icon: '🏕️', label: 'رحلات وكشتات' },
+    { id: 'archive', icon: '🕰️', label: 'أرشيف الذكريات' },
+    { id: 'announcements', icon: '📢', label: 'إعلانات الدار' }
+  ];
+
+  let celCountdownInterval = null;
+  let pickedCelImgDataUrl = '';
+
+  function computeCountdownParts(isoStr) {
+    const targetMs = new Date(isoStr || '').getTime();
+    if (!Number.isFinite(targetMs)) {
+      return { valid: false, arrived: false, days: 0, hours: 0, mins: 0, secs: 0 };
+    }
+    const diff = targetMs - Date.now();
+    if (diff <= 0) {
+      return { valid: true, arrived: true, days: 0, hours: 0, mins: 0, secs: 0 };
+    }
+    const totalSec = Math.floor(diff / 1000);
+    const days = Math.floor(totalSec / 86400);
+    const hours = Math.floor((totalSec % 86400) / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    return { valid: true, arrived: false, days, hours, mins, secs };
+  }
+
+  function tickCelebrationCountdowns() {
+    const cel = DarState.getVisibleCelebration ? DarState.getVisibleCelebration() : null;
+    if (!cel) return;
+    const nodes = document.querySelectorAll('[data-cel-cd]');
+    if (!nodes.length) return;
+    const p = computeCountdownParts(cel.targetDate);
+    nodes.forEach(el => {
+      const k = el.getAttribute('data-cel-cd');
+      if (k === 'days') el.textContent = String(p.days);
+      else if (k === 'hours') el.textContent = String(p.hours).padStart(2, '0');
+      else if (k === 'mins') el.textContent = String(p.mins).padStart(2, '0');
+      else if (k === 'secs') el.textContent = String(p.secs).padStart(2, '0');
+    });
+  }
+
+  function ensureCelebrationTicker() {
+    if (celCountdownInterval) return;
+    celCountdownInterval = setInterval(tickCelebrationCountdowns, 1000);
+  }
 
   function setSubTab(tab) {
     subTab = tab || 'mom';
@@ -51,6 +108,10 @@ window.DarViews.DarHub = (function () {
     if (momEl) momEl.innerHTML = renderMomRequests();
     const newsEl = document.getElementById('view-news');
     if (newsEl) newsEl.innerHTML = renderMemories();
+    if (DarState.getVisibleCelebration && DarState.getVisibleCelebration()) {
+      ensureCelebrationTicker();
+      tickCelebrationCountdowns();
+    }
   }
 
   // ================= 1. طلبات الوالدة حفظها الله =================
@@ -755,7 +816,375 @@ window.DarViews.DarHub = (function () {
     render();
   }
 
+  function renderV40PreviewBannerHtml() {
+    if (!DarState.isPrimaryAdmin()) return '';
+    const mode = DarState.getNewsV40Mode();
+    if (mode === 'admin_only') {
+      return `
+        <div class="v40-preview-banner">
+          <div class="row-between" style="gap:8px;flex-wrap:wrap;">
+            <strong class="text-xs" style="color:#92400E;">🧪 وضع المعاينة للأدمن فقط (v40)</strong>
+            <span class="badge badge-gold" style="font-size:10px;">مخفي عن الأعضاء</span>
+          </div>
+          <p class="text-xs" style="margin:0;color:#78350F;line-height:1.55;">
+            التحديث الجديد (<strong>6 فئات منظّمة + تهاني سريعة بدون دردشة مختلطة + عدّاد زواج مازن وشوق</strong>) يظهر حالياً <strong>لك فقط يا بسام</strong> حتى تتأكد وتضبط التاريخ.
+          </p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-soft btn-xs" style="background:#FFFFFF;" onclick="DarViews.DarHub.openCelebrationEditorSheet()">⚙️ ضبط التاريخ والصورة</button>
+            <button type="button" class="btn btn-primary btn-xs" onclick="DarViews.DarHub.toggleV40PreviewMode('live')">🚀 تعميم التحديث للجميع الآن</button>
+          </div>
+        </div>
+      `;
+    }
+    if (mode === 'live') {
+      return `
+        <div class="v40-preview-banner is-live">
+          <div class="row-between" style="gap:8px;flex-wrap:wrap;">
+            <strong class="text-xs" style="color:#065F46;">✅ التحديث الجديد (v40) مُعمَّم لجميع العائلة</strong>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-soft btn-xs" style="background:#FFFFFF;" onclick="DarViews.DarHub.openCelebrationEditorSheet()">⚙️ تعديل المناسبة</button>
+              <button type="button" class="btn btn-soft btn-xs" style="background:#FFFFFF;" onclick="DarViews.DarHub.toggleV40PreviewMode('admin_only')">🔒 إرجاع للمعاينة فقط</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    return '';
+  }
+
+  function renderCelebrationHeroHtml() {
+    const cel = DarState.getVisibleCelebration ? DarState.getVisibleCelebration() : null;
+    if (!cel) return '';
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const isStaff = DarState.isStaff();
+    const p = computeCountdownParts(cel.targetDate);
+    const blessings = Array.isArray(cel.blessings) ? cel.blessings : [];
+    const guestbook = Array.isArray(cel.guestbook) ? cel.guestbook : [];
+    const iBlessed = blessings.includes(me);
+    const dateLabel = cel.targetDate ? DarState.formatDateAr(cel.targetDate) : '';
+
+    return `
+      <section class="cel-hero-card">
+        <img src="${DarState.esc(cel.imageUrl)}" alt="${DarState.esc(cel.title)}" class="cel-hero-bg" />
+        <div class="cel-hero-overlay"></div>
+        <div class="cel-hero-content">
+          <div class="cel-hero-top">
+            <span class="cel-royal-pill">${DarState.esc(cel.badge)}</span>
+            <div style="display:flex;gap:5px;align-items:center;">
+              ${cel.visibility === 'admin_only' ? '<span class="cel-royal-pill" style="background:rgba(245,158,11,0.3);color:#FEF3C7;">🧪 معاينة لك فقط</span>' : ''}
+              ${isStaff ? `<button type="button" class="cel-edit-pill" onclick="DarViews.DarHub.openCelebrationEditorSheet()">⚙️ تعديل</button>` : ''}
+            </div>
+          </div>
+
+          <h2 class="cel-hero-title">${DarState.esc(cel.title)}</h2>
+          ${cel.subtitle ? `<p class="cel-hero-verse">${DarState.esc(cel.subtitle)}</p>` : ''}
+
+          <div class="cel-meta-line">
+            ${cel.dateConfirmed && dateLabel
+              ? `📅 ${DarState.esc(dateLabel)}${cel.location ? ' • 📍 ' + DarState.esc(cel.location) : ''}`
+              : isStaff
+                ? `📅 موعد تقديري (${DarState.esc(dateLabel)}) — اضغط «تعديل» لتحديد اليوم الدقيق`
+                : (cel.location ? `📍 ${DarState.esc(cel.location)}` : 'نسأل الله أن يتمم لهما على خير وبارك لهما 💛')}
+          </div>
+
+          ${p.arrived ? `
+            <div class="cel-royal-pill" style="font-size:14px;padding:8px 18px;margin:4px 0;">
+              🎉 حان موعد الفرحة — بارك الله لهما وبارك عليهما وجمع بينهما في خير 💍
+            </div>
+          ` : `
+            <div class="cel-countdown-grid" aria-label="العد التنازلي للمناسبة">
+              <div class="cel-cd-box">
+                <span class="cel-cd-num" data-cel-cd="days">${p.days}</span>
+                <span class="cel-cd-lbl">يوم</span>
+              </div>
+              <div class="cel-cd-box">
+                <span class="cel-cd-num" data-cel-cd="hours">${String(p.hours).padStart(2, '0')}</span>
+                <span class="cel-cd-lbl">ساعة</span>
+              </div>
+              <div class="cel-cd-box">
+                <span class="cel-cd-num" data-cel-cd="mins">${String(p.mins).padStart(2, '0')}</span>
+                <span class="cel-cd-lbl">دقيقة</span>
+              </div>
+              <div class="cel-cd-box">
+                <span class="cel-cd-num" data-cel-cd="secs">${String(p.secs).padStart(2, '0')}</span>
+                <span class="cel-cd-lbl">ثانية</span>
+              </div>
+            </div>
+          `}
+
+          <div class="cel-actions-row">
+            <button type="button" class="cel-action-btn ${iBlessed ? 'blessed' : ''}" onclick="DarViews.DarHub.toggleCelebrationBlessing()">
+              <span>🤲</span>
+              <span>بارك الله لهما${blessings.length ? ` (${blessings.length})` : ''}</span>
+            </button>
+            <button type="button" class="cel-action-btn book" onclick="DarViews.DarHub.openCelebrationGuestbookSheet()">
+              <span>💌</span>
+              <span>دفتر التهاني (${guestbook.length})</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  async function toggleV40PreviewMode(nextMode) {
+    if (!DarState.isPrimaryAdmin()) return;
+    if (nextMode === 'live') {
+      const cel = DarState.getCelebrationConfig();
+      const dateWarn = !cel.dateConfirmed
+        ? '\n\nملاحظة: تاريخ زواج مازن وشوق ما زال «تقديرياً» — تقدر تعدّله في أي وقت من زر «تعديل».'
+        : '';
+      if (!confirm('هل تريد تعميم التحديث الجديد (ساحة الدار المنضبطة بـ 6 فئات + التهاني السريعة + عدّاد زواج مازن وشوق) لجميع أفراد العائلة الآن؟' + dateWarn)) {
+        return;
+      }
+    }
+    try {
+      await DarAPI.setNewsV40Mode(nextMode);
+      DarUI.playSound('correct');
+      DarUI.toast(nextMode === 'live'
+        ? '🚀 تم تعميم التحديث الجديد وعدّاد الفرحة لجميع أفراد العائلة ✓'
+        : '🔒 تم إرجاع التحديث لوضع معاينة الأدمن فقط ✓');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر تغيير وضع التحديث');
+    }
+  }
+
+  async function toggleCelebrationBlessing() {
+    try {
+      const res = await DarAPI.toggleCelebrationBlessing();
+      DarUI.playSound(res.added ? 'correct' : 'point');
+      DarUI.toast(res.added ? '🤲 بارك الله لهما وبارك عليهما — تم تسجيل دعوتك 💛' : 'تم إلغاء الدعوة');
+      render();
+      if (DarViews.Home && DarViews.Home.render) DarViews.Home.render();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر تسجيل الدعوة');
+    }
+  }
+
+  function openCelebrationGuestbookSheet() {
+    const cel = DarState.getVisibleCelebration ? DarState.getVisibleCelebration() : null;
+    if (!cel) return;
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const isStaff = DarState.isStaff();
+    const blessings = Array.isArray(cel.blessings) ? cel.blessings : [];
+    const guestbook = Array.isArray(cel.guestbook) ? cel.guestbook : [];
+
+    DarUI.openSheet({
+      title: `💌 دفتر تهاني ${cel.title}`,
+      subtitle: 'كلمات ودعوات جميلة من العائلة تبقى ذكرى غالية يوم الفرح 💛',
+      html: `
+        <div class="stack-md">
+          ${blessings.length ? `
+            <div class="card card-compact" style="background:#FFFBEB;border-color:#FDE68A;">
+              <div class="text-xs font-bold" style="color:#92400E;margin-bottom:4px;">🤲 دعا لهما بالبركة (${blessings.length}):</div>
+              <div class="text-xs" style="color:#78350F;line-height:1.6;">
+                ${blessings.map(n => DarState.esc(DarState.displayName(n))).join(' • ')}
+              </div>
+            </div>
+          ` : ''}
+
+          <form onsubmit="DarViews.DarHub.submitCelebrationWish(event)" class="stack-sm">
+            <textarea id="celWishInput" class="textarea" required style="min-height:74px;" placeholder="اكتب دعوة أو تهنئة جميلة لمازن وشوق (مثلاً: بارك الله لكما وبارك عليكما وجمع بينكما في خير)..."></textarea>
+            <button type="submit" id="celWishSubmitBtn" class="btn btn-primary btn-block">💌 إضافة التهنئة لدفتر الفرح</button>
+          </form>
+
+          ${guestbook.length === 0 ? `
+            <div class="card card-compact text-xs text-muted" style="text-align:center;padding:18px;">
+              كن أول من يكتب دعوة جميلة في دفتر فرح ${DarState.esc(cel.title)} 💐
+            </div>
+          ` : `
+            <div class="stack-sm">
+              ${guestbook.map(w => `
+                <div class="card card-compact" style="background:var(--bg-subtle);padding:11px 13px;">
+                  <div class="row-between" style="margin-bottom:4px;gap:8px;">
+                    <strong class="text-xs" style="color:var(--se-navy-900);">💛 ${DarState.esc(DarState.displayName(w.author))}</strong>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <span class="text-xs text-muted">${DarState.formatRelativeAr(w.at)}</span>
+                      ${(isStaff || w.author === me) ? `<button type="button" class="btn btn-danger-soft btn-xs" style="padding:2px 6px;font-size:10px;" onclick="DarViews.DarHub.deleteCelebrationWish('${DarState.esc(w.id)}')">✕</button>` : ''}
+                    </div>
+                  </div>
+                  <div class="text-sm" style="line-height:1.6;">${DarState.esc(w.text)}</div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `
+    });
+  }
+
+  async function submitCelebrationWish(e) {
+    e.preventDefault();
+    const inp = document.getElementById('celWishInput');
+    const btn = document.getElementById('celWishSubmitBtn');
+    const txt = inp ? inp.value.trim() : '';
+    if (!txt) return;
+    if (btn) btn.disabled = true;
+    try {
+      await DarAPI.addCelebrationWish(txt);
+      DarUI.celebrate();
+      DarUI.toast('💌 تمت إضافة تهنئتك إلى دفتر الفرح بنجاح ✓');
+      render();
+      openCelebrationGuestbookSheet();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر حفظ التهنئة');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function deleteCelebrationWish(wishId) {
+    if (!confirm('هل تريد حذف هذه التهنئة من الدفتر؟')) return;
+    try {
+      await DarAPI.deleteCelebrationWish(wishId);
+      DarUI.toast('تم حذف التهنئة ✓');
+      render();
+      openCelebrationGuestbookSheet();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر الحذف');
+    }
+  }
+
+  function toDatetimeLocalValue(isoStr) {
+    try {
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return '2027-07-26T20:00';
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } catch (e) {
+      return '2027-07-26T20:00';
+    }
+  }
+
+  function openCelebrationEditorSheet() {
+    if (!DarState.isStaff()) return;
+    const cel = DarState.getCelebrationConfig();
+    pickedCelImgDataUrl = '';
+
+    DarUI.openSheet({
+      title: '⚙️ ضبط بطاقة المناسبة والعدّاد',
+      subtitle: 'حدّد التاريخ الدقيق أو بدّل الصورة والعنوان في أي وقت',
+      html: `
+        <form onsubmit="DarViews.DarHub.submitCelebrationConfig(event)" class="stack-md">
+          <div class="field">
+            <label class="field-label">عنوان المناسبة</label>
+            <input id="celEdTitle" class="input" required value="${DarState.esc(cel.title)}" placeholder="مثال: زواج مازن وشوق" />
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label">الشارة العلوية</label>
+              <input id="celEdBadge" class="input" value="${DarState.esc(cel.badge)}" placeholder="فرحة دار سَرَّة 💍" />
+            </div>
+            <div class="field">
+              <label class="field-label">المدينة / القاعة (اختياري)</label>
+              <input id="celEdLoc" class="input" value="${DarState.esc(cel.location || '')}" placeholder="مثال: الرياض" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label">الآية أو العبارة أسفل العنوان</label>
+            <input id="celEdSub" class="input" value="${DarState.esc(cel.subtitle || '')}" />
+          </div>
+
+          <div class="field">
+            <label class="field-label">تاريخ ووقت المناسبة (للعدّاد الحي)</label>
+            <input id="celEdDate" class="input" type="datetime-local" required value="${toDatetimeLocalValue(cel.targetDate)}" />
+          </div>
+
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="celEdConfirmed" type="checkbox" style="width:18px;height:18px;" ${cel.dateConfirmed ? 'checked' : ''} />
+            <span>التاريخ مؤكد رسمياً (يُظهر التاريخ بوضوح تحت العنوان)</span>
+          </label>
+
+          <div class="field">
+            <label class="field-label">من يشاهد بطاقة المناسبة؟</label>
+            <select id="celEdVis" class="select">
+              <option value="admin_only" ${cel.visibility === 'admin_only' ? 'selected' : ''}>🧪 معاينة للأدمن (بسام) فقط</option>
+              <option value="all" ${cel.visibility === 'all' ? 'selected' : ''}>🌍 ظاهرة لجميع أفراد العائلة</option>
+              <option value="hidden" ${cel.visibility === 'hidden' ? 'selected' : ''}>🙈 مخفية مؤقتاً</option>
+            </select>
+          </div>
+
+          <div class="stack-sm">
+            <label class="field-label" style="margin:0;">صورة خلفية البطاقة</label>
+            <div style="border-radius:14px;overflow:hidden;border:1.5px solid var(--border-subtle);position:relative;height:120px;background:#001B4E;">
+              <img id="celEdPreviewImg" src="${DarState.esc(cel.imageUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;" />
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <label class="btn btn-soft btn-xs" style="cursor:pointer;flex:1;">
+                🖼️ رفع صورة خاصة من الجوال
+                <input type="file" accept="image/*" class="hidden" onchange="DarViews.DarHub.onPickCelImg(event)" />
+              </label>
+              <button type="button" class="btn btn-soft btn-xs" onclick="DarViews.DarHub.resetCelDefaultImg()">✨ اللوحة الملكية الافتراضية</button>
+            </div>
+            <input id="celEdResetFlag" type="hidden" value="0" />
+          </div>
+
+          <button type="submit" id="celEdSaveBtn" class="btn btn-primary btn-block" style="padding:13px;">💾 حفظ التعديلات</button>
+        </form>
+      `
+    });
+  }
+
+  async function onPickCelImg(e) {
+    const file = e && e.target && e.target.files ? e.target.files[0] : null;
+    if (!file) return;
+    try {
+      const { dataUrl } = await DarState.compressImage(file, 1280, 0.84);
+      pickedCelImgDataUrl = dataUrl;
+      const img = document.getElementById('celEdPreviewImg');
+      if (img) img.src = dataUrl;
+      const rf = document.getElementById('celEdResetFlag');
+      if (rf) rf.value = '0';
+      DarUI.toast('تم تجهيز الصورة الجديدة ✓');
+    } catch (err) {
+      DarUI.toast('تعذر قراءة الصورة');
+    }
+  }
+
+  function resetCelDefaultImg() {
+    pickedCelImgDataUrl = '';
+    const rf = document.getElementById('celEdResetFlag');
+    if (rf) rf.value = '1';
+    const img = document.getElementById('celEdPreviewImg');
+    if (img) img.src = DarState.DEFAULT_CELEBRATION.imageUrl;
+    DarUI.toast('تم اختيار اللوحة الملكية الافتراضية ✨');
+  }
+
+  async function submitCelebrationConfig(e) {
+    e.preventDefault();
+    const btn = document.getElementById('celEdSaveBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const title = document.getElementById('celEdTitle').value.trim();
+      const badge = document.getElementById('celEdBadge').value.trim();
+      const location = document.getElementById('celEdLoc').value.trim();
+      const subtitle = document.getElementById('celEdSub').value.trim();
+      const dtVal = document.getElementById('celEdDate').value;
+      const dateConfirmed = Boolean(document.getElementById('celEdConfirmed').checked);
+      const visibility = document.getElementById('celEdVis').value;
+      const resetImg = document.getElementById('celEdResetFlag')?.value === '1';
+
+      const targetDate = dtVal ? new Date(dtVal).toISOString() : DarState.DEFAULT_CELEBRATION.targetDate;
+      const patch = { enabled: true, title, badge, location, subtitle, targetDate, dateConfirmed, visibility };
+      if (pickedCelImgDataUrl) patch.imageDataUrl = pickedCelImgDataUrl;
+      else if (resetImg) patch.imageUrl = DarState.DEFAULT_CELEBRATION.imageUrl;
+
+      await DarAPI.saveCelebrationConfig(patch);
+      pickedCelImgDataUrl = '';
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast('💾 تم تحديث بطاقة المناسبة والعدّاد بنجاح ✓');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر حفظ التعديلات');
+      if (btn) btn.disabled = false;
+    }
+  }
+
   function renderMemories() {
+    const isV40 = DarState.isNewsV40EnabledForUser ? DarState.isNewsV40EnabledForUser() : false;
     const tabs = getAccessibleMajlisTabs();
     const allowedIds = tabs.map(t => t.id);
     if (!activeMajlisTab || !allowedIds.includes(activeMajlisTab)) {
@@ -768,11 +1197,20 @@ window.DarViews.DarHub = (function () {
       female: DarState.canAccessMajlis('female') ? DarState.getVisibleMemories('female').length : 0
     };
 
-    const list = DarState.getVisibleMemories(activeMajlisTab);
+    const allInTab = DarState.getVisibleMemories(activeMajlisTab);
+    const list = (isV40 && memoryFilter && memoryFilter !== 'all')
+      ? allInTab.filter(m => ((KIND_META[m.kind] || KIND_META['ذكريات']).group) === memoryFilter)
+      : allInTab;
     const canPostHere = DarState.canPostInMajlis(activeMajlisTab);
 
     const heroMeta = {
-      all: {
+      all: isV40 ? {
+        title: '🌿 ساحة الدار (المشتركة المنضبطة)',
+        sub: 'فرحتنا وإنجازاتنا وأرشيفنا العائلي للجميع — تفاعلات وتهاني سريعة بدون دردشة مفتوحة',
+        btn: 'مشاركة في الدار',
+        emptyTitle: memoryFilter !== 'all' ? 'لا توجد منشورات في هذه الفئة بعد' : 'ساحة الدار بانتظار أول مشاركة!',
+        emptySub: 'شارك العائلة بشارة أو إنجاز أو صورة ذكرى جميلة بضوابط راقية 🌿'
+      } : {
         title: '🌿 ساحة الدار (العام)',
         sub: 'بشارات المواليد والزواج والتخرج وأخبار العائلة الرسمية — تفاعلات فقط بدون تعليقات',
         btn: 'نشر بشارة / خبر',
@@ -782,17 +1220,17 @@ window.DarViews.DarHub = (function () {
           : 'تظهر هنا الأخبار الرسمية والبشارات التي تنشرها الإدارة لجميع العائلة 🌿'
       },
       male: {
-        title: '👨 مجلس الرجال',
-        sub: '🔒 خاص بأبناء وأحفاد الدار فقط — صور الكشتات والجمعات وسوالف العيال',
+        title: '👨 مجلس الرجال (خاص)',
+        sub: '🔒 للخصوصية والسوالف المفتوحة — خاص بأبناء وأحفاد الدار فقط',
         btn: 'نشر بمجلس الرجال',
-        emptyTitle: 'مجلس الرجال بانتظار أول مشاركة!',
+        emptyTitle: memoryFilter !== 'all' ? 'لا توجد منشورات في هذه الفئة هنا' : 'مجلس الرجال بانتظار أول مشاركة!',
         emptySub: 'شارك صورك وفيديوهاتك وسوالفك مع العيال بخصوصية تامة 🔒'
       },
       female: {
-        title: '👩 مجلس البنات والسيدات',
-        sub: '🔒 خاص ببنات وحفيدات الدار فقط — صوركم وتجمعاتكم وسوالفكم بخصوصية',
+        title: '👩 مجلس البنات والسيدات (خاص)',
+        sub: '🔒 للخصوصية والسوالف المفتوحة — خاص ببنات وحفيدات الدار فقط',
         btn: 'نشر بمجلس البنات',
-        emptyTitle: 'مجلس البنات والسيدات بانتظار أول مشاركة!',
+        emptyTitle: memoryFilter !== 'all' ? 'لا توجد منشورات في هذه الفئة هنا' : 'مجلس البنات والسيدات بانتظار أول مشاركة!',
         emptySub: 'شاركي صورك وفيديوهاتك وذكرياتك بكل راحة وخصوصية 🔒'
       }
     }[activeMajlisTab];
@@ -810,7 +1248,30 @@ window.DarViews.DarHub = (function () {
       </div>
     ` : '';
 
+    const catCounts = {};
+    allInTab.forEach(m => {
+      const grp = (KIND_META[m.kind] || KIND_META['ذكريات']).group;
+      catCounts[grp] = (catCounts[grp] || 0) + 1;
+    });
+
+    const catFilterHtml = isV40 ? `
+      <div class="ed-cat-strip no-scrollbar" role="tablist" aria-label="فئات الأخبار والمناسبات">
+        ${EDITORIAL_CATEGORIES.map(c => {
+          const cnt = c.id === 'all' ? allInTab.length : (catCounts[c.id] || 0);
+          return `
+            <button type="button" class="ed-cat-pill ${memoryFilter === c.id ? 'active' : ''}" onclick="DarViews.DarHub.setMemoryFilter('${c.id}')">
+              <span>${c.icon}</span>
+              <span>${c.label}</span>
+              ${cnt > 0 ? `<span class="ed-cat-cnt">(${cnt})</span>` : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    ` : '';
+
     return `
+      ${renderV40PreviewBannerHtml()}
+
       <!-- شريط التبديل بين المجالس المسموحة فقط -->
       <div class="majlis-tabs-bar" role="tablist" aria-label="مجالس وأخبار دار سَرَّة">
         ${tabs.map(t => `
@@ -822,6 +1283,8 @@ window.DarViews.DarHub = (function () {
           </button>
         `).join('')}
       </div>
+
+      ${activeMajlisTab === 'all' ? renderCelebrationHeroHtml() : ''}
 
       <!-- بطاقة تعريف المجلس + زر النشر -->
       <div class="majlis-hero-card tone-${activeMajlisTab}">
@@ -839,6 +1302,7 @@ window.DarViews.DarHub = (function () {
         `}
       </div>
 
+      ${catFilterHtml}
       ${countdownHtml}
 
       ${list.length === 0
@@ -846,7 +1310,9 @@ window.DarViews.DarHub = (function () {
              <div style="font-size:32px;margin-bottom:8px;">${activeMajlisTab === 'female' ? '🌸' : activeMajlisTab === 'male' ? '☕' : '🌿'}</div>
              <p class="font-bold" style="margin:0 0 6px;color:var(--se-navy-900);">${heroMeta.emptyTitle}</p>
              <p class="text-xs text-muted" style="margin:0 0 14px;">${heroMeta.emptySub}</p>
-             ${canPostHere ? `<button type="button" class="btn btn-primary btn-sm" onclick="DarViews.DarHub.openNewMemorySheet('${activeMajlisTab}')">+ ${heroMeta.btn}</button>` : ''}
+             ${memoryFilter !== 'all'
+               ? `<button type="button" class="btn btn-soft btn-sm" onclick="DarViews.DarHub.setMemoryFilter('all')">عرض جميع الفئات</button>`
+               : (canPostHere ? `<button type="button" class="btn btn-primary btn-sm" onclick="DarViews.DarHub.openNewMemorySheet('${activeMajlisTab}')">+ ${heroMeta.btn}</button>` : '')}
            </div>`
         : `<div class="stack-md">${list.map(m => renderMemoryCardHtml(m)).join('')}</div>`}
     `;
@@ -864,6 +1330,65 @@ window.DarViews.DarHub = (function () {
     }
   }
 
+  function getMemoryBlessingsSummary(m) {
+    const reactions = m.reactions || {};
+    const presets = DarState.PRESET_BLESSINGS || [];
+    const active = [];
+    let total = 0;
+    presets.forEach(lbl => {
+      const key = 'b:' + lbl;
+      const list = Array.isArray(reactions[key]) ? reactions[key] : [];
+      if (list.length > 0) {
+        total += list.length;
+        active.push({ key, label: lbl, list });
+      }
+    });
+    return { total, active };
+  }
+
+  function openBlessingsSheet(memoryId) {
+    const raw = (DarState.state.data.memories || []).find(x => String(x.id) === String(memoryId));
+    if (!raw) return;
+    const m = DarState.parseMemory(raw);
+    if (!DarState.canAccessMajlis(m.majlis)) return;
+    const me = DarState.state.currentUser.name;
+    const reactions = m.reactions || {};
+    const presets = DarState.PRESET_BLESSINGS || [];
+
+    DarUI.openSheet({
+      title: '💐 تهاني ودعوات سريعة',
+      subtitle: `${m.title} • اختر دعوة بضغطة زر (بدون تعليقات مفتوحة)`,
+      html: `
+        <div class="stack-md">
+          <div class="stack-sm">
+            ${presets.map(lbl => {
+              const key = 'b:' + lbl;
+              const list = Array.isArray(reactions[key]) ? reactions[key] : [];
+              const mine = list.includes(me);
+              const who = list.slice(0, 4).map(n => DarState.displayName(n)).join('، ') + (list.length > 4 ? ` و${list.length - 4} آخرين` : '');
+              return `
+                <button type="button" class="blessing-pick-btn ${mine ? 'active' : ''}" onclick="DarViews.DarHub.togglePresetBlessing('${m.id}', ${JSON.stringify(key).replace(/"/g, '&quot;')})">
+                  <div style="text-align:right;min-width:0;">
+                    <div>${mine ? '✓ ' : ''}${DarState.esc(lbl)}</div>
+                    ${who ? `<div class="text-xs text-muted" style="font-weight:600;margin-top:2px;">${DarState.esc(who)}</div>` : ''}
+                  </div>
+                  <span class="badge ${mine ? 'badge-gold' : 'badge-navy'}" style="flex-shrink:0;">${list.length || 'إرسال'}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `
+    });
+  }
+
+  async function togglePresetBlessing(memoryId, key) {
+    await DarAPI.toggleMemoryReaction(memoryId, key);
+    DarUI.playSound('point');
+    render();
+    openBlessingsSheet(memoryId);
+  }
+
   function renderMemoryCardHtml(rawM) {
     const m = DarState.parseMemory(rawM);
     const meta = KIND_META[m.kind] || KIND_META['ذكريات'];
@@ -873,8 +1398,10 @@ window.DarViews.DarHub = (function () {
     const comments = m.comments || [];
     const whenText = DarState.formatRelativeAr(m.createdAt) || DarState.formatDateAr(m.eventDate);
     const canComment = DarState.canCommentOnMemory(m);
+    const isV40 = DarState.isNewsV40EnabledForUser ? DarState.isNewsV40EnabledForUser() : false;
     const isStaff = DarState.isStaff();
     const canDel = DarState.canDeleteMemory(m);
+    const blessInfo = (!canComment && isV40) ? getMemoryBlessingsSummary(m) : { total: 0, active: [] };
 
     return `
       <article class="feed-card ${m.pinned ? 'is-pinned' : ''}">
@@ -929,10 +1456,30 @@ window.DarViews.DarHub = (function () {
               ${DarIcons.get('message', 14)}
               <span>التعليقات (${comments.length})</span>
             </button>
+          ` : isV40 ? `
+            <button class="feed-comment-btn" onclick="DarViews.DarHub.openBlessingsSheet('${m.id}')">
+              <span>💐</span>
+              <span>تهنئة سريعة${blessInfo.total ? ` (${blessInfo.total})` : ''}</span>
+            </button>
           ` : `
             <span class="text-xs text-muted" style="font-weight:700;padding:4px 8px;">🌿 تفاعلات فقط</span>
           `}
         </div>
+
+        ${blessInfo.active.length ? `
+          <div class="feed-blessings-strip">
+            ${blessInfo.active.map(b => {
+              const mine = b.list.includes(me);
+              return `
+                <button type="button" class="blessing-chip ${mine ? 'active' : ''}" onclick="DarViews.DarHub.openBlessingsSheet('${m.id}')">
+                  <span>${DarState.esc(b.label)}</span>
+                  <span>(${b.list.length})</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+
         ${buildReactionWhoBarHtml(m, emojis)}
         ${(isStaff || canDel) ? `
           <div class="feed-mod-bar">
@@ -988,6 +1535,7 @@ window.DarViews.DarHub = (function () {
   }
 
   function getMajlisBannerMeta(majlis) {
+    const isV40 = DarState.isNewsV40EnabledForUser ? DarState.isNewsV40EnabledForUser() : false;
     if (majlis === 'male') {
       return {
         tone: 'male',
@@ -1006,9 +1554,11 @@ window.DarViews.DarHub = (function () {
     }
     return {
       tone: 'all',
-      banner: '🌿 ساحة الدار (العام): يظهر لجميع أفراد العائلة — تفاعلات بالإيموجي فقط بدون تعليقات',
+      banner: isV40
+        ? '🌿 ساحة الدار (المشتركة): يظهر لجميع أفراد العائلة — تفاعلات وتهاني سريعة فقط بدون تعليقات مفتوحة'
+        : '🌿 ساحة الدار (العام): يظهر لجميع أفراد العائلة — تفاعلات بالإيموجي فقط بدون تعليقات',
       btn: 'نشر في ساحة الدار للجميع ✓',
-      toast: 'تم النشر في ساحة الدار (العام) وإشعار العائلة ✓'
+      toast: 'تم النشر في ساحة الدار وإشعار العائلة ✓'
     };
   }
 
@@ -1087,7 +1637,7 @@ window.DarViews.DarHub = (function () {
       return;
     }
     if (!DarState.canCommentOnMemory(m)) {
-      DarUI.toast('🌿 ساحة الدار للتفاعلات فقط — التعليقات داخل كل مجلس لحاله');
+      DarUI.toast('🌿 ساحة الدار للتفاعلات والتهاني السريعة فقط — التعليقات المفتوحة داخل كل مجلس لحاله');
       return;
     }
     const comments = m.comments || [];
@@ -1136,8 +1686,10 @@ window.DarViews.DarHub = (function () {
   }
 
   function openNewMemorySheet(forcedMajlis = '') {
+    const isV40 = DarState.isNewsV40EnabledForUser ? DarState.isNewsV40EnabledForUser() : false;
+    const isStaff = DarState.isStaff();
     const postable = [
-      { id: 'all', label: '🌿 ساحة الدار (العام — للجميع)' },
+      { id: 'all', label: '🌿 ساحة الدار (مشتركة للجميع — تهاني بدون دردشة)' },
       { id: 'male', label: '👨 مجلس الرجال (خاص بالرجال)' },
       { id: 'female', label: '👩 مجلس البنات والسيدات (خاص بالبنات)' }
     ].filter(x => DarState.canPostInMajlis(x.id));
@@ -1159,13 +1711,28 @@ window.DarViews.DarHub = (function () {
     pickedMemoryImg = '';
     pickedMemoryVideo = null;
 
+    const kindOptionsHtml = isV40 ? `
+      <option value="فرحة ومناسبة" ${targetMajlis === 'all' ? 'selected' : ''}>🎉 فرحة ومناسبة</option>
+      <option value="فخر وإنجاز">🎓 فخر وإنجاز</option>
+      <option value="لحظات مع الوالدة">💛 لحظات مع الوالدة</option>
+      <option value="رحلات وكشتات" ${targetMajlis !== 'all' ? 'selected' : ''}>🏕️ رحلات وكشتات</option>
+      <option value="أرشيف الذكريات">🕰️ أرشيف الذكريات</option>
+      ${isStaff ? '<option value="إعلانات الدار">📢 إعلانات الدار (للإدارة)</option>' : ''}
+    ` : `
+      <option value="خبر" ${targetMajlis === 'all' ? 'selected' : ''}>📰 خبر جديد</option>
+      <option value="مولود">🍼 بشارة مولود</option>
+      <option value="ذكرى زواج">💍 ذكرى زواج</option>
+      <option value="تخرج">🎓 تخرج / إنجاز</option>
+      <option value="ذكريات" ${targetMajlis !== 'all' ? 'selected' : ''}>📸 ذكريات وجمعة</option>
+    `;
+
     DarUI.openSheet({
       title: targetMajlis === 'all'
-        ? 'نشر بشارة أو خبر في ساحة الدار 🌿'
+        ? 'مشاركة جديدة في ساحة الدار 🌿'
         : targetMajlis === 'female'
           ? 'نشر جديد في مجلس البنات والسيدات 👩'
           : 'نشر جديد في مجلس الرجال 👨',
-      subtitle: 'يدعم الصور والفيديو المباشر بخصوصية كاملة حسب المجلس المختار',
+      subtitle: 'يدعم الصور والفيديو المباشر بخصوصية كاملة حسب اختيارك',
       html: `
         <form onsubmit="DarViews.DarHub.submitMemory(event)" class="stack-md">
           <div id="memMajlisBanner" class="majlis-privacy-banner tone-${bMeta.tone}">
@@ -1174,7 +1741,7 @@ window.DarViews.DarHub = (function () {
 
           ${postable.length > 1 ? `
             <div class="field">
-              <label class="field-label">مكان النشر (المجلس)</label>
+              <label class="field-label">مكان النشر (الخصوصية)</label>
               <select id="memMajlis" class="select" onchange="DarViews.DarHub.onChangeMemMajlis()">
                 ${postable.map(opt => `
                   <option value="${opt.id}" ${opt.id === targetMajlis ? 'selected' : ''}>${opt.label}</option>
@@ -1185,13 +1752,9 @@ window.DarViews.DarHub = (function () {
 
           <div class="grid-2">
             <div class="field">
-              <label class="field-label">التصنيف</label>
+              <label class="field-label">الفئة</label>
               <select id="memKind" class="select">
-                <option value="خبر" ${targetMajlis === 'all' ? 'selected' : ''}>📰 خبر جديد</option>
-                <option value="مولود">🍼 بشارة مولود</option>
-                <option value="ذكرى زواج">💍 ذكرى زواج</option>
-                <option value="تخرج">🎓 تخرج / إنجاز</option>
-                <option value="ذكريات" ${targetMajlis !== 'all' ? 'selected' : ''}>📸 ذكريات وجمعة</option>
+                ${kindOptionsHtml}
               </select>
             </div>
             <div class="field">
@@ -1829,7 +2392,18 @@ window.DarViews.DarHub = (function () {
     shareMomRequestWhatsapp,
     openCommentsSheet,
     openReactionsSheet,
+    openBlessingsSheet,
+    togglePresetBlessing,
     openNewMemorySheet,
+    toggleV40PreviewMode,
+    toggleCelebrationBlessing,
+    openCelebrationGuestbookSheet,
+    submitCelebrationWish,
+    deleteCelebrationWish,
+    openCelebrationEditorSheet,
+    onPickCelImg,
+    resetCelDefaultImg,
+    submitCelebrationConfig,
     togglePinMemory,
     openMoveMemorySheet,
     submitMoveMemory,

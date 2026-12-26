@@ -481,6 +481,13 @@ window.DarApp = (function () {
       return;
     }
 
+    // Live celebration countdown & v40 preview rollout sync
+    if (table === 'app_settings' && row && (row.key === 'مناسبة_مميزة' || row.key === 'وضع_تحديث_الأخبار_v40')) {
+      DarState.state.data.settings[row.key] = row.value;
+      renderAll();
+      return;
+    }
+
     // Immediately apply incoming game_scores so podiums & leaderboards update live with 0ms lag!
     if (table === 'game_scores' && row && row.game_key && row.member_name) {
       if (!Array.isArray(DarState.state.data.games)) DarState.state.data.games = [];
@@ -680,7 +687,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v39');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v40');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);

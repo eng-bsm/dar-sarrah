@@ -463,6 +463,35 @@ window.DarViews.Home = (function () {
           : `<div class="calm-empty-line">✅ لا توجد قطات مفتوحة حالياً — جميع الالتزامات مسددة</div>`}
       </section>
 
+      <!-- 3.5 بطاقة تشويقية لفرحة الدار (تظهر حسب صلاحية الظهور — للأدمن فقط في وضع المعاينة) -->
+      ${(() => {
+        const cel = DarState.getVisibleCelebration ? DarState.getVisibleCelebration() : null;
+        if (!cel) return '';
+        const diffMs = new Date(cel.targetDate || '').getTime() - Date.now();
+        const daysLeft = Number.isFinite(diffMs) ? Math.max(0, Math.floor(diffMs / 86400000)) : 0;
+        const isPreview = cel.visibility === 'admin_only';
+        return `
+          <button class="cel-home-teaser" onclick="DarViews.DarHub.setMajlisTab('all');DarApp.switchTab('news');">
+            <img src="${DarState.esc(cel.imageUrl)}" alt="" class="cel-home-teaser-bg" loading="lazy" />
+            <div class="cel-home-teaser-overlay"></div>
+            <div class="cel-home-teaser-inner">
+              <div style="min-width:0;text-align:right;flex:1;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="cel-mini-badge">${DarState.esc(cel.badge)}</span>
+                  ${isPreview ? '<span class="cel-mini-badge preview">🧪 معاينة الأدمن</span>' : ''}
+                </div>
+                <div class="cel-home-title">${DarState.esc(cel.title)}</div>
+                <div class="cel-home-sub">${cel.dateConfirmed ? DarState.formatDateAr(cel.targetDate) : 'اضغط لاستعراض العدّاد ودفتر التهاني'}</div>
+              </div>
+              <div class="cel-home-days-box">
+                <strong data-cel-cd="days">${daysLeft}</strong>
+                <span>يوم</span>
+              </div>
+            </div>
+          </button>
+        `;
+      })()}
+
       <!-- 4. بوابة هادئة لآخر خبر متاح لك حسب مجلسك -->
       ${latestNews ? `
         <button class="calm-news-strip" onclick="DarViews.DarHub.setMajlisTab('${DarState.esc(latestNews.majlis || 'all')}');DarApp.switchTab('news');">

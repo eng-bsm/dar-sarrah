@@ -209,9 +209,75 @@ window.DarState = (function () {
       });
   }
 
+  const PRESET_BLESSINGS = [
+    'ألف مبروك 💐',
+    'ما شاء الله تبارك الله ✨',
+    'الله يبارك لكم 🤲',
+    'تستاهل كل خير 👏',
+    'بالعافية 💛',
+    'الله يحفظكم 🌿'
+  ];
+
+  const DEFAULT_CELEBRATION = {
+    enabled: true,
+    visibility: 'admin_only', // 'admin_only' | 'all' | 'hidden'
+    badge: 'فرحة دار سَرَّة 💍',
+    title: 'زواج مازن وشوق',
+    subtitle: '﴿وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا﴾',
+    targetDate: '2027-07-26T20:00:00+03:00',
+    dateConfirmed: false,
+    location: '',
+    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v40',
+    blessings: [],
+    guestbook: []
+  };
+
+  function getNewsV40Mode() {
+    const raw = String(getSetting('وضع_تحديث_الأخبار_v40', 'admin_only') || 'admin_only').trim();
+    if (raw === 'live' || raw === 'off' || raw === 'admin_only') return raw;
+    return 'admin_only';
+  }
+
+  function isNewsV40EnabledForUser(user = state.currentUser) {
+    if (!user) return false;
+    const mode = getNewsV40Mode();
+    if (mode === 'live') return true;
+    if (mode === 'admin_only') return isPrimaryAdmin(user);
+    return false;
+  }
+
+  function getCelebrationConfig() {
+    const raw = getSetting('مناسبة_مميزة', '');
+    let parsed = {};
+    if (raw) {
+      try {
+        parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch (e) {
+        parsed = {};
+      }
+    }
+    const merged = Object.assign({}, DEFAULT_CELEBRATION, parsed || {});
+    if (!merged.imageUrl) merged.imageUrl = DEFAULT_CELEBRATION.imageUrl;
+    if (!Array.isArray(merged.blessings)) merged.blessings = [];
+    if (!Array.isArray(merged.guestbook)) merged.guestbook = [];
+    return merged;
+  }
+
+  function getVisibleCelebration(user = state.currentUser) {
+    if (!user) return null;
+    const cfg = getCelebrationConfig();
+    if (!cfg.enabled || cfg.visibility === 'hidden') return null;
+    if (cfg.visibility === 'admin_only') {
+      return isPrimaryAdmin(user) ? cfg : null;
+    }
+    return cfg;
+  }
+
   function canPostInMajlis(majlis, user = state.currentUser) {
     if (!user) return false;
-    if (majlis === 'all') return isStaff(user);
+    if (majlis === 'all') {
+      return isNewsV40EnabledForUser(user) ? true : isStaff(user);
+    }
     if (majlis === 'male' || majlis === 'female') return canAccessMajlis(majlis, user);
     return false;
   }
@@ -219,7 +285,7 @@ window.DarState = (function () {
   function canCommentOnMemory(mem, user = state.currentUser) {
     if (!mem || !user) return false;
     const parsed = parseMemory(mem);
-    // Option A: General Dar space is emoji-reactions only (no mixed comments!)
+    // General Dar space uses emoji + preset blessings only (no mixed open comments!)
     if (parsed.majlis === 'all') return false;
     return canAccessMajlis(parsed.majlis, user);
   }
@@ -1273,6 +1339,12 @@ window.DarState = (function () {
     encodeMemoryBody,
     parseMemory,
     getVisibleMemories,
+    PRESET_BLESSINGS,
+    DEFAULT_CELEBRATION,
+    getNewsV40Mode,
+    isNewsV40EnabledForUser,
+    getCelebrationConfig,
+    getVisibleCelebration,
     canPostInMajlis,
     canCommentOnMemory,
     canDeleteMemory,

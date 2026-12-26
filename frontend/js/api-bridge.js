@@ -1036,6 +1036,124 @@ window.DarAPI = (function () {
     return { ok: true };
   }
 
+  // ================= v40 Preview Mode & Featured Celebration Countdown (فرحة الدار) =================
+  async function readFreshCelebrationFromCloud() {
+    if (isSupabase()) {
+      try {
+        const { data } = await sbClient.from('app_settings').select('value').eq('key', 'مناسبة_مميزة').maybeSingle();
+        if (data && data.value) {
+          DarState.state.data.settings['مناسبة_مميزة'] = data.value;
+        }
+      } catch (e) {}
+    }
+    return DarState.getCelebrationConfig();
+  }
+
+  async function persistCelebrationObject(obj) {
+    const val = JSON.stringify(obj);
+    DarState.state.data.settings['مناسبة_مميزة'] = val;
+    if (isSupabase()) {
+      const { error } = await sbClient.from('app_settings').upsert({
+        key: 'مناسبة_مميزة',
+        value: val,
+        updated_at: new Date().toISOString()
+      });
+      if (error) throw new Error(error.message);
+      return obj;
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.localSettings = Object.assign({}, extra.localSettings || {}, { 'مناسبة_مميزة': val });
+    DarState.saveExtraLocal(extra);
+    return obj;
+  }
+
+  async function setNewsV40Mode(mode) {
+    if (!DarState.isPrimaryAdmin()) throw new Error('تبديل وضع التحديث مخصص لبسّام (الأدمن الرئيسي) فقط');
+    const cleanMode = ['admin_only', 'live', 'off'].includes(mode) ? mode : 'admin_only';
+    await saveSettings({ 'وضع_تحديث_الأخبار_v40': cleanMode });
+    // Keep celebration visibility in sync when toggling preview vs live
+    const cel = await readFreshCelebrationFromCloud();
+    if (cleanMode === 'live' && cel.visibility === 'admin_only') {
+      cel.visibility = 'all';
+      await persistCelebrationObject(cel);
+    } else if (cleanMode === 'admin_only' && cel.visibility === 'all') {
+      cel.visibility = 'admin_only';
+      await persistCelebrationObject(cel);
+    }
+    return { ok: true, mode: cleanMode };
+  }
+
+  async function saveCelebrationConfig(patch = {}) {
+    if (!DarState.isStaff()) throw new Error('تعديل بطاقة المناسبة المميزة مخصص للأدمن والمشرفين فقط');
+    const cur = await readFreshCelebrationFromCloud();
+    let imageUrl = patch.imageUrl !== undefined ? patch.imageUrl : cur.imageUrl;
+    if (patch.imageDataUrl) {
+      try {
+        imageUrl = await uploadMedia(patch.imageDataUrl, 'celebrations');
+      } catch (e) {
+        imageUrl = patch.imageDataUrl;
+      }
+    }
+    const next = Object.assign({}, cur, {
+      enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : cur.enabled,
+      visibility: ['admin_only', 'all', 'hidden'].includes(patch.visibility) ? patch.visibility : cur.visibility,
+      badge: patch.badge !== undefined ? String(patch.badge).trim() || cur.badge : cur.badge,
+      title: patch.title !== undefined ? String(patch.title).trim() || cur.title : cur.title,
+      subtitle: patch.subtitle !== undefined ? String(patch.subtitle).trim() : cur.subtitle,
+      targetDate: patch.targetDate !== undefined ? String(patch.targetDate).trim() : cur.targetDate,
+      dateConfirmed: patch.dateConfirmed !== undefined ? Boolean(patch.dateConfirmed) : cur.dateConfirmed,
+      location: patch.location !== undefined ? String(patch.location).trim() : cur.location,
+      imageUrl: imageUrl || DarState.DEFAULT_CELEBRATION.imageUrl
+    });
+    await persistCelebrationObject(next);
+    return next;
+  }
+
+  async function toggleCelebrationBlessing() {
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    if (!me) throw new Error('يرجى تسجيل الدخول أولاً');
+    const cur = await readFreshCelebrationFromCloud();
+    const list = Array.isArray(cur.blessings) ? cur.blessings.slice() : [];
+    const idx = list.indexOf(me);
+    const added = idx === -1;
+    if (added) list.push(me);
+    else list.splice(idx, 1);
+    cur.blessings = list;
+    await persistCelebrationObject(cur);
+    return { added, count: list.length, blessings: list };
+  }
+
+  async function addCelebrationWish(text) {
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const clean = String(text || '').trim();
+    if (!me || !clean) throw new Error('اكتب دعوة أو تهنئة أولاً');
+    const cur = await readFreshCelebrationFromCloud();
+    const book = Array.isArray(cur.guestbook) ? cur.guestbook.slice() : [];
+    book.unshift({
+      id: 'w_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      author: me,
+      text: clean.slice(0, 260),
+      at: new Date().toISOString()
+    });
+    cur.guestbook = book.slice(0, 150);
+    await persistCelebrationObject(cur);
+    return cur.guestbook;
+  }
+
+  async function deleteCelebrationWish(wishId) {
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const cur = await readFreshCelebrationFromCloud();
+    const book = Array.isArray(cur.guestbook) ? cur.guestbook : [];
+    const target = book.find(w => w.id === wishId);
+    if (!target) return book;
+    if (!DarState.isStaff() && target.author !== me) {
+      throw new Error('لا تملك صلاحية حذف هذه التهنئة');
+    }
+    cur.guestbook = book.filter(w => w.id !== wishId);
+    await persistCelebrationObject(cur);
+    return cur.guestbook;
+  }
+
   // ================= Gatherings & Hospitality (الجمعة القادمة والضيافة) =================
   async function updateGathering(gatheringId, patch) {
     if (isSupabase()) {
@@ -2134,6 +2252,11 @@ window.DarAPI = (function () {
     addMemoryComment,
     updateMemoryMeta,
     deleteMemory,
+    setNewsV40Mode,
+    saveCelebrationConfig,
+    toggleCelebrationBlessing,
+    addCelebrationWish,
+    deleteCelebrationWish,
     updateGathering,
     createGathering,
     votePoll,

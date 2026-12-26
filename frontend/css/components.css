@@ -3999,3 +3999,343 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   background: #F8FAFC;
   border-color: #E2E8F0;
 }
+
+/* ================= Royal Celebration Countdown & v40 Editorial Feed ================= */
+.v40-preview-banner {
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, #FFFBEB, #FEF3C7);
+  border: 1.5px solid #F59E0B;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v40-preview-banner.is-live {
+  background: linear-gradient(135deg, #ECFDF5, #D1FAE5);
+  border-color: #10B981;
+}
+
+.cel-hero-card {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  min-height: 280px;
+  background: #001B4E;
+  color: #FFFFFF;
+  box-shadow: 0 16px 36px -14px rgba(0, 27, 78, 0.55);
+  border: 1.5px solid rgba(245, 208, 122, 0.45);
+}
+.cel-hero-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  z-index: 0;
+}
+.cel-hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 18, 54, 0.25) 0%, rgba(0, 22, 66, 0.62) 48%, rgba(0, 15, 48, 0.92) 100%);
+  z-index: 1;
+}
+.cel-hero-content {
+  position: relative;
+  z-index: 2;
+  padding: 16px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+.cel-hero-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cel-royal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(245, 208, 122, 0.2);
+  border: 1px solid rgba(245, 208, 122, 0.55);
+  color: #FDE68A;
+  font-size: 11.5px;
+  font-weight: 800;
+  backdrop-filter: blur(8px);
+}
+.cel-edit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+.cel-hero-title {
+  margin: 46px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  color: #FFFFFF;
+  text-shadow: 0 2px 12px rgba(0, 10, 35, 0.65);
+}
+.cel-hero-verse {
+  margin: 0;
+  font-size: 12.5px;
+  color: #FDE68A;
+  line-height: 1.65;
+  max-width: 92%;
+  text-shadow: 0 1px 8px rgba(0, 10, 35, 0.6);
+}
+.cel-meta-line {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.86);
+  font-weight: 700;
+}
+
+.cel-countdown-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+}
+.cel-cd-box {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(245, 208, 122, 0.35);
+  border-radius: 14px;
+  padding: 10px 4px 8px;
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.cel-cd-num {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #FFFFFF;
+  font-variant-numeric: tabular-nums;
+}
+.cel-cd-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #FDE68A;
+}
+
+.cel-actions-row {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.cel-action-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 10px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  border: 1px solid rgba(245, 208, 122, 0.45);
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  backdrop-filter: blur(8px);
+  transition: transform 140ms ease, background 140ms ease;
+}
+.cel-action-btn:active { transform: scale(0.97); }
+.cel-action-btn.blessed {
+  background: linear-gradient(135deg, #D97706, #F59E0B);
+  border-color: #FDE68A;
+  color: #FFFFFF;
+}
+.cel-action-btn.book {
+  background: #FFFFFF;
+  color: #001F5E;
+  border-color: #FFFFFF;
+}
+
+/* Home compact teaser for wedding countdown */
+.cel-home-teaser {
+  position: relative;
+  width: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1.5px solid rgba(245, 208, 122, 0.55);
+  background: #001B4E;
+  color: #FFFFFF;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -14px rgba(0, 27, 78, 0.5);
+}
+.cel-home-teaser-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+.cel-home-teaser-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(0, 18, 54, 0.92) 0%, rgba(0, 22, 66, 0.72) 55%, rgba(0, 18, 54, 0.88) 100%);
+}
+.cel-home-teaser-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+}
+.cel-mini-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 208, 122, 0.22);
+  border: 1px solid rgba(245, 208, 122, 0.5);
+  color: #FDE68A;
+}
+.cel-mini-badge.preview {
+  background: rgba(245, 158, 11, 0.28);
+  color: #FEF3C7;
+}
+.cel-home-title {
+  margin-top: 4px;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+.cel-home-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+}
+.cel-home-days-box {
+  flex-shrink: 0;
+  min-width: 60px;
+  padding: 7px 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(245, 208, 122, 0.45);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cel-home-days-box strong {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #FDE68A;
+}
+.cel-home-days-box span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+/* 6-Category Editorial Filter Strip */
+.ed-cat-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+  -webkit-overflow-scrolling: touch;
+}
+.ed-cat-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-subtle);
+  background: #FFFFFF;
+  color: var(--se-navy-900);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+.ed-cat-pill.active {
+  background: var(--se-navy-900);
+  border-color: var(--se-navy-900);
+  color: #FFFFFF;
+}
+.ed-cat-cnt {
+  font-size: 10.5px;
+  opacity: 0.78;
+}
+
+/* Preset Blessings Row in General Space (No open mixed banter) */
+.feed-blessings-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 10px;
+}
+.blessing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  color: var(--se-navy-900);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.blessing-chip.active {
+  background: #FFFBEB;
+  border-color: #F59E0B;
+  color: #92400E;
+}
+.blessing-pick-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-subtle);
+  background: #FFFFFF;
+  color: var(--se-navy-900);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.blessing-pick-btn.active {
+  background: #FFFBEB;
+  border-color: #F59E0B;
+  color: #92400E;
+}
+
+.feed-card-accent.kind-mom { background: linear-gradient(90deg, #F59E0B, #FBBF24); }
+.feed-card-accent.kind-trip { background: linear-gradient(90deg, #059669, #34D399); }
+
