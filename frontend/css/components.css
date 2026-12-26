@@ -1957,7 +1957,9 @@ body.mom-mode {
 }
 
 body.mom-mode .app-header {
-  padding: 12px 14px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+  min-height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
+  height: auto;
 }
 
 body.mom-mode .header-title {

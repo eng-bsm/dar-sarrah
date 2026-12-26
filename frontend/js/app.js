@@ -721,7 +721,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v44');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v45');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -973,9 +973,9 @@ window.DarApp = (function () {
           <div class="card card-compact stack-sm" style="background:#EFF6FF;border-color:#93C5FD;font-size:14px;line-height:1.85;">
             <strong style="color:var(--se-navy-900);">🍎 خطوات التثبيت على الآيفون (iPhone):</strong>
             <div><strong>1.</strong> تأكد أن الرابط مفتوح في متصفح <strong>سفاري (Safari 🧭)</strong> — <em>وليس داخل الواتساب أو Chrome</em>.</div>
-            <div><strong>2.</strong> اضغط زر <strong>المشاركة (⬆️ المربع اللي فيه سهم للأعلى)</strong> بأسفل الشاشة في الوسط.</div>
+            <div><strong>2.</strong> اضغط على <strong>الـ 3 شرطات (≡)</strong> بجانب اسم الموقع أسفل الشاشة ثم اختر <strong>«مشاركة» (⬆️)</strong> <em>(أو زر المشاركة ⬆️ مباشرة في الإصدارات الأقدم)</em>.</div>
             <div><strong>3.</strong> اسحب القائمة للأعلى واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong>.</div>
-            <div><strong>4.</strong> اضغط <strong>«إضافة» (Add)</strong> بالأعلى — وستظهر أيقونة <strong>دار سَرَّة</strong> مثل التطبيقات تماماً!</div>
+            <div><strong>4.</strong> تأكد أن خيار <strong>«فتح كتطبيق ويب»</strong> مفعّل (أخضر ✅) ثم اضغط <strong>«إضافة» (Add)</strong> بالأعلى!</div>
             ${!iosInfo.inApp ? `
               <button type="button" class="btn btn-soft btn-block btn-xs" style="margin-top:4px;" onclick="DarUI.copy(${escapedUrl}, 'تم نسخ رابط دار سَرَّة ✓')">
                 📋 نسخ الرابط الرسمي

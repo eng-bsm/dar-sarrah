@@ -236,7 +236,7 @@ window.DarState = (function () {
     targetDate: '2027-07-26T20:00:00+03:00',
     dateConfirmed: false,
     location: '',
-    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v44',
+    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v45',
     portraitUrl: '',
     portraitLabel: '👑 العريس مازن',
     portraitStyle: 'medallion', // 'medallion' | 'side'

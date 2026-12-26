@@ -36,7 +36,7 @@ body {
 
 .auth-hero-band {
   position: relative;
-  padding: 36px 24px 86px;
+  padding: calc(36px + env(safe-area-inset-top, 0px)) 24px 86px;
   background: var(--se-grad-hero);
   color: #FFFFFF;
   text-align: center;
@@ -172,8 +172,9 @@ body {
   position: sticky;
   top: 0;
   z-index: 40;
-  height: var(--header-h);
-  padding: 0 12px;
+  min-height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
+  height: auto;
+  padding: env(safe-area-inset-top, 0px) 12px 0;
   gap: 8px;
   display: flex;
   align-items: center;

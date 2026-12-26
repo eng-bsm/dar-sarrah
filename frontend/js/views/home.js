@@ -105,17 +105,13 @@ window.DarViews.Home = (function () {
   }
 
   function renderMomSeniorHome(user, openMomReqs) {
-    const isXl = document.body.classList.contains('mom-xl');
     const momFirst = DarState.isMomAccount(user) ? DarState.displayName(user.name) : 'سَرَّة';
 
     return `
       <!-- 1. البطاقة الترحيبية الهادئة + الزر العملاق الأول -->
       <section class="hero-wallet mom-senior-hero">
-        <div class="row-between" style="position:relative;z-index:2;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <div class="row-between" style="position:relative;z-index:2;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
           <span class="badge badge-royal" style="font-size:15px;padding:6px 14px;font-weight:800;">👑 سيدة الدار</span>
-          <button type="button" class="mom-font-toggle-btn" data-mom-assist="font_xl" onclick="DarApp.toggleMomFontScale()">
-            ${isXl ? 'أ خط عادي' : 'أ+ كبّري الخط'}
-          </button>
         </div>
 
         <h2 class="mom-hero-greeting">حياكِ الله يا أمي ${DarState.esc(momFirst)} 💛</h2>
