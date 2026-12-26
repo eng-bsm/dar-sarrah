@@ -719,6 +719,9 @@ window.DarViews.DarHub = (function () {
               </button>
             </div>
             <textarea id="momVoiceMsgText" class="textarea" style="font-size:21px;min-height:80px;line-height:1.55;color:#001233;border-width:2px;" placeholder="مثال: صباح الخير يا عيالي، الله يحفظكم..."></textarea>
+            <div id="momDictateHint" class="hidden" style="margin-top:6px;padding:10px 12px;border-radius:14px;background:#EFF6FF;border:1.5px solid #93C5FD;color:#001F5E;font-size:15px;font-weight:800;line-height:1.55;">
+              💡 في الآيفون: اضغطي علامة المايك <strong>(🎙️)</strong> أسفل يمين الكيبورد وتكلمي ليكتب كلامكِ فوراً — أو اضغطي الزر الأزرق فوق لتسجيل صوتكِ الحقيقي!
+            </div>
           </div>
 
           <button type="submit" id="momVoiceSubmitBtn" class="btn btn-success btn-block" style="padding:20px;font-size:22px;font-weight:800;border-radius:18px;min-height:66px;">

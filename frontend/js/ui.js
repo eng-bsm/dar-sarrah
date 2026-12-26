@@ -50,6 +50,7 @@ window.DarUI = (function () {
       DarViews.DarHub.stopInlineRecorder(true);
     }
     resetAudioRecorder();
+    stopSpeech();
     if (window.DarApp && DarApp.onSheetClosed) DarApp.onSheetClosed();
   }
 
@@ -150,48 +151,107 @@ window.DarUI = (function () {
     }
   }
 
-  function toggleSpeech(inputId, btnId) {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      toast('المتصفح لا يدعم الإملاء الصوتي المباشر، استخدم مايك الكيبورد');
-      return;
+  let speechWatchdog = null;
+  let speechBtnRef = null;
+
+  function stopSpeech() {
+    clearTimeout(speechWatchdog);
+    speechWatchdog = null;
+    if (activeRecognition) {
+      try { activeRecognition.onend = null; activeRecognition.onerror = null; activeRecognition.stop(); } catch (e) {}
+      activeRecognition = null;
     }
+    if (speechBtnRef) {
+      speechBtnRef.classList.remove('mic-pulse');
+      speechBtnRef = null;
+    }
+  }
+
+  function isIosStandalonePwa() {
+    const ua = navigator.userAgent || '';
+    const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = Boolean(window.navigator.standalone) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    return isIos && standalone;
+  }
+
+  function toggleSpeech(inputId, btnId) {
     const btn = document.getElementById(btnId);
     const input = document.getElementById(inputId);
     if (!input) return;
 
-    if (activeRecognition) {
-      activeRecognition.stop();
-      activeRecognition = null;
-      if (btn) btn.classList.remove('mic-pulse');
+    // Apple iOS Standalone PWAs expose webkitSpeechRecognition but silently hang without firing events!
+    // Focus the input so iOS opens the native keyboard with its built-in Apple Dictation mic (🎙️) instead.
+    if (isIosStandalonePwa()) {
+      stopSpeech();
+      input.focus();
+      const hintEl = document.getElementById('momDictateHint');
+      if (hintEl) hintEl.classList.remove('hidden');
+      toast('🎙️ اضغطي علامة المايك أسفل يمين الكيبورد وتكلمي ليكتب كلامكِ فوراً!');
       return;
     }
 
-    const rec = new SpeechRec();
-    rec.lang = 'ar-SA';
-    rec.interimResults = true;
-    rec.continuous = false;
-    activeRecognition = rec;
-    const base = input.value ? input.value.trim() + ' ' : '';
-    if (btn) btn.classList.add('mic-pulse');
-    toast('تحدث الآن...');
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      input.focus();
+      toast('استخدمي مايك الكيبورد أسفل الشاشة للإملاء الصوتي 🎙️');
+      return;
+    }
 
-    rec.onresult = (ev) => {
-      let interim = '';
-      let finalStr = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const piece = ev.results[i][0].transcript;
-        if (ev.results[i].isFinal) finalStr += piece;
-        else interim += piece;
-      }
-      input.value = (base + finalStr + interim).trim();
-    };
-    rec.onerror = () => toast('تعذر التقاط الصوت، جرّب مرة أخرى');
-    rec.onend = () => {
-      activeRecognition = null;
-      if (btn) btn.classList.remove('mic-pulse');
-    };
-    rec.start();
+    if (activeRecognition) {
+      stopSpeech();
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'ar-SA';
+      rec.interimResults = true;
+      rec.continuous = false;
+      activeRecognition = rec;
+      speechBtnRef = btn;
+      const base = input.value ? input.value.trim() + ' ' : '';
+      let gotAnyResult = false;
+      if (btn) btn.classList.add('mic-pulse');
+      toast('تكلمي الآن...');
+
+      // Safety watchdog: never allow the mic button to stay stuck red if browser stalls
+      clearTimeout(speechWatchdog);
+      speechWatchdog = setTimeout(() => {
+        if (!gotAnyResult && activeRecognition === rec) {
+          stopSpeech();
+          input.focus();
+          const hintEl = document.getElementById('momDictateHint');
+          if (hintEl) hintEl.classList.remove('hidden');
+          toast('🎙️ اضغطي مايك الكيبورد أسفل الشاشة للكتابة بالصوت أو استخدمي الزر الأزرق للتسجيل');
+        }
+      }, 6500);
+
+      rec.onresult = (ev) => {
+        gotAnyResult = true;
+        clearTimeout(speechWatchdog);
+        let interim = '';
+        let finalStr = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const piece = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) finalStr += piece;
+          else interim += piece;
+        }
+        input.value = (base + finalStr + interim).trim();
+      };
+      rec.onerror = () => {
+        stopSpeech();
+        input.focus();
+        toast('استخدمي مايك الكيبورد أسفل الشاشة أو الزر الأزرق للتسجيل الصوتي 🎙️');
+      };
+      rec.onend = () => {
+        stopSpeech();
+      };
+      rec.start();
+    } catch (e) {
+      stopSpeech();
+      input.focus();
+      toast('استخدمي مايك الكيبورد أسفل الشاشة للكتابة بالصوت 🎙️');
+    }
   }
 
   // ================= iOS-Safari-Safe Voice Note Recorder =================
