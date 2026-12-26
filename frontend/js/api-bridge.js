@@ -982,21 +982,33 @@ window.DarAPI = (function () {
   }
 
   // ================= Memories & Celebrations (مجالس وأخبار الدار) =================
-  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl, mediaFile = null, audioFile = null, majlis = 'all' }) {
+  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl, mediaFile = null, audioFile = null, audioDuration = 0, majlis = 'all' }) {
     const cleanMajlis = ['all', 'male', 'female'].includes(majlis) ? majlis : 'all';
     if (!DarState.canPostInMajlis(cleanMajlis)) {
       throw new Error(cleanMajlis === 'all' ? 'النشر في ساحة الدار (العام) مخصص للأدمن والمشرفين فقط' : 'لا تملك صلاحية النشر في هذا المجلس');
     }
     const authorName = DarState.state.currentUser.name;
     let imageUrl = '';
-    if (audioFile) {
-      imageUrl = await uploadAudioFile(audioFile, 'memories', 'mom_voice');
-    } else if (mediaFile) {
+    let extraAudioUrl = '';
+    if (mediaFile) {
       imageUrl = await uploadMediaFile(mediaFile, 'memories', 'memory');
     } else if (imageDataUrl) {
       imageUrl = await uploadMedia(imageDataUrl, 'memories', 'memory.jpg');
     }
-    const encodedBody = DarState.encodeMemoryBody(body || '', { majlis: cleanMajlis, pinned: false });
+    if (audioFile) {
+      const uploadedAudio = await uploadAudioFile(audioFile, 'memories', 'mom_voice');
+      if (!imageUrl) {
+        imageUrl = uploadedAudio;
+      } else {
+        extraAudioUrl = uploadedAudio;
+      }
+    }
+    const encodedBody = DarState.encodeMemoryBody(body || '', {
+      majlis: cleanMajlis,
+      pinned: false,
+      audioUrl: extraAudioUrl,
+      audioDuration: extraAudioUrl ? Number(audioDuration || 0) : 0
+    });
     if (isSupabase()) {
       const { error } = await sbClient.from('memories').insert({
         kind, title, body: encodedBody, event_date: eventDate, is_annual: Boolean(isAnnual), image_url: imageUrl, author_name: authorName
@@ -1075,7 +1087,12 @@ window.DarAPI = (function () {
     if (!mem) throw new Error('المنشور غير موجود');
     const nextMajlis = ['all', 'male', 'female'].includes(majlis) ? majlis : mem.majlis;
     const nextPinned = pinned !== undefined ? Boolean(pinned) : Boolean(mem.pinned);
-    const encodedBody = DarState.encodeMemoryBody(mem.body || '', { majlis: nextMajlis, pinned: nextPinned });
+    const encodedBody = DarState.encodeMemoryBody(mem.body || '', {
+      majlis: nextMajlis,
+      pinned: nextPinned,
+      audioUrl: mem.audioUrl || '',
+      audioDuration: Number(mem.audioDuration || 0)
+    });
     if (isSupabase()) {
       const { error } = await sbClient.from('memories').update({ body: encodedBody }).eq('id', memoryId);
       if (error) throw new Error(error.message);

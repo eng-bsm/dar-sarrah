@@ -12,6 +12,9 @@ window.DarViews.DarHub = (function () {
   let pickedMemoryImg = '';
   let pickedMemoryVideo = null;
   let pickedMomProofVideo = null;
+  let pickedMomShareImg = '';
+  let lastMomHtml = '';
+  let lastNewsHtml = '';
   let momDraftKind = 'خفيف';
   let momDraftHours = 24;
   let momCustomMode = false;
@@ -111,13 +114,35 @@ window.DarViews.DarHub = (function () {
     render();
   }
 
+  function hasPlayingMediaIn(container) {
+    if (!container) return false;
+    const media = container.querySelectorAll('audio, video');
+    for (let i = 0; i < media.length; i++) {
+      if (!media[i].paused && !media[i].ended) return true;
+    }
+    return false;
+  }
+
   function render() {
     if (!DarState.state.currentUser) return;
+    const isMomView = DarState.isMomViewMode && DarState.isMomViewMode();
     const momEl = document.getElementById('view-mom');
-    if (momEl) momEl.innerHTML = renderMomRequests();
+    if (momEl && !isMomView) {
+      const nextMomHtml = renderMomRequests();
+      if (nextMomHtml !== lastMomHtml && !hasPlayingMediaIn(momEl)) {
+        lastMomHtml = nextMomHtml;
+        momEl.innerHTML = nextMomHtml;
+      }
+    }
     const newsEl = document.getElementById('view-news');
-    if (newsEl) newsEl.innerHTML = renderMemories();
-    if (DarState.getVisibleCelebrations && DarState.getVisibleCelebrations().length > 0) {
+    if (newsEl) {
+      const nextNewsHtml = renderMemories();
+      if (nextNewsHtml !== lastNewsHtml && !hasPlayingMediaIn(newsEl)) {
+        lastNewsHtml = nextNewsHtml;
+        newsEl.innerHTML = nextNewsHtml;
+      }
+    }
+    if (!isMomView && DarState.getVisibleCelebrations && DarState.getVisibleCelebrations().length > 0) {
       ensureCelebrationTicker();
       tickCelebrationCountdowns();
     }
@@ -618,17 +643,77 @@ window.DarViews.DarHub = (function () {
     }
   }
 
+  async function onPickMomSharePhoto(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    try {
+      DarUI.toast('جاري تجهيز الصورة...');
+      pickedMomShareImg = await DarState.compressImage(file, 1100, 0.82);
+      const wrap = document.getElementById('momSharePhotoPreview');
+      if (wrap) {
+        wrap.innerHTML = `
+          <div class="mom-photo-preview-box">
+            <img src="${pickedMomShareImg}" alt="معاينة الصورة" />
+            <button type="button" class="btn btn-danger-soft btn-block btn-sm" onclick="DarViews.DarHub.clearMomSharePhoto()">
+              ✕ إزالة الصورة واختيار غيرها
+            </button>
+          </div>
+        `;
+        wrap.classList.remove('hidden');
+      }
+      DarUI.playSound('point');
+      DarUI.toast('✅ تم تجهيز الصورة يا أمي — اضغطي الأخضر للإرسال 💛');
+    } catch (err) {
+      DarUI.toast('تعذر قراءة الصورة، جرّبي صورة أخرى');
+    }
+  }
+
+  function clearMomSharePhoto() {
+    pickedMomShareImg = '';
+    const inp = document.getElementById('momSharePhotoInput');
+    if (inp) inp.value = '';
+    const wrap = document.getElementById('momSharePhotoPreview');
+    if (wrap) { wrap.innerHTML = ''; wrap.classList.add('hidden'); }
+  }
+
   function openMomVoiceMessageSheet() {
     DarUI.resetAudioRecorder();
+    pickedMomShareImg = '';
     DarUI.openSheet({
-      title: '🎤 رسالة صوتية لعيالكِ',
-      subtitle: 'سجّلي سلام أو دعوة وتوصل في أخبار العائلة للجميع 👑',
-      html: renderMomSimpleVoiceForm({
-        onsubmitFn: 'DarViews.DarHub.submitMomVoiceMessage(event)',
-        textPlaceholder: 'مثال: صباح الخير يا عيالي الله يحفظكم... (اختياري)',
-        submitLabel: '✅ أرسلي رسالتكِ لكل العائلة',
-        inputId: 'momVoiceMsgText'
-      })
+      title: '🎤📸 أرسلي صوت أو صورة لعيالكِ',
+      subtitle: 'سجّلي صوتكِ أو اختاري صورة من جوالكِ (أو الاثنين سوا!) 💛',
+      html: `
+        <form onsubmit="DarViews.DarHub.submitMomVoiceMessage(event)" class="stack-md">
+          <!-- خيار 1: تسجيل صوتي -->
+          <button type="button" id="momVoiceRecBtn" class="mom-rec-hero-btn" onclick="DarViews.DarHub.toggleMomVoiceRec()">
+            <span class="mom-rec-emoji">🎙️</span>
+            <span class="mom-rec-main">اضغطي هنا وتكلمي بصوتكِ</span>
+          </button>
+
+          <div id="momVoiceRecPreview" class="hidden"></div>
+
+          <!-- خيار 2: اختيار صورة من الجوال -->
+          <label class="mom-photo-pick-btn">
+            <input type="file" id="momSharePhotoInput" accept="image/*" class="hidden" onchange="DarViews.DarHub.onPickMomSharePhoto(this)" />
+            <span style="font-size:32px;line-height:1;">📸</span>
+            <span style="text-align:right;flex:1;">
+              <strong style="display:block;font-size:20px;color:#78350F;">أو اختاري صورة من جوالكِ</strong>
+              <span style="display:block;font-size:14.5px;font-weight:700;color:#92400E;margin-top:2px;">صورة من الألبوم أو الكاميرا مباشرة</span>
+            </span>
+          </label>
+
+          <div id="momSharePhotoPreview" class="hidden"></div>
+
+          <div class="field">
+            <label class="field-label" style="font-size:18px;color:#001233;font-weight:800;">أو اكتبي كلمة (اختياري):</label>
+            <textarea id="momVoiceMsgText" class="textarea" style="font-size:21px;min-height:80px;line-height:1.55;color:#001233;border-width:2px;" placeholder="مثال: صباح الخير يا عيالي الله يحفظكم..."></textarea>
+          </div>
+
+          <button type="submit" id="momVoiceSubmitBtn" class="btn btn-success btn-block" style="padding:20px;font-size:22px;font-weight:800;border-radius:18px;min-height:66px;">
+            ✅ أرسلي الآن لكل العائلة
+          </button>
+        </form>
+      `
     });
   }
 
@@ -640,29 +725,41 @@ window.DarViews.DarHub = (function () {
       return;
     }
     const text = (document.getElementById('momVoiceMsgText')?.value || '').trim();
-    if (!rec.file && !text) {
-      DarUI.toast('اضغطي الزر الأزرق وسجّلي صوتكِ أو اكتبي كلمة يا أمي 💛');
+    const hasPhoto = Boolean(pickedMomShareImg);
+    const hasAudio = Boolean(rec.file);
+    if (!hasAudio && !hasPhoto && !text) {
+      DarUI.toast('سجّلي صوتكِ أو اختاري صورة من جوالكِ أولاً يا أمي 💛');
       return;
     }
     const btn = document.getElementById('momVoiceSubmitBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'جاري إرسال صوتكِ للعائلة...'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'جاري الإرسال لكل العائلة...'; }
     try {
+      const kind = hasAudio ? 'صوت الوالدة' : 'لحظات مع الوالدة';
+      const fallbackTitle = hasPhoto && hasAudio
+        ? 'صورة ورسالة صوتية من الوالدة سَرَّة 👑💛'
+        : hasPhoto
+          ? 'صورة من الوالدة سَرَّة 👑💛'
+          : 'رسالة صوتية من الوالدة سَرَّة 👑💛';
+
       await DarAPI.addMemory({
-        kind: 'صوت الوالدة',
-        title: text ? text.slice(0, 80) : 'رسالة صوتية من الوالدة سَرَّة 👑💛',
+        kind,
+        title: text ? text.slice(0, 80) : fallbackTitle,
         body: text,
         eventDate: new Date().toISOString().slice(0, 10),
         isAnnual: false,
+        imageDataUrl: pickedMomShareImg || '',
         audioFile: rec.file || null,
+        audioDuration: rec.seconds || 0,
         majlis: 'all'
       });
+      pickedMomShareImg = '';
       DarUI.closeSheet();
       DarUI.playSound('fanfare');
-      DarUI.toast('👑 تم إرسال رسالتكِ الصوتية لجميع العائلة 💛');
+      DarUI.toast(hasPhoto && !hasAudio ? '👑 تم إرسال صورتكِ لجميع العائلة 💛' : '👑 تم إرسال مشاركتكِ لجميع العائلة 💛');
       await DarApp.refreshData(false);
     } catch (err) {
-      DarUI.toast(err.message || 'تعذر إرسال الرسالة الصوتية');
-      if (btn) { btn.disabled = false; btn.textContent = '✅ أرسلي رسالتكِ لكل العائلة'; }
+      DarUI.toast(err.message || 'تعذر إرسال المشاركة');
+      if (btn) { btn.disabled = false; btn.textContent = '✅ أرسلي الآن لكل العائلة'; }
     }
   }
 
@@ -1902,12 +1999,12 @@ window.DarViews.DarHub = (function () {
 
     return `
       <div class="stack-md">
-        <!-- 1. زر عملاق ذهبي لإرسال رسالة صوتية من الوالدة للعائلة -->
+        <!-- 1. زر عملاق ذهبي لإرسال صوت أو صورة من الوالدة للعائلة -->
         <button type="button" class="mom-voice-msg-cta" data-mom-assist="voice_msg" onclick="DarViews.DarHub.openMomVoiceMessageSheet()">
           <span class="mom-voice-msg-ico">🎤</span>
           <span style="text-align:right;flex:1;min-width:0;">
-            <strong class="mom-voice-msg-title">أرسلي رسالة صوتية لعيالكِ</strong>
-            <span class="mom-voice-msg-sub">سجّلي دعوة أو سلام يسمعونه كلهم 💛</span>
+            <strong class="mom-voice-msg-title">أرسلي صوت أو صورة لعيالكِ 📸</strong>
+            <span class="mom-voice-msg-sub">سجّلي صوتكِ أو اختاري صورة من جوالكِ للكل 💛</span>
           </span>
         </button>
 
@@ -1960,6 +2057,13 @@ window.DarViews.DarHub = (function () {
               ${m.imageUrl ? `
                 <div class="mom-news-media">
                   ${DarState.renderMediaHtml(m.imageUrl, m.title, 'mom-news-photo')}
+                </div>
+              ` : ''}
+
+              ${m.audioUrl ? `
+                <div class="mom-audio-box">
+                  <div class="mom-audio-label"><span>🔊 صوت الوالدة المرفق مع الصورة</span>${m.audioDuration ? `<span>0:${String(m.audioDuration).padStart(2, '0')}</span>` : ''}</div>
+                  <audio class="feed-audio" src="${DarState.esc(m.audioUrl)}" controls playsinline preload="metadata"></audio>
                 </div>
               ` : ''}
 
@@ -2270,6 +2374,18 @@ window.DarViews.DarHub = (function () {
         ${m.imageUrl ? `
           <div class="feed-photo-wrap">
             ${DarState.renderMediaHtml(m.imageUrl, m.title, 'feed-photo')}
+          </div>
+        ` : ''}
+
+        ${m.audioUrl ? `
+          <div style="padding:10px 14px 0;">
+            <div class="mom-voice-card-strip">
+              <div class="mom-voice-strip-head">
+                <span>👑 صوت الوالدة سَرَّة المرفق</span>
+                ${m.audioDuration ? `<span>0:${String(m.audioDuration).padStart(2, '0')}</span>` : ''}
+              </div>
+              <audio class="feed-audio" src="${DarState.esc(m.audioUrl)}" controls playsinline preload="metadata"></audio>
+            </div>
           </div>
         ` : ''}
 
@@ -3228,6 +3344,8 @@ window.DarViews.DarHub = (function () {
     openNewMomRequestSheet,
     toggleMomVoiceRec,
     openMomVoiceMessageSheet,
+    onPickMomSharePhoto,
+    clearMomSharePhoto,
     submitMomVoiceMessage,
     openMomVoiceCommentSheet,
     submitMomVoiceComment,

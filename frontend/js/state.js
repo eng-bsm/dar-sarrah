@@ -173,7 +173,10 @@ window.DarState = (function () {
     const clean = String(plainBody || '').split('__DAR_MEM__:')[0].trim();
     const majlis = ['all', 'male', 'female'].includes(meta.majlis) ? meta.majlis : 'all';
     const pinned = Boolean(meta.pinned);
-    const payload = JSON.stringify({ majlis, pinned });
+    const metaObj = { majlis, pinned };
+    if (meta.audioUrl) metaObj.audioUrl = String(meta.audioUrl);
+    if (meta.audioDuration) metaObj.audioDuration = Number(meta.audioDuration) || 0;
+    const payload = JSON.stringify(metaObj);
     return clean ? `${clean}${MEM_META_MARKER}${payload}` : `${MEM_META_MARKER}${payload}`;
   }
 
@@ -198,7 +201,9 @@ window.DarState = (function () {
     return Object.assign({}, raw, {
       body: cleanBody,
       majlis,
-      pinned
+      pinned,
+      audioUrl: meta.audioUrl || raw.audioUrl || '',
+      audioDuration: Number(meta.audioDuration || raw.audioDuration || 0)
     });
   }
 
@@ -236,7 +241,7 @@ window.DarState = (function () {
     targetDate: '2027-07-26T20:00:00+03:00',
     dateConfirmed: false,
     location: '',
-    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v45',
+    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v46',
     portraitUrl: '',
     portraitLabel: '👑 العريس مازن',
     portraitStyle: 'medallion', // 'medallion' | 'side'
@@ -1408,7 +1413,7 @@ window.DarState = (function () {
     if (isVideoUrl(u)) {
       return `<video class="feed-video" src="${esc(u)}" controls playsinline preload="metadata"${extraStyle ? ` style="${extraStyle}"` : ''}></video>`;
     }
-    return `<img src="${esc(u)}" alt="${esc(alt)}" class="${imgClass}"${extraStyle ? ` style="${extraStyle}"` : ''} loading="lazy" />`;
+    return `<img src="${esc(u)}" alt="${esc(alt)}" class="${imgClass}"${extraStyle ? ` style="${extraStyle}"` : ''} loading="lazy" decoding="async" />`;
   }
 
   return {

@@ -5187,6 +5187,55 @@ body.mom-mode.mom-xl .bottom-nav .nav-item { font-size: 19px !important; }
   flex-shrink: 0;
 }
 
+/* ================= iOS Zero-Flicker Scroll Optimization & Mom Photo Picker (v46) ================= */
+body.mom-mode .dar-watermark {
+  display: none !important;
+}
+
+body.mom-mode .app-header,
+body.mom-mode .bottom-nav {
+  background: #FFFFFF !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transform: translateZ(0);
+}
+
+.mom-news-card {
+  contain: layout style;
+}
+
+.mom-photo-pick-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 16px;
+  border-radius: 22px;
+  border: 2.5px solid #F59E0B;
+  background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 100%);
+  cursor: pointer;
+  box-shadow: 0 8px 18px -12px rgba(180, 83, 9, 0.35);
+}
+
+.mom-photo-preview-box {
+  background: #F8FAFC;
+  border: 2px solid #F59E0B;
+  border-radius: 18px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mom-photo-preview-box img {
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+}
+
+
 
 
 
