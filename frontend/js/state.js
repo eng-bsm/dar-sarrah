@@ -93,9 +93,24 @@ window.DarState = (function () {
     }
   }
 
-  function isAdmin(user = state.currentUser) {
+  function isPrimaryAdmin(user = state.currentUser) {
     if (!user) return false;
     return user.role === 'أدمن' || user.name === 'بسام';
+  }
+
+  function isAdmin(user = state.currentUser) {
+    if (!user) return false;
+    if (isPrimaryAdmin(user)) return true;
+    return getMemberProfile(user.name).adminLevel === 'admin';
+  }
+
+  function isDeputyAdmin(user = state.currentUser) {
+    if (!user || isAdmin(user)) return false;
+    return getMemberProfile(user.name).adminLevel === 'deputy';
+  }
+
+  function isStaff(user = state.currentUser) {
+    return isAdmin(user) || isDeputyAdmin(user);
   }
 
   function isMomAccount(user = state.currentUser) {
@@ -109,18 +124,33 @@ window.DarState = (function () {
 
   function canCloseMomRequest(user = state.currentUser) {
     if (!user) return false;
-    return isAdmin(user) || isMomAccount(user);
+    return isStaff(user) || isMomAccount(user);
   }
 
   function canCreateMomRequest(user = state.currentUser) {
     if (!user) return false;
-    return isAdmin(user) || isMomAccount(user);
+    return isStaff(user) || isMomAccount(user);
+  }
+
+  function canCreateQatta(user = state.currentUser) {
+    return isStaff(user);
+  }
+
+  function canManageMemberProfiles(user = state.currentUser) {
+    return isStaff(user);
+  }
+
+  function canManageDailyPhotos(user = state.currentUser) {
+    return isStaff(user);
   }
 
   function getRoleBadgeLabel(user = state.currentUser) {
     if (!user) return '';
     if (isMomAccount(user)) return '👑 سيدة الدار';
     if (isAdmin(user)) return 'أدمن';
+    if (isDeputyAdmin(user)) {
+      return getMemberGender(user.name) === 'female' ? 'مشرفة' : 'مشرف';
+    }
     return user.category || 'عضو';
   }
 
@@ -203,7 +233,7 @@ window.DarState = (function () {
 
   function canManageGames() {
     if (!state.currentUser) return false;
-    return isAdmin() || state.currentUser.name === getCoordinatorName();
+    return isStaff() || state.currentUser.name === getCoordinatorName();
   }
 
   function getQattaParticipants(q) {
@@ -849,8 +879,8 @@ window.DarState = (function () {
       });
     }
 
-    // 6) طلبات تغيير الأسماء بانتظار اعتماد الأدمن
-    if (admin) {
+    // 6) طلبات تغيير الأسماء بانتظار اعتماد الأدمن أو المشرف
+    if (canManageMemberProfiles(user)) {
       getPendingNameRequests().forEach(req => {
         items.push({
           id: `name_req_${req.rawName}_${req.pendingName}`,
@@ -860,7 +890,7 @@ window.DarState = (function () {
           icon: '🪪',
           tone: 'urgent',
           tag: 'طلب تعديل اسم',
-          text: `${req.currentDisplay} يطلب تغيير اسمه إلى «${req.pendingName}» — بانتظار اعتمادك`,
+          text: `${req.currentDisplay} يطلب تغيير اسمه إلى «${req.pendingName}» — بانتظار الاعتماد`,
           ts: new Date(req.pendingAt || Date.now()).getTime(),
           tab: 'more'
         });
@@ -870,7 +900,7 @@ window.DarState = (function () {
     return items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
   }
 
-  // ================= Member Profiles: Approved Display Names & Majlis (Gender) =================
+  // ================= Member Profiles: Approved Display Names, Role & Majlis Scope =================
   function getMemberProfilesMap() {
     try {
       const raw = state.data && state.data.settings && state.data.settings['ملفات_الأعضاء'];
@@ -884,12 +914,14 @@ window.DarState = (function () {
 
   function getMemberProfile(rawName) {
     const key = String(rawName || '').trim();
-    if (!key) return { displayName: '', gender: '', pendingName: '', pendingAt: '' };
+    if (!key) return { displayName: '', gender: '', adminLevel: '', majlisScope: '', pendingName: '', pendingAt: '' };
     const map = getMemberProfilesMap();
     const p = map[key];
     return {
       displayName: p && p.displayName ? String(p.displayName).trim() : '',
       gender: p && (p.gender === 'male' || p.gender === 'female') ? p.gender : '',
+      adminLevel: p && (p.adminLevel === 'admin' || p.adminLevel === 'deputy') ? p.adminLevel : '',
+      majlisScope: p && p.majlisScope === 'both' ? 'both' : '',
       pendingName: p && p.pendingName ? String(p.pendingName).trim() : '',
       pendingAt: p && p.pendingAt ? String(p.pendingAt) : ''
     };
@@ -904,6 +936,23 @@ window.DarState = (function () {
 
   function getMemberGender(rawName) {
     return getMemberProfile(rawName).gender;
+  }
+
+  function getMemberMajlisScope(rawName) {
+    const key = String(rawName || '').trim();
+    if (!key) return '';
+    if (isMomAccount({ name: key })) return 'both';
+    const p = getMemberProfile(key);
+    if (p.majlisScope === 'both') return 'both';
+    return p.gender || '';
+  }
+
+  function canAccessMajlis(majlis, user = state.currentUser) {
+    if (!majlis || majlis === 'all') return true;
+    if (!user || !user.name) return false;
+    const scope = getMemberMajlisScope(user.name);
+    if (scope === 'both') return true;
+    return scope === majlis;
   }
 
   function getMajlisLabel(gender, short = false) {
@@ -974,10 +1023,16 @@ window.DarState = (function () {
     formatDateAr,
     formatDateTimeAr,
     formatRelativeAr,
+    isPrimaryAdmin,
     isAdmin,
+    isDeputyAdmin,
+    isStaff,
     isMomAccount,
     canCreateMomRequest,
     canCloseMomRequest,
+    canCreateQatta,
+    canManageMemberProfiles,
+    canManageDailyPhotos,
     getRoleBadgeLabel,
     encodeMomDetails,
     parseMomRequest,
@@ -1008,6 +1063,8 @@ window.DarState = (function () {
     getMemberProfile,
     displayName,
     getMemberGender,
+    getMemberMajlisScope,
+    canAccessMajlis,
     getMajlisLabel,
     isCleanMemberName,
     hasWeirdSymbolsInName,

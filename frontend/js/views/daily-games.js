@@ -601,7 +601,7 @@ window.DarDailyGames = (function () {
   }
 
   function openPhotoLibrarySheet(initialTab = 'puzzle', dateKey = '') {
-    if (!DarState.isAdmin()) return;
+    if (!DarState.canManageDailyPhotos()) return;
     libTab = ['puzzle', 'memory', 'upload'].includes(initialTab) ? initialTab : 'puzzle';
     libDate = dateKey || getTodayKey();
     syncMemDraftForDate(libDate);
@@ -619,7 +619,7 @@ window.DarDailyGames = (function () {
   }
 
   function renderPhotoLibrarySheet() {
-    if (!DarState.isAdmin()) return;
+    if (!DarState.canManageDailyPhotos()) return;
     const album = getUnifiedPhotoAlbum();
     const schedule = getGamePhotoSchedule();
     const today = getTodayKey();
@@ -893,7 +893,7 @@ window.DarDailyGames = (function () {
   }
 
   async function assignPuzzlePhoto(photoId) {
-    if (!DarState.isAdmin()) return;
+    if (!DarState.canManageDailyPhotos()) return;
     const dk = libDate || getTodayKey();
     const schedule = getGamePhotoSchedule();
     schedule.puzzle = Object.assign({}, schedule.puzzle, { [dk]: photoId });
@@ -904,7 +904,7 @@ window.DarDailyGames = (function () {
   }
 
   async function clearPuzzleDate(dateKey) {
-    if (!DarState.isAdmin()) return;
+    if (!DarState.canManageDailyPhotos()) return;
     const dk = dateKey || libDate || getTodayKey();
     const schedule = getGamePhotoSchedule();
     if (schedule.puzzle) delete schedule.puzzle[dk];
@@ -934,7 +934,7 @@ window.DarDailyGames = (function () {
   }
 
   async function saveMemorySchedule() {
-    if (!DarState.isAdmin()) return;
+    if (!DarState.canManageDailyPhotos()) return;
     if (libMemDraft.length !== 6) {
       DarUI.toast('يجب اختيار 6 صور بالضبط لتفعيل بطاقات الذاكرة');
       return;
@@ -949,7 +949,7 @@ window.DarDailyGames = (function () {
   }
 
   async function clearMemoryDate(dateKey) {
-    if (!DarState.isAdmin()) return;
+    if (!DarState.canManageDailyPhotos()) return;
     const dk = dateKey || libDate || getTodayKey();
     const schedule = getGamePhotoSchedule();
     if (schedule.memory) delete schedule.memory[dk];
@@ -961,7 +961,7 @@ window.DarDailyGames = (function () {
   }
 
   async function editAlbumPhotoTitle(photoId) {
-    if (!DarState.isAdmin()) return;
+    if (!DarState.canManageDailyPhotos()) return;
     const album = getUnifiedPhotoAlbum().slice();
     const item = album.find(x => x.id === photoId);
     if (!item) return;
@@ -975,7 +975,7 @@ window.DarDailyGames = (function () {
   }
 
   async function deleteAlbumPhoto(photoId) {
-    if (!DarState.isAdmin()) return;
+    if (!DarState.canManageDailyPhotos()) return;
     if (!window.confirm('هل تريد حذف هذه الصورة نهائياً من الألبوم؟')) return;
     const album = getUnifiedPhotoAlbum().filter(x => x.id !== photoId);
     const schedule = getGamePhotoSchedule();

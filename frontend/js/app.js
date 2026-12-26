@@ -365,7 +365,7 @@ window.DarApp = (function () {
       const prevMap = DarState.getMemberProfilesMap();
       DarState.state.data.settings[row.key] = row.value;
       const nextMap = DarState.getMemberProfilesMap();
-      if (DarState.isAdmin()) {
+      if (DarState.canManageMemberProfiles()) {
         Object.entries(nextMap).forEach(([raw, p]) => {
           const prevPending = prevMap[raw] && prevMap[raw].pendingName ? prevMap[raw].pendingName : '';
           if (p && p.pendingName && p.pendingName !== prevPending && raw !== me) {
@@ -578,7 +578,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v36');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v37');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -1089,7 +1089,26 @@ window.DarApp = (function () {
     setTxt('authMainSub', sub);
     setTxt('authBlessing', blessing);
     if (DarState.state.currentUser && DarState.state.currentUser.name) {
-      setTxt('headerUserName', DarState.displayName(DarState.state.currentUser.name));
+      const curU = DarState.state.currentUser;
+      setTxt('headerUserName', DarState.displayName(curU.name));
+      const roleBadge = document.getElementById('headerRoleBadge');
+      if (roleBadge) {
+        if (DarState.isMomAccount(curU)) {
+          roleBadge.textContent = '👑 سيدة الدار';
+          roleBadge.className = 'badge badge-royal';
+          roleBadge.style.cssText = 'padding:2px 8px;font-size:10px;';
+        } else if (DarState.isAdmin(curU)) {
+          roleBadge.textContent = 'أدمن';
+          roleBadge.className = 'badge badge-gold';
+          roleBadge.style.cssText = 'padding:2px 7px;font-size:10px;';
+        } else if (DarState.isDeputyAdmin(curU)) {
+          roleBadge.textContent = DarState.getRoleBadgeLabel(curU);
+          roleBadge.className = 'badge badge-royal';
+          roleBadge.style.cssText = 'padding:2px 7px;font-size:10px;';
+        } else {
+          roleBadge.classList.add('hidden');
+        }
+      }
     }
 
     const authImg = document.getElementById('authLogoImg');
@@ -1110,7 +1129,7 @@ window.DarApp = (function () {
     }).length;
     const openMom = (DarState.state.data.momRequests || []).filter(r => r.status === 'مفتوح').length;
     const pendingPay = DarState.isAdmin() ? (DarState.state.data.payments || []).filter(p => p.status === 'قيد المراجعة').length : 0;
-    const pendingNames = DarState.isAdmin() ? DarState.getPendingNameRequests().length : 0;
+    const pendingNames = DarState.canManageMemberProfiles() ? DarState.getPendingNameRequests().length : 0;
     const pendingAdmin = pendingPay + pendingNames;
     const liveGames = Object.values(DarState.state.data.gameRooms || {}).some(r => r && r.status && r.status !== 'idle' && r.status !== 'finished');
     const unreadNotifs = DarState.getUnreadNotifCount();

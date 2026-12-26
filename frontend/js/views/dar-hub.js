@@ -499,8 +499,8 @@ window.DarViews.DarHub = (function () {
   }
 
   function openEditMomRequestSheet(id) {
-    if (!DarState.isAdmin()) {
-      DarUI.toast('تعديل الطلبات والسجل مخصص للأدمن فقط');
+    if (!DarState.isStaff()) {
+      DarUI.toast('تعديل الطلبات والسجل مخصص للأدمن والمشرفين فقط');
       return;
     }
     const r = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(x => String(x.id) === String(id));

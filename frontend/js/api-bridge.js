@@ -464,8 +464,8 @@ window.DarAPI = (function () {
 
   // ================= Qattat CRUD (Admin Only) =================
   async function createQatta({ title, amount, type, participants, customShares, ownerPaymentInfo, momRequestId }) {
-    if (!DarState.isAdmin()) {
-      throw new Error('إنشاء القطات مخصص للأدمن فقط حالياً');
+    if (!DarState.canCreateQatta()) {
+      throw new Error('إنشاء القطات مخصص للأدمن والمشرفين فقط');
     }
     const creator = DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام';
     if (isSupabase()) {
@@ -728,8 +728,8 @@ window.DarAPI = (function () {
   }
 
   async function editMomRequestFull(id, { title, notes = '', kind, durationHours, status, claimedByName }) {
-    if (!DarState.isAdmin()) {
-      throw new Error('تعديل تفاصيل وسجل الطلبات مخصص للأدمن فقط');
+    if (!DarState.isStaff()) {
+      throw new Error('تعديل تفاصيل وسجل الطلبات مخصص للأدمن والمشرفين فقط');
     }
     const req = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(r => String(r.id) === String(id));
     if (!req) throw new Error('الطلب غير موجود');
@@ -1665,7 +1665,7 @@ window.DarAPI = (function () {
   }
 
   async function adminReviewNameRequest(rawName, approve, customDisplayName = '') {
-    if (!DarState.isAdmin()) throw new Error('اعتماد الأسماء مخصص للأدمن فقط');
+    if (!DarState.canManageMemberProfiles()) throw new Error('اعتماد الأسماء مخصص للأدمن والمشرفين فقط');
     const key = String(rawName || '').trim();
     if (!key) throw new Error('اسم العضو غير محدد');
 
@@ -1692,8 +1692,8 @@ window.DarAPI = (function () {
     return { ok: true, approvedName };
   }
 
-  async function adminUpdateMemberProfile(rawName, { displayName, gender }) {
-    if (!DarState.isAdmin()) throw new Error('تعديل ملفات الأعضاء مخصص للأدمن فقط');
+  async function adminUpdateMemberProfile(rawName, { displayName, gender, adminLevel, majlisScope }) {
+    if (!DarState.canManageMemberProfiles()) throw new Error('تعديل ملفات الأعضاء مخصص للأدمن والمشرفين فقط');
     const key = String(rawName || '').trim();
     if (!key) throw new Error('اسم العضو غير محدد');
     const cleanDn = displayName !== undefined ? String(displayName || '').trim().replace(/\s+/g, ' ') : undefined;
@@ -1713,6 +1713,15 @@ window.DarAPI = (function () {
       }
       if (gender === 'male' || gender === 'female' || gender === '') {
         prev.gender = gender;
+      }
+      // Strictly Primary Admin (Bassam) can grant/revoke adminLevel & dual-Majlis access!
+      if (DarState.isPrimaryAdmin()) {
+        if (adminLevel === '' || adminLevel === 'deputy' || adminLevel === 'admin') {
+          prev.adminLevel = adminLevel;
+        }
+        if (majlisScope === '' || majlisScope === 'both') {
+          prev.majlisScope = majlisScope;
+        }
       }
       map[key] = prev;
       return map;

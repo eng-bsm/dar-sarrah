@@ -268,7 +268,7 @@ window.DarViews.Home = (function () {
                 <span>سداد</span>
               </button>
             ` : ''}
-            ${isAdmin ? `
+            ${DarState.canCreateQatta() ? `
               <button class="btn btn-sm" style="background:rgba(0,255,134,0.18);color:#A7F3D0;border:1px solid rgba(0,255,134,0.35);padding:9px 12px;" onclick="DarViews.Qattat.openWizard()">
                 ${DarIcons.get('plus', 14)}
                 <span>قطة</span>
@@ -411,7 +411,7 @@ window.DarViews.Home = (function () {
                         ${DarIcons.get('camera', 13)} صورة / تعليق${r.comments && r.comments.length ? ` (${r.comments.length})` : ''}
                       </button>
                     `}
-                    ${isAdmin ? `
+                    ${DarState.isStaff() ? `
                       <button class="btn btn-soft btn-xs" onclick="DarViews.DarHub.openEditMomRequestSheet(${r.id})">
                         ✏️ تعديل
                       </button>

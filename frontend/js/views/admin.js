@@ -75,13 +75,14 @@ window.DarViews.Admin = (function () {
             <div style="min-width:0;flex:1;">
               <h2 style="margin:0;font-size:17px;font-weight:800;">${DarState.esc(myShownName)}</h2>
               <p class="text-xs text-muted" style="margin:2px 0 0;">
-                ${DarState.esc(user.role)} • ${DarState.esc(user.category || 'أساسي')}
+                ${DarState.esc(DarState.getRoleBadgeLabel(user))} • ${DarState.esc(user.category || 'أساسي')}
                 ${myProfile.displayName && myProfile.displayName !== user.name ? ` • الدخول: ${DarState.esc(user.name)}` : ''}
               </p>
               <div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
                 <span class="badge ${myProfile.gender === 'female' ? 'badge-royal' : myProfile.gender === 'male' ? 'badge-navy' : 'badge-warning'}" style="font-size:10.5px;padding:2px 8px;">
                   ${DarState.esc(DarState.getMajlisLabel(myProfile.gender))}
                 </span>
+                ${DarState.getMemberMajlisScope(user.name) === 'both' ? `<span class="badge badge-success" style="font-size:10.5px;padding:2px 8px;">✨ صلاحية المجلسين</span>` : ''}
                 ${!myProfile.gender ? `<button type="button" class="btn btn-gold btn-xs" onclick="DarApp.maybePromptProfileCompletion()">اختر مجلسك الآن</button>` : ''}
               </div>
             </div>
@@ -91,7 +92,7 @@ window.DarViews.Admin = (function () {
 
         ${myProfile.pendingName ? `
           <div class="card card-compact text-xs" style="background:#FFFBEB;border-color:#F59E0B;color:#92400E;line-height:1.55;">
-            ⏳ <strong>طلب تعديل اسمك قيد المراجعة:</strong> طلبت تغييره إلى «<strong>${DarState.esc(myProfile.pendingName)}</strong>» — سيتفعل فور اعتماد بسّام ✓
+            ⏳ <strong>طلب تعديل اسمك قيد المراجعة:</strong> طلبت تغييره إلى «<strong>${DarState.esc(myProfile.pendingName)}</strong>» — سيتفعل فور اعتماد الأدمن ✓
           </div>
         ` : `
           <button type="button" class="btn btn-soft btn-sm btn-block" onclick="DarViews.Admin.openRequestNameChangeSheet()">
@@ -115,7 +116,7 @@ window.DarViews.Admin = (function () {
         </div>
         <p class="text-xs text-muted" style="margin:0;">إجمالي مشاركاتك المعتمدة في 2026: <strong style="color:var(--navy-900);">${DarState.formatMoney(myTotal)} ريال</strong> (${myPays.length} دفعة)</p>
         <div class="row-between" style="padding-top:8px;border-top:1px solid var(--border-subtle);gap:6px;flex-wrap:wrap;">
-          <span class="text-xs text-muted">الإصدار: <strong>${DarState.esc((window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION_LABEL) || 'v36')}</strong></span>
+          <span class="text-xs text-muted">الإصدار: <strong>${DarState.esc((window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION_LABEL) || 'v37')}</strong></span>
           <div style="display:flex;gap:6px;">
             <button class="btn btn-soft btn-xs" onclick="DarApp.checkAppUpdate(true)">🔄 تحقق من التحديث</button>
             <button class="btn btn-soft btn-xs" onclick="DarApp.openIosNotifGuideSheet()">📲 تثبيت التطبيق</button>
@@ -124,14 +125,100 @@ window.DarViews.Admin = (function () {
       </section>
     `;
 
-    if (!isAdmin) {
+    const isDeputy = DarState.isDeputyAdmin();
+    const pendingNameReqs = DarState.getPendingNameRequests();
+    const members = DarState.state.data.members || [];
+    const maleCount = members.filter(m => DarState.getMemberGender(m.name) === 'male').length;
+    const femaleCount = members.filter(m => DarState.getMemberGender(m.name) === 'female').length;
+    const unsetGenderCount = members.length - maleCount - femaleCount;
+
+    const pendingNamesCardHtml = pendingNameReqs.length ? `
+      <section class="card stack-sm" style="background:linear-gradient(135deg,#FFFBEB 0%,#FFFFFF 100%);border:1.5px solid #F59E0B;">
+        <div class="row-between">
+          <h3 class="section-title">🪪 طلبات تعديل الأسماء</h3>
+          <span class="badge badge-danger">${pendingNameReqs.length} بانتظارك</span>
+        </div>
+        <div class="stack-sm">
+          ${pendingNameReqs.map(req => {
+            const safeRaw = DarState.esc(req.rawName).replace(/'/g, "\\'");
+            return `
+              <div class="hosp-row" style="flex-wrap:wrap;gap:8px;background:#FFFFFF;">
+                <div style="min-width:0;flex:1;">
+                  <div class="text-xs text-muted">الاسم الحالي: <strong>${DarState.esc(req.currentDisplay)}</strong></div>
+                  <div class="text-sm font-extrabold" style="color:var(--se-navy-900);margin-top:2px;">الاسم المطلوب: «${DarState.esc(req.pendingName)}»</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-shrink:0;">
+                  <button type="button" class="btn btn-success btn-xs" onclick="DarViews.Admin.reviewNameRequest('${safeRaw}', true)">✓ اعتماد</button>
+                  <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.Admin.reviewNameRequest('${safeRaw}', false)">✕ رفض</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    ` : '';
+
+    if (!isAdmin && !isDeputy) {
       el.innerHTML = profileCard;
       return;
     }
 
+    if (isDeputy) {
+      el.innerHTML = `
+        ${profileCard}
+        ${pendingNamesCardHtml}
+
+        <section class="card stack-sm" style="background:linear-gradient(135deg,#EFF6FF 0%,#FFFFFF 100%);border-color:#93C5FD;">
+          <div class="row-between">
+            <div>
+              <h3 class="section-title">🛡️ لوحة الإشراف (${DarState.esc(DarState.getRoleBadgeLabel(user))})</h3>
+              <p class="text-xs text-muted" style="margin:2px 0 0;">اعتماد الأسماء، مكتبة صور الألعاب، القطات الخاصة، ومتابعة طلبات الوالدة</p>
+            </div>
+            ${DarState.getMemberMajlisScope(user.name) === 'both' ? '<span class="badge badge-success">✨ المجلسين</span>' : ''}
+          </div>
+          <div class="grid-2" style="gap:8px;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="DarDailyGames.openPhotoLibrarySheet('puzzle')">📸 مكتبة صور الألعاب</button>
+            <button type="button" class="btn btn-gold btn-sm" onclick="DarViews.Qattat.openWizard()">➕ إنشاء قطة جديدة</button>
+          </div>
+        </section>
+
+        <section class="card stack-sm">
+          <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+            <h3 class="section-title">${DarIcons.get('users', 18)} أعضاء دار سَرَّة (${members.length})</h3>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <span class="badge badge-navy" style="font-size:10.5px;">👨 ${maleCount}</span>
+              <span class="badge badge-royal" style="font-size:10.5px;">👩 ${femaleCount}</span>
+              ${unsetGenderCount > 0 ? `<span class="badge badge-warning" style="font-size:10.5px;">⏳ ${unsetGenderCount}</span>` : ''}
+            </div>
+          </div>
+          <div class="stack-sm">
+            ${members.map(m => {
+              const isMomRow = DarState.isMomAccount(m);
+              const prof = DarState.getMemberProfile(m.name);
+              const shown = DarState.displayName(m.name);
+              return `
+                <div class="hosp-row" style="gap:8px;${isMomRow ? 'background:#FFFBEB;border-color:#F59E0B;' : ''}">
+                  <div style="min-width:0;flex:1;">
+                    <div class="font-bold text-sm" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                      <span>${DarState.esc(shown)}</span>
+                      <span class="badge ${prof.gender === 'female' ? 'badge-royal' : prof.gender === 'male' ? 'badge-navy' : 'badge-warning'}" style="font-size:10px;padding:2px 7px;">${DarState.esc(DarState.getMajlisLabel(prof.gender, true))}</span>
+                    </div>
+                    <div class="text-xs text-muted" style="margin-top:2px;">
+                      ${prof.displayName && prof.displayName !== m.name ? `الأصلي: ${DarState.esc(m.name)}` : DarState.esc(m.category)}
+                      ${prof.pendingName ? ` • <strong style="color:#B45309;">طلب اسم: ${DarState.esc(prof.pendingName)}</strong>` : ''}
+                    </div>
+                  </div>
+                  ${!DarState.isPrimaryAdmin(m) ? `<button class="btn btn-soft btn-xs" style="flex-shrink:0;" onclick="DarViews.Admin.openEditMemberSheet(${m.id})">تعديل</button>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+      return;
+    }
+
     const pending = (DarState.state.data.payments || []).filter(p => p.status === 'قيد المراجعة');
-    const pendingNameReqs = DarState.getPendingNameRequests();
-    const members = DarState.state.data.members || [];
     const coord = DarState.getCoordinatorName();
     const supaCfg = DarState.getSupabaseConfig();
     const dailyPublic = window.DarDailyGames ? DarDailyGames.isPublicLive() : false;
@@ -146,39 +233,10 @@ window.DarViews.Admin = (function () {
     const engWebOnlyCount = engRows.length - engAppCount;
     const platIcon = p => p === 'ios' ? '🍎' : p === 'android' ? '🤖' : '💻';
 
-    const maleCount = members.filter(m => DarState.getMemberGender(m.name) === 'male').length;
-    const femaleCount = members.filter(m => DarState.getMemberGender(m.name) === 'female').length;
-    const unsetGenderCount = members.length - maleCount - femaleCount;
-
     el.innerHTML = `
       ${profileCard}
 
-      ${pendingNameReqs.length ? `
-        <!-- 0.2 طلبات تعديل أسماء الأعضاء (بانتظار اعتماد الأدمن) -->
-        <section class="card stack-sm" style="background:linear-gradient(135deg,#FFFBEB 0%,#FFFFFF 100%);border:1.5px solid #F59E0B;">
-          <div class="row-between">
-            <h3 class="section-title">🪪 طلبات تعديل الأسماء</h3>
-            <span class="badge badge-danger">${pendingNameReqs.length} بانتظارك</span>
-          </div>
-          <div class="stack-sm">
-            ${pendingNameReqs.map(req => {
-              const safeRaw = DarState.esc(req.rawName).replace(/'/g, "\\'");
-              return `
-                <div class="hosp-row" style="flex-wrap:wrap;gap:8px;background:#FFFFFF;">
-                  <div style="min-width:0;flex:1;">
-                    <div class="text-xs text-muted">الاسم الحالي: <strong>${DarState.esc(req.currentDisplay)}</strong></div>
-                    <div class="text-sm font-extrabold" style="color:var(--se-navy-900);margin-top:2px;">الاسم المطلوب: «${DarState.esc(req.pendingName)}»</div>
-                  </div>
-                  <div style="display:flex;gap:6px;flex-shrink:0;">
-                    <button type="button" class="btn btn-success btn-xs" onclick="DarViews.Admin.reviewNameRequest('${safeRaw}', true)">✓ اعتماد</button>
-                    <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.Admin.reviewNameRequest('${safeRaw}', false)">✕ رفض</button>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </section>
-      ` : ''}
+      ${pendingNamesCardHtml}
 
       <!-- 0.5 مساعدة الوالدة الحية (مؤشر حي + صوت مباشر داخل المنصة) -->
       <section class="card stack-sm" style="background:linear-gradient(135deg,#ECFDF5 0%,#FFFFFF 100%);border-color:#6EE7B7;">
@@ -408,16 +466,24 @@ window.DarViews.Admin = (function () {
             const prof = DarState.getMemberProfile(m.name);
             const shown = DarState.displayName(m.name);
             const hasCustomName = Boolean(prof.displayName && prof.displayName !== m.name);
+            const scopeBoth = DarState.getMemberMajlisScope(m.name) === 'both';
+            const staffBadge = DarState.isAdmin(m)
+              ? `<span class="badge badge-gold" style="font-size:10px;padding:2px 7px;">👑 أدمن</span>`
+              : DarState.isDeputyAdmin(m)
+                ? `<span class="badge badge-royal" style="font-size:10px;padding:2px 7px;">🛡️ ${DarState.esc(DarState.getRoleBadgeLabel(m))}</span>`
+                : '';
             return `
               <div class="hosp-row" style="gap:8px;${isMomRow ? 'background:#FFFBEB;border-color:#F59E0B;' : ''}">
                 <div style="min-width:0;flex:1;">
                   <div class="font-bold text-sm" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
                     <span>${DarState.esc(shown)}</span>
+                    ${staffBadge}
                     <span class="badge ${isMomRow ? 'badge-royal' : m.category === 'أساسي' ? 'badge-gold' : 'badge-navy'}" style="font-size:10px;padding:2px 7px;">${isMomRow ? '👑 سيدة الدار' : DarState.esc(m.category)}</span>
                     <span class="badge ${prof.gender === 'female' ? 'badge-royal' : prof.gender === 'male' ? 'badge-navy' : 'badge-warning'}" style="font-size:10px;padding:2px 7px;">${DarState.esc(DarState.getMajlisLabel(prof.gender, true))}</span>
+                    ${scopeBoth ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">✨ المجلسين</span>` : ''}
                   </div>
                   <div class="text-xs text-muted" style="margin-top:2px;">
-                    ${isMomRow ? 'صاحبة الدار • الآمر والناهي' : DarState.esc(m.role)}${hasCustomName ? ` • الأصلي: ${DarState.esc(m.name)}` : ''}${m.phone ? ' • ' + DarState.esc(m.phone) : ''}
+                    ${isMomRow ? 'صاحبة الدار • الآمر والناهي' : DarState.esc(DarState.getRoleBadgeLabel(m))}${hasCustomName ? ` • الأصلي: ${DarState.esc(m.name)}` : ''}${m.phone ? ' • ' + DarState.esc(m.phone) : ''}
                     ${prof.pendingName ? ` • <strong style="color:#B45309;">طلب اسم: ${DarState.esc(prof.pendingName)}</strong>` : ''}
                   </div>
                 </div>
@@ -554,6 +620,9 @@ window.DarViews.Admin = (function () {
     const m = (DarState.state.data.members || []).find(x => String(x.id) === String(memberId));
     if (!m) return;
     const prof = DarState.getMemberProfile(m.name);
+    const isFullAdmin = DarState.isAdmin();
+    const isPrimary = DarState.isPrimaryAdmin();
+    const isTargetPrimary = DarState.isPrimaryAdmin(m);
     DarUI.openSheet({
       title: `تعديل ملف ${DarState.displayName(m.name)}`,
       subtitle: `اسم الدخول الأصلي: ${m.name}`,
@@ -572,23 +641,45 @@ window.DarViews.Admin = (function () {
               <option value="female" ${prof.gender === 'female' ? 'selected' : ''}>👩 مجلس البنات والسيدات (أنثى)</option>
             </select>
           </div>
-          <div class="grid-2">
-            <div class="field">
-              <label class="field-label">الفئة</label>
-              <select id="em_cat" class="select">
-                <option value="أساسي" ${m.category === 'أساسي' ? 'selected' : ''}>أساسي</option>
-                <option value="مشارك" ${m.category === 'مشارك' ? 'selected' : ''}>مشارك</option>
-              </select>
+          ${isPrimary && !isTargetPrimary ? `
+            <div class="card card-compact stack-sm" style="background:#EFF6FF;border-color:#93C5FD;">
+              <div class="text-xs font-extrabold" style="color:var(--se-navy-900);">🛡️ صلاحيات الإدارة والمجالس (بيد المؤسس فقط)</div>
+              <div class="field">
+                <label class="field-label">الصلاحية الإدارية</label>
+                <select id="em_admin_level" class="select">
+                  <option value="" ${!prof.adminLevel ? 'selected' : ''}>عضو عادي</option>
+                  <option value="deputy" ${prof.adminLevel === 'deputy' ? 'selected' : ''}>🛡️ مشرف / نائب أدمن (أسماء + الوالدة + الألعاب + قطاته)</option>
+                  <option value="admin" ${prof.adminLevel === 'admin' ? 'selected' : ''}>👑 أدمن كامل (جميع الصلاحيات)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label">نطاق رؤية المجالس</label>
+                <select id="em_majlis_scope" class="select">
+                  <option value="" ${prof.majlisScope !== 'both' ? 'selected' : ''}>حسب مجلسه فقط</option>
+                  <option value="both" ${prof.majlisScope === 'both' ? 'selected' : ''}>✨ المجلسين معاً (الرجال + البنات والسيدات)</option>
+                </select>
+              </div>
+            </div>
+          ` : ''}
+          ${isFullAdmin ? `
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">الفئة</label>
+                <select id="em_cat" class="select">
+                  <option value="أساسي" ${m.category === 'أساسي' ? 'selected' : ''}>أساسي</option>
+                  <option value="مشارك" ${m.category === 'مشارك' ? 'selected' : ''}>مشارك</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label">رقم الجوال</label>
+                <input id="em_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(m.phone || '')}" placeholder="05xxxxxxxx" />
+              </div>
             </div>
             <div class="field">
-              <label class="field-label">رقم الجوال</label>
-              <input id="em_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(m.phone || '')}" placeholder="05xxxxxxxx" />
+              <label class="field-label">تغيير الرمز السري (اختياري — 4 أرقام)</label>
+              <input id="em_pin" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="اتركه فارغاً للإبقاء على الحالي" />
             </div>
-          </div>
-          <div class="field">
-            <label class="field-label">تغيير الرمز السري (اختياري — 4 أرقام)</label>
-            <input id="em_pin" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="اتركه فارغاً للإبقاء على الحالي" />
-          </div>
+          ` : ''}
           <button class="btn btn-primary btn-block" onclick="DarViews.Admin.saveMemberEdit(${m.id})">حفظ التعديلات ✓</button>
         </div>
       `
@@ -599,15 +690,23 @@ window.DarViews.Admin = (function () {
     const m = (DarState.state.data.members || []).find(x => String(x.id) === String(memberId));
     const displayName = (document.getElementById('em_display')?.value || '').trim();
     const gender = document.getElementById('em_gender')?.value || '';
-    const category = document.getElementById('em_cat').value;
-    const phone = document.getElementById('em_phone').value.trim();
-    const newPin = document.getElementById('em_pin').value.trim();
+    const adminLevelEl = document.getElementById('em_admin_level');
+    const majlisScopeEl = document.getElementById('em_majlis_scope');
+    const catEl = document.getElementById('em_cat');
+    const phoneEl = document.getElementById('em_phone');
+    const pinEl = document.getElementById('em_pin');
     try {
       if (m) {
-        await DarAPI.adminUpdateMemberProfile(m.name, { displayName, gender });
+        const patch = { displayName, gender };
+        if (adminLevelEl) patch.adminLevel = adminLevelEl.value;
+        if (majlisScopeEl) patch.majlisScope = majlisScopeEl.value;
+        await DarAPI.adminUpdateMemberProfile(m.name, patch);
       }
-      await DarAPI.updateMember(memberId, { category, phone });
-      if (newPin) await DarAPI.resetMemberPin(memberId, newPin);
+      if (DarState.isAdmin() && catEl && phoneEl) {
+        await DarAPI.updateMember(memberId, { category: catEl.value, phone: phoneEl.value.trim() });
+        const newPin = pinEl ? pinEl.value.trim() : '';
+        if (newPin) await DarAPI.resetMemberPin(memberId, newPin);
+      }
       DarUI.closeSheet();
       DarUI.playSound('correct');
       DarUI.toast('تم تحديث بيانات العضو ✓');

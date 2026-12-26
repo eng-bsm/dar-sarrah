@@ -13,6 +13,7 @@ window.DarViews.Qattat = (function () {
     if (!el || !DarState.state.currentUser) return;
 
     const isAdmin = DarState.isAdmin();
+    const canCreate = DarState.canCreateQatta();
     const allVisible = isAdmin && DarState.state.adminShowAllQattat
       ? (DarState.state.data.qattat || [])
       : DarState.getVisibleQattat(false);
@@ -30,7 +31,7 @@ window.DarViews.Qattat = (function () {
             ${isAdmin ? 'إدارة القطات المفتوحة وأرشيف 2026' : 'قطاتك المفتوحة وسجل مدفوعاتك في 2026'}
           </p>
         </div>
-        ${isAdmin ? `
+        ${canCreate ? `
           <button class="btn btn-primary btn-sm" onclick="DarViews.Qattat.openWizard()">
             ${DarIcons.get('plus', 16)}
             <span>قطة جديدة</span>
@@ -319,8 +320,8 @@ window.DarViews.Qattat = (function () {
 
   // ================= 3-Step Qatta Creation Wizard (Admin Only) =================
   function openWizard(prefill = {}) {
-    if (!DarState.isAdmin()) {
-      DarUI.toast('إنشاء القطات مخصص للأدمن فقط حالياً');
+    if (!DarState.canCreateQatta()) {
+      DarUI.toast('إنشاء القطات مخصص للأدمن والمشرفين فقط');
       return;
     }
     const allMembers = (DarState.state.data.members || []).map(m => m.name);
