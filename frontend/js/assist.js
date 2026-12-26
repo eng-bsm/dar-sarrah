@@ -50,8 +50,7 @@ window.DarAssist = (function () {
     { id: 'news_tab', tab: '', icon: '📰', title: 'تبويب: أخبار العائلة', desc: 'ينقلها لمجلة أخبار وصور العائلة' },
     { id: 'voice_msg', tab: 'news', icon: '🎤', title: 'أرسلي رسالة صوتية لعيالك', desc: 'تسجيل سلام أو دعوة لكل العائلة' },
     { id: 'voice_comment', tab: 'news', icon: '💬', title: 'علّقي بصوتك على الخبر', desc: 'تسجيل تعليق صوتي تحت أول صورة/خبر' },
-    { id: 'home_tab', tab: '', icon: '🏠', title: 'تبويب: بيتي وطلباتي', desc: 'يرجعها لشاشة بيتها وطلباتها' },
-    { id: 'font_xl', tab: '', icon: 'أ+', title: 'تكبير / تصغير الخط', desc: 'يكبّر الخط أكثر لراحة النظر' }
+    { id: 'home_tab', tab: '', icon: '🏠', title: 'تبويب: بيتي وطلباتي', desc: 'يرجعها لشاشة بيتها وطلباتها' }
   ];
 
   function isEligibleUser() {

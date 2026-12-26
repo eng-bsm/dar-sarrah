@@ -344,8 +344,7 @@ window.DarApp = (function () {
     const isMomView = DarState.isMomViewMode ? DarState.isMomViewMode() : DarState.isMomAccount();
     const isPreviewing = Boolean(DarState.state.adminPreviewMomMode && !DarState.isMomAccount());
     document.body.classList.toggle('mom-mode', isMomView);
-    const isXl = isMomView && localStorage.getItem('darMomXlFont') === '1';
-    document.body.classList.toggle('mom-xl', isXl);
+    document.body.classList.remove('mom-xl');
 
     const navHomeLbl = document.getElementById('navHomeLabel');
     if (navHomeLbl) navHomeLbl.textContent = isMomView ? 'بيتي وطلباتي' : 'الرئيسية';
@@ -353,8 +352,6 @@ window.DarApp = (function () {
     if (navMomLbl) navMomLbl.textContent = isMomView ? 'طلباتي' : 'الوالدة';
     const navNewsLbl = document.getElementById('navNewsLabel');
     if (navNewsLbl) navNewsLbl.textContent = isMomView ? 'أخبار العائلة' : 'الأخبار';
-    const hdrFontBtn = document.getElementById('momHeaderFontBtn');
-    if (hdrFontBtn) hdrFontBtn.textContent = isXl ? 'أ خط عادي' : 'أ+ تكبير';
 
     const slot = document.getElementById('momPreviewBannerSlot');
     if (slot) {
@@ -726,7 +723,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v47');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v48');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);

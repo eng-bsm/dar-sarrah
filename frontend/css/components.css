@@ -5187,17 +5187,29 @@ body.mom-mode.mom-xl .bottom-nav .nav-item { font-size: 19px !important; }
   flex-shrink: 0;
 }
 
-/* ================= iOS Zero-Flicker Scroll Optimization & Mom Photo Picker (v46) ================= */
-body.mom-mode .dar-watermark {
+/* ================= iOS Zero-Flicker Scroll Optimization & Mom Photo Picker (v48) ================= */
+body.mom-mode .dar-watermark,
+body.mom-mode .mom-header-font-btn,
+.mom-header-font-btn {
   display: none !important;
 }
 
-body.mom-mode .app-header,
-body.mom-mode .bottom-nav {
+body.mom-mode .app-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 45 !important;
   background: #FFFFFF !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  transform: translateZ(0);
+}
+
+body.mom-mode .bottom-nav {
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  width: 100% !important;
+  background: #FFFFFF !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .mom-news-card {
