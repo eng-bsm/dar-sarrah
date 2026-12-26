@@ -4487,5 +4487,27 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   background: #001B4E;
 }
 
+/* Luxury Arabic Celebration Fonts (v43) */
+.cel-font-ruqaa {
+  font-family: 'Aref Ruqaa', 'Amiri', serif !important;
+  font-weight: 700 !important;
+  line-height: 1.45 !important;
+}
+.cel-font-amiri {
+  font-family: 'Amiri', serif !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+}
+.cel-font-kufi {
+  font-family: 'Reem Kufi', 'GE SS Two', sans-serif !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+}
+.cel-font-modern {
+  font-family: 'GE SS Two', 'IBM Plex Sans Arabic', sans-serif !important;
+  font-weight: 800 !important;
+}
+
+
 
 

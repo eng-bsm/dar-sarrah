@@ -229,10 +229,13 @@ window.DarState = (function () {
     targetDate: '2027-07-26T20:00:00+03:00',
     dateConfirmed: false,
     location: '',
-    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v42',
+    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v43',
     portraitUrl: '',
     portraitLabel: '👑 العريس مازن',
     portraitStyle: 'medallion', // 'medallion' | 'side'
+    portraitPosY: 20,
+    portraitZoom: 100,
+    titleFont: 'ruqaa', // 'ruqaa' | 'amiri' | 'kufi' | 'modern'
     blessings: [],
     guestbook: []
   };
@@ -269,6 +272,9 @@ window.DarState = (function () {
           portraitUrl: '',
           portraitLabel: '',
           portraitStyle: 'medallion',
+          portraitPosY: 20,
+          portraitZoom: 100,
+          titleFont: 'ruqaa',
           blessings: [],
           guestbook: []
         };
@@ -276,6 +282,9 @@ window.DarState = (function () {
     if (!merged.id) merged.id = idx === 0 ? DEFAULT_CELEBRATION.id : ('cel_' + (idx + 1));
     if (!['royal', 'emerald', 'gold'].includes(merged.theme)) merged.theme = 'royal';
     if (!['medallion', 'side'].includes(merged.portraitStyle)) merged.portraitStyle = 'medallion';
+    if (!['ruqaa', 'amiri', 'kufi', 'modern'].includes(merged.titleFont)) merged.titleFont = 'ruqaa';
+    merged.portraitPosY = Math.max(0, Math.min(100, Number(merged.portraitPosY ?? 20)));
+    merged.portraitZoom = Math.max(100, Math.min(170, Number(merged.portraitZoom ?? 100)));
     if (!['admin_only', 'all', 'hidden'].includes(merged.visibility)) merged.visibility = 'admin_only';
     if (!Array.isArray(merged.blessings)) merged.blessings = [];
     if (!Array.isArray(merged.guestbook)) merged.guestbook = [];

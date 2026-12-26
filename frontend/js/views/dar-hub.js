@@ -867,6 +867,20 @@ window.DarViews.DarHub = (function () {
     return '';
   }
 
+  function getCelFontClass(font) {
+    if (font === 'amiri') return 'cel-font-amiri';
+    if (font === 'kufi') return 'cel-font-kufi';
+    if (font === 'modern') return 'cel-font-modern';
+    return 'cel-font-ruqaa';
+  }
+
+  function getCelPortraitImgStyle(cel) {
+    const posY = Math.max(0, Math.min(100, Number(cel && cel.portraitPosY !== undefined ? cel.portraitPosY : 20)));
+    const zoom = Math.max(100, Math.min(170, Number(cel && cel.portraitZoom !== undefined ? cel.portraitZoom : 100)));
+    const scale = (zoom / 100).toFixed(2);
+    return `object-position:50% ${posY}%;transform:scale(${scale});transform-origin:50% ${posY}%;`;
+  }
+
   function setCelSlide(idx) {
     const list = DarState.getVisibleCelebrations ? DarState.getVisibleCelebrations() : [];
     if (!list.length) return;
@@ -923,6 +937,7 @@ window.DarViews.DarHub = (function () {
     const p = computeCountdownParts(cel.targetDate);
     const isPreview = cel.visibility === 'admin_only';
     const themeCls = getCelThemeClass(cel.theme);
+    const fontCls = getCelFontClass(cel.titleFont);
     const cid = DarState.esc(cel.id);
 
     ensureCelebrationTicker();
@@ -938,7 +953,7 @@ window.DarViews.DarHub = (function () {
           <div class="cel-home-teaser-inner">
             ${cel.portraitUrl ? `
               <div class="cel-portrait-medallion sm">
-                <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" />
+                <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" style="${getCelPortraitImgStyle(cel)}" />
               </div>
             ` : ''}
             <div style="min-width:0;text-align:right;flex:1;">
@@ -947,7 +962,7 @@ window.DarViews.DarHub = (function () {
                 ${isPreview ? '<span class="cel-mini-badge preview">🧪 معاينة</span>' : ''}
                 ${list.length > 1 ? `<span style="font-size:10.5px;color:rgba(255,255,255,0.78);font-weight:700;">${activeCelSlide + 1}/${list.length}</span>` : ''}
               </div>
-              <div class="cel-home-title">${DarState.esc(cel.title)}</div>
+              <div class="cel-home-title ${fontCls}" style="${cel.titleFont === 'ruqaa' || cel.titleFont === 'amiri' ? 'font-size:19px;' : ''}">${DarState.esc(cel.title)}</div>
               <div class="cel-home-sub">${cel.dateConfirmed ? DarState.formatDateAr(cel.targetDate) : 'اضغط للعدّاد الكامل ودفتر التهاني 💌'}</div>
             </div>
             <div class="cel-home-days-box">
@@ -971,31 +986,34 @@ window.DarViews.DarHub = (function () {
     const iBlessed = blessings.includes(me);
     const dateLabel = cel.targetDate ? DarState.formatDateAr(cel.targetDate) : '';
     const themeCls = getCelThemeClass(cel.theme);
+    const fontCls = getCelFontClass(cel.titleFont);
+    const isCalFont = cel.titleFont === 'ruqaa' || cel.titleFont === 'amiri';
     const cid = DarState.esc(cel.id);
     const hasPortrait = Boolean(cel.portraitUrl);
     const isSidePortrait = hasPortrait && cel.portraitStyle === 'side';
+    const pImgStyle = getCelPortraitImgStyle(cel);
 
     const titleVisualHtml = isSidePortrait ? `
       <div class="cel-portrait-side-row">
         <div class="cel-portrait-side">
-          <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" />
+          <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" style="${pImgStyle}" />
         </div>
         <div style="min-width:0;flex:1;">
           ${cel.portraitLabel ? `<span class="cel-mini-badge" style="margin-bottom:5px;">${DarState.esc(cel.portraitLabel)}</span>` : ''}
-          <h2 class="cel-hero-title" style="margin:2px 0 4px;font-size:21px;text-align:right;">${DarState.esc(cel.title)}</h2>
-          ${cel.subtitle ? `<p class="cel-hero-verse" style="text-align:right;max-width:100%;">${DarState.esc(cel.subtitle)}</p>` : ''}
+          <h2 class="cel-hero-title ${fontCls}" style="margin:2px 0 4px;font-size:${isCalFont ? '25px' : '21px'};text-align:right;">${DarState.esc(cel.title)}</h2>
+          ${cel.subtitle ? `<p class="cel-hero-verse ${fontCls}" style="text-align:right;max-width:100%;font-size:${isCalFont ? '14px' : '12.5px'};">${DarState.esc(cel.subtitle)}</p>` : ''}
         </div>
       </div>
     ` : hasPortrait ? `
       <div class="cel-portrait-medallion">
-        <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" />
+        <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" style="${pImgStyle}" />
         ${cel.portraitLabel ? `<span class="cel-portrait-tag">${DarState.esc(cel.portraitLabel)}</span>` : ''}
       </div>
-      <h2 class="cel-hero-title" style="margin-top:8px;">${DarState.esc(cel.title)}</h2>
-      ${cel.subtitle ? `<p class="cel-hero-verse">${DarState.esc(cel.subtitle)}</p>` : ''}
+      <h2 class="cel-hero-title ${fontCls}" style="margin-top:8px;${isCalFont ? 'font-size:29px;' : ''}">${DarState.esc(cel.title)}</h2>
+      ${cel.subtitle ? `<p class="cel-hero-verse ${fontCls}" style="${isCalFont ? 'font-size:14.5px;' : ''}">${DarState.esc(cel.subtitle)}</p>` : ''}
     ` : `
-      <h2 class="cel-hero-title" style="${cel.imageUrl ? '' : 'margin-top:14px;'}">${DarState.esc(cel.title)}</h2>
-      ${cel.subtitle ? `<p class="cel-hero-verse">${DarState.esc(cel.subtitle)}</p>` : ''}
+      <h2 class="cel-hero-title ${fontCls}" style="${cel.imageUrl ? '' : 'margin-top:14px;'}${isCalFont ? 'font-size:30px;' : ''}">${DarState.esc(cel.title)}</h2>
+      ${cel.subtitle ? `<p class="cel-hero-verse ${fontCls}" style="${isCalFont ? 'font-size:14.5px;' : ''}">${DarState.esc(cel.subtitle)}</p>` : ''}
     `;
 
     return `
@@ -1332,25 +1350,36 @@ window.DarViews.DarHub = (function () {
     pickedCelImgDataUrl = '';
     pickedCelPortraitDataUrl = '';
     const cid = DarState.esc(isNew ? '__new__' : cel.id);
+    const curFont = cel.titleFont || 'ruqaa';
+    const curPosY = Number(cel.portraitPosY ?? 20);
+    const curZoom = Number(cel.portraitZoom ?? 100);
 
     DarUI.openSheet({
-      title: isNew ? '➕ إضافة مناسبة جديدة بعدّاد' : '⚙️ ضبط بطاقة المناسبة والعدّاد',
-      subtitle: 'حدّد التاريخ الدقيق، العبارة، صورة العريس (اختياري)، والخلفية',
+      title: isNew ? '➕ إضافة مناسبة جديدة بعدّاد' : '⚙️ استوديو تعديل بطاقة المناسبة',
+      subtitle: 'عدّل الكلام، الخط العربي، وصورة العريس وشوف النتيجة مباشرة فوق قبل الحفظ',
       html: `
         <form onsubmit="DarViews.DarHub.submitCelebrationConfig(event, '${cid}')" class="stack-md">
+          <!-- معاينة حية فورية للبطاقة قبل الحفظ -->
+          <div id="celEdLivePreview"></div>
+
           <div class="field">
-            <label class="field-label">عنوان المناسبة (تقدر تختار عبارة إبداعية)</label>
-            <input id="celEdTitle" class="input" required value="${DarState.esc(cel.title)}" placeholder="مثال: مازن 💍 شوق / ليلة عمر مازن وشوق" />
+            <label class="field-label">عنوان المناسبة (تقدر تعدّله بأي عبارة تحبها)</label>
+            <input id="celEdTitle" class="input" required value="${DarState.esc(cel.title)}" oninput="DarViews.DarHub.refreshCelEditorPreview()" placeholder="مثال: مازن 💍 شوق / ليلة عمر مازن وشوق" />
           </div>
 
           <div class="grid-2">
             <div class="field">
-              <label class="field-label">الشارة العلوية</label>
-              <input id="celEdBadge" class="input" value="${DarState.esc(cel.badge)}" placeholder="فرحة دار سَرَّة المنتظرة ✨" />
+              <label class="field-label">نوع الخط العربي</label>
+              <select id="celEdFont" class="select" onchange="DarViews.DarHub.refreshCelEditorPreview()">
+                <option value="ruqaa" ${curFont === 'ruqaa' ? 'selected' : ''}>✒️ خط الرقعة الملكي</option>
+                <option value="amiri" ${curFont === 'amiri' ? 'selected' : ''}>📜 الخط الأميري الكلاسيكي</option>
+                <option value="kufi" ${curFont === 'kufi' ? 'selected' : ''}>🕌 الخط الكوفي الأنيق</option>
+                <option value="modern" ${curFont === 'modern' ? 'selected' : ''}>✨ خط دار سَرَّة الحديث</option>
+              </select>
             </div>
             <div class="field">
               <label class="field-label">لون البطاقة</label>
-              <select id="celEdTheme" class="select">
+              <select id="celEdTheme" class="select" onchange="DarViews.DarHub.refreshCelEditorPreview()">
                 <option value="royal" ${cel.theme === 'royal' ? 'selected' : ''}>👑 كحلي ملكي وذهبي</option>
                 <option value="emerald" ${cel.theme === 'emerald' ? 'selected' : ''}>🌙 زمردي فاخر (عيد/رمضان)</option>
                 <option value="gold" ${cel.theme === 'gold' ? 'selected' : ''}>✨ ذهبي دافئ</option>
@@ -1360,8 +1389,24 @@ window.DarViews.DarHub = (function () {
 
           <div class="grid-2">
             <div class="field">
+              <label class="field-label">الشارة العلوية</label>
+              <input id="celEdBadge" class="input" value="${DarState.esc(cel.badge)}" oninput="DarViews.DarHub.refreshCelEditorPreview()" placeholder="فرحة دار سَرَّة المنتظرة ✨" />
+            </div>
+            <div class="field">
               <label class="field-label">المدينة / القاعة (اختياري)</label>
               <input id="celEdLoc" class="input" value="${DarState.esc(cel.location || '')}" placeholder="مثال: الرياض" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label">الآية أو العبارة أسفل العنوان (اختياري)</label>
+            <input id="celEdSub" class="input" value="${DarState.esc(cel.subtitle || '')}" oninput="DarViews.DarHub.refreshCelEditorPreview()" placeholder="مثال: نعدّ الأيام لليلة العمر..." />
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label">تاريخ ووقت المناسبة</label>
+              <input id="celEdDate" class="input" type="datetime-local" required value="${toDatetimeLocalValue(cel.targetDate)}" onchange="DarViews.DarHub.refreshCelEditorPreview()" />
             </div>
             <div class="field">
               <label class="field-label">من يشاهد البطاقة؟</label>
@@ -1373,22 +1418,12 @@ window.DarViews.DarHub = (function () {
             </div>
           </div>
 
-          <div class="field">
-            <label class="field-label">الآية أو العبارة أسفل العنوان (اختياري)</label>
-            <input id="celEdSub" class="input" value="${DarState.esc(cel.subtitle || '')}" placeholder="مثال: نعدّ الأيام لليلة العمر..." />
-          </div>
-
-          <div class="field">
-            <label class="field-label">تاريخ ووقت المناسبة (للعدّاد الحي)</label>
-            <input id="celEdDate" class="input" type="datetime-local" required value="${toDatetimeLocalValue(cel.targetDate)}" />
-          </div>
-
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
             <input id="celEdConfirmed" type="checkbox" style="width:18px;height:18px;" ${cel.dateConfirmed ? 'checked' : ''} />
             <span>التاريخ مؤكد رسمياً (يُظهر التاريخ بوضوح تحت العنوان)</span>
           </label>
 
-          <!-- خيار صورة العريس / الشخصية بإطار ذهبي أنيق (اختياري) -->
+          <!-- خيار صورة العريس / الشخصية بإطار ذهبي أنيق مع ضبط التموضع والتكبير -->
           <div class="card card-compact stack-sm" style="background:#FFFDF5;border-color:#FDE68A;">
             <label class="field-label" style="margin:0;color:#92400E;">👑 صورة العريس / صاحب المناسبة (اختياري)</label>
             <div style="display:flex;align-items:center;gap:12px;">
@@ -1410,22 +1445,33 @@ window.DarViews.DarHub = (function () {
             <div class="grid-2">
               <div class="field" style="margin:0;">
                 <label class="field-label" style="font-size:11.5px;">شكل الإطار الذهبي</label>
-                <select id="celEdPortraitStyle" class="select">
+                <select id="celEdPortraitStyle" class="select" onchange="DarViews.DarHub.refreshCelEditorPreview()">
                   <option value="medallion" ${(cel.portraitStyle || 'medallion') === 'medallion' ? 'selected' : ''}>👑 ميدالية دائرية بالمنتصف</option>
                   <option value="side" ${cel.portraitStyle === 'side' ? 'selected' : ''}>🖼️ إطار جانبي أنيق</option>
                 </select>
               </div>
               <div class="field" style="margin:0;">
                 <label class="field-label" style="font-size:11.5px;">الوسم تحت الصورة (اختياري)</label>
-                <input id="celEdPortraitLabel" class="input" value="${DarState.esc(cel.portraitLabel || '')}" placeholder="مثال: 👑 العريس مازن" />
+                <input id="celEdPortraitLabel" class="input" value="${DarState.esc(cel.portraitLabel || '')}" oninput="DarViews.DarHub.refreshCelEditorPreview()" placeholder="مثال: 👑 العريس مازن" />
+              </div>
+            </div>
+            <div class="grid-2" style="padding-top:4px;">
+              <div class="field" style="margin:0;">
+                <label class="field-label" style="font-size:11px;">تحريك الوجه لأعلى/أسفل: <strong id="celEdPosLbl">${curPosY}%</strong></label>
+                <input id="celEdPortraitPosY" type="range" min="0" max="100" value="${curPosY}" oninput="DarViews.DarHub.refreshCelEditorPreview()" style="width:100%;accent-color:#D97706;" />
+              </div>
+              <div class="field" style="margin:0;">
+                <label class="field-label" style="font-size:11px;">تقريب / تكبير: <strong id="celEdZoomLbl">${curZoom}%</strong></label>
+                <input id="celEdPortraitZoom" type="range" min="100" max="170" value="${curZoom}" oninput="DarViews.DarHub.refreshCelEditorPreview()" style="width:100%;accent-color:#D97706;" />
               </div>
             </div>
             <input id="celEdPortraitClearFlag" type="hidden" value="0" />
+            <input id="celEdOrigPortrait" type="hidden" value="${DarState.esc(cel.portraitUrl || '')}" />
           </div>
 
           <div class="stack-sm">
             <label class="field-label" style="margin:0;">صورة خلفية البطاقة (اختياري)</label>
-            <div id="celEdPreviewWrap" style="border-radius:14px;overflow:hidden;border:1.5px solid var(--border-subtle);position:relative;height:110px;background:#001B4E;display:flex;align-items:center;justify-content:center;color:#FDE68A;font-size:12px;font-weight:700;">
+            <div id="celEdPreviewWrap" style="border-radius:14px;overflow:hidden;border:1.5px solid var(--border-subtle);position:relative;height:90px;background:#001B4E;display:flex;align-items:center;justify-content:center;color:#FDE68A;font-size:12px;font-weight:700;">
               ${cel.imageUrl
                 ? `<img id="celEdPreviewImg" src="${DarState.esc(cel.imageUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;" />`
                 : `<img id="celEdPreviewImg" src="" alt="" class="hidden" style="width:100%;height:100%;object-fit:cover;" /><span id="celEdNoImgLbl">خلفية ملكية متدرجة بدون صورة</span>`}
@@ -1439,12 +1485,90 @@ window.DarViews.DarHub = (function () {
               <button type="button" class="btn btn-soft btn-xs" onclick="DarViews.DarHub.resetCelDefaultImg('none')">بدون صورة</button>
             </div>
             <input id="celEdResetFlag" type="hidden" value="0" />
+            <input id="celEdOrigBg" type="hidden" value="${DarState.esc(cel.imageUrl || '')}" />
           </div>
 
           <button type="submit" id="celEdSaveBtn" class="btn btn-primary btn-block" style="padding:13px;">💾 ${isNew ? 'إضافة المناسبة الآن' : 'حفظ التعديلات'}</button>
         </form>
       `
     });
+    refreshCelEditorPreview();
+  }
+
+  function refreshCelEditorPreview() {
+    const slot = document.getElementById('celEdLivePreview');
+    if (!slot) return;
+    const title = (document.getElementById('celEdTitle')?.value || '').trim() || 'مازن 💍 شوق';
+    const badge = (document.getElementById('celEdBadge')?.value || '').trim() || 'فرحة دار سَرَّة ✨';
+    const subtitle = (document.getElementById('celEdSub')?.value || '').trim();
+    const theme = document.getElementById('celEdTheme')?.value || 'royal';
+    const titleFont = document.getElementById('celEdFont')?.value || 'ruqaa';
+    const dtVal = document.getElementById('celEdDate')?.value || '';
+    const portraitStyle = document.getElementById('celEdPortraitStyle')?.value || 'medallion';
+    const portraitLabel = (document.getElementById('celEdPortraitLabel')?.value || '').trim();
+    const portraitPosY = Number(document.getElementById('celEdPortraitPosY')?.value ?? 20);
+    const portraitZoom = Number(document.getElementById('celEdPortraitZoom')?.value ?? 100);
+    const pLbl = document.getElementById('celEdPosLbl');
+    const zLbl = document.getElementById('celEdZoomLbl');
+    if (pLbl) pLbl.textContent = portraitPosY + '%';
+    if (zLbl) zLbl.textContent = portraitZoom + '%';
+
+    const portraitClear = document.getElementById('celEdPortraitClearFlag')?.value === '1';
+    const origPortrait = document.getElementById('celEdOrigPortrait')?.value || '';
+    const portraitUrl = pickedCelPortraitDataUrl || (portraitClear ? '' : origPortrait);
+
+    const resetFlag = document.getElementById('celEdResetFlag')?.value || '0';
+    const origBg = document.getElementById('celEdOrigBg')?.value || '';
+    const imageUrl = pickedCelImgDataUrl || (resetFlag === 'royal' ? DarState.DEFAULT_CELEBRATION.imageUrl : resetFlag === 'none' ? '' : origBg);
+
+    const mockCel = {
+      id: 'preview',
+      title, badge, subtitle, theme, titleFont,
+      portraitUrl, portraitStyle, portraitLabel, portraitPosY, portraitZoom,
+      imageUrl,
+      targetDate: dtVal ? new Date(dtVal).toISOString() : DarState.DEFAULT_CELEBRATION.targetDate
+    };
+    const p = computeCountdownParts(mockCel.targetDate);
+    const fontCls = getCelFontClass(titleFont);
+    const isCalFont = titleFont === 'ruqaa' || titleFont === 'amiri';
+    const pImgStyle = getCelPortraitImgStyle(mockCel);
+
+    const innerVisual = portraitUrl && portraitStyle === 'side' ? `
+      <div class="cel-portrait-side-row" style="margin-top:6px;">
+        <div class="cel-portrait-side" style="width:74px;height:92px;">
+          <img src="${DarState.esc(portraitUrl)}" alt="" style="${pImgStyle}" />
+        </div>
+        <div style="min-width:0;flex:1;">
+          ${portraitLabel ? `<span class="cel-mini-badge">${DarState.esc(portraitLabel)}</span>` : ''}
+          <div class="${fontCls}" style="font-size:${isCalFont ? '22px' : '18px'};color:#FFFFFF;margin-top:3px;text-align:right;">${DarState.esc(title)}</div>
+          ${subtitle ? `<div class="${fontCls}" style="font-size:${isCalFont ? '13px' : '11.5px'};color:#FDE68A;text-align:right;margin-top:2px;">${DarState.esc(subtitle)}</div>` : ''}
+        </div>
+      </div>
+    ` : portraitUrl ? `
+      <div class="cel-portrait-medallion" style="width:82px;height:82px;margin-top:4px;">
+        <img src="${DarState.esc(portraitUrl)}" alt="" style="${pImgStyle}" />
+        ${portraitLabel ? `<span class="cel-portrait-tag">${DarState.esc(portraitLabel)}</span>` : ''}
+      </div>
+      <div class="${fontCls}" style="font-size:${isCalFont ? '25px' : '20px'};color:#FFFFFF;margin-top:6px;">${DarState.esc(title)}</div>
+      ${subtitle ? `<div class="${fontCls}" style="font-size:${isCalFont ? '13px' : '11.5px'};color:#FDE68A;">${DarState.esc(subtitle)}</div>` : ''}
+    ` : `
+      <div class="${fontCls}" style="font-size:${isCalFont ? '26px' : '21px'};color:#FFFFFF;margin-top:16px;">${DarState.esc(title)}</div>
+      ${subtitle ? `<div class="${fontCls}" style="font-size:${isCalFont ? '13px' : '11.5px'};color:#FDE68A;">${DarState.esc(subtitle)}</div>` : ''}
+    `;
+
+    slot.innerHTML = `
+      <div class="cel-hero-card ${getCelThemeClass(theme)}" style="min-height:170px;">
+        ${imageUrl ? `<img src="${DarState.esc(imageUrl)}" alt="" class="cel-hero-bg" />` : ''}
+        <div class="cel-hero-overlay"></div>
+        <div class="cel-hero-content" style="padding:12px 13px 14px;gap:6px;">
+          <div class="cel-hero-top">
+            <span class="cel-royal-pill" style="font-size:10.5px;">${DarState.esc(badge)}</span>
+            <span class="cel-royal-pill" style="font-size:10px;background:rgba(16,185,129,0.28);color:#D1FAE5;border-color:#6EE7B7;">👁️ معاينة فورية • ${p.days} يوم</span>
+          </div>
+          ${innerVisual}
+        </div>
+      </div>
+    `;
   }
 
   async function onPickCelPortrait(e) {
@@ -1459,7 +1583,8 @@ window.DarViews.DarHub = (function () {
       if (ph) ph.classList.add('hidden');
       const cf = document.getElementById('celEdPortraitClearFlag');
       if (cf) cf.value = '0';
-      DarUI.toast('تم تجهيز صورة العريس بإطار ذهبي ✓');
+      refreshCelEditorPreview();
+      DarUI.toast('تم تجهيز صورة العريس — حرّك شريط التموضع للتوسيط ✓');
     } catch (err) {
       DarUI.toast('تعذر قراءة الصورة');
     }
@@ -1473,6 +1598,7 @@ window.DarViews.DarHub = (function () {
     const ph = document.getElementById('celEdPortraitPlaceholder');
     if (img) { img.src = ''; img.classList.add('hidden'); }
     if (ph) ph.classList.remove('hidden');
+    refreshCelEditorPreview();
     DarUI.toast('تمت إزالة الصورة الشخصية ✓');
   }
 
@@ -1488,6 +1614,7 @@ window.DarViews.DarHub = (function () {
       if (lbl) lbl.classList.add('hidden');
       const rf = document.getElementById('celEdResetFlag');
       if (rf) rf.value = '0';
+      refreshCelEditorPreview();
       DarUI.toast('تم تجهيز الصورة الجديدة ✓');
     } catch (err) {
       DarUI.toast('تعذر قراءة الصورة');
@@ -1503,12 +1630,14 @@ window.DarViews.DarHub = (function () {
       if (rf) rf.value = 'none';
       if (img) { img.src = ''; img.classList.add('hidden'); }
       if (lbl) lbl.classList.remove('hidden');
+      refreshCelEditorPreview();
       DarUI.toast('تم اختيار خلفية متدرجة بدون صورة ✓');
       return;
     }
     if (rf) rf.value = 'royal';
     if (img) { img.src = DarState.DEFAULT_CELEBRATION.imageUrl; img.classList.remove('hidden'); }
     if (lbl) lbl.classList.add('hidden');
+    refreshCelEditorPreview();
     DarUI.toast('تم اختيار اللوحة الملكية الافتراضية ✨');
   }
 
@@ -1520,6 +1649,7 @@ window.DarViews.DarHub = (function () {
       const title = document.getElementById('celEdTitle').value.trim();
       const badge = document.getElementById('celEdBadge').value.trim();
       const theme = document.getElementById('celEdTheme').value;
+      const titleFont = document.getElementById('celEdFont')?.value || 'ruqaa';
       const location = document.getElementById('celEdLoc').value.trim();
       const subtitle = document.getElementById('celEdSub').value.trim();
       const dtVal = document.getElementById('celEdDate').value;
@@ -1528,12 +1658,15 @@ window.DarViews.DarHub = (function () {
       const resetFlag = document.getElementById('celEdResetFlag')?.value || '0';
       const portraitStyle = document.getElementById('celEdPortraitStyle')?.value || 'medallion';
       const portraitLabel = document.getElementById('celEdPortraitLabel')?.value.trim() || '';
+      const portraitPosY = Number(document.getElementById('celEdPortraitPosY')?.value ?? 20);
+      const portraitZoom = Number(document.getElementById('celEdPortraitZoom')?.value ?? 100);
       const portraitClear = document.getElementById('celEdPortraitClearFlag')?.value === '1';
 
       const targetDate = dtVal ? new Date(dtVal).toISOString() : DarState.DEFAULT_CELEBRATION.targetDate;
       const patch = {
-        enabled: true, title, badge, theme, location, subtitle,
+        enabled: true, title, badge, theme, titleFont, location, subtitle,
         targetDate, dateConfirmed, visibility, portraitStyle, portraitLabel,
+        portraitPosY, portraitZoom,
         isNew: celId === '__new__'
       };
       if (pickedCelImgDataUrl) patch.imageDataUrl = pickedCelImgDataUrl;
@@ -2783,6 +2916,7 @@ window.DarViews.DarHub = (function () {
     openCelebrationsManagerSheet,
     confirmDeleteCelebration,
     openCelebrationEditorSheet,
+    refreshCelEditorPreview,
     onPickCelPortrait,
     clearCelPortrait,
     onPickCelImg,

@@ -1145,7 +1145,10 @@ window.DarAPI = (function () {
       imageUrl: imageUrl !== undefined ? imageUrl : cur.imageUrl,
       portraitUrl: portraitUrl || '',
       portraitLabel: patch.portraitLabel !== undefined ? String(patch.portraitLabel).trim() : (cur.portraitLabel || ''),
-      portraitStyle: ['medallion', 'side'].includes(patch.portraitStyle) ? patch.portraitStyle : (cur.portraitStyle || 'medallion')
+      portraitStyle: ['medallion', 'side'].includes(patch.portraitStyle) ? patch.portraitStyle : (cur.portraitStyle || 'medallion'),
+      portraitPosY: patch.portraitPosY !== undefined ? Math.max(0, Math.min(100, Number(patch.portraitPosY))) : (cur.portraitPosY ?? 20),
+      portraitZoom: patch.portraitZoom !== undefined ? Math.max(100, Math.min(170, Number(patch.portraitZoom))) : (cur.portraitZoom ?? 100),
+      titleFont: ['ruqaa', 'amiri', 'kufi', 'modern'].includes(patch.titleFont) ? patch.titleFont : (cur.titleFont || 'ruqaa')
     });
 
     const nextList = list.slice();
