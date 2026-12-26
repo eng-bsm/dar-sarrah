@@ -1035,6 +1035,166 @@ window.DarState = (function () {
     return short ? 'غير محدد' : '⏳ لم يحدد المجلس بعد';
   }
 
+  function isHiddenTestAccount(rawName) {
+    return String(rawName || '').trim().toLowerCase() === 'test';
+  }
+
+  function formatOnlineCountAr(count, gender = 'male') {
+    const n = Math.max(0, Number(count) || 0);
+    if (gender === 'female') {
+      if (n === 0) return 'لا توجد متصلات الآن';
+      if (n === 1) return 'متصلة واحدة الآن';
+      if (n === 2) return 'متصلتان الآن';
+      if (n >= 3 && n <= 10) return `${n} متصلات الآن`;
+      return `${n} متصلة الآن`;
+    }
+    if (n === 0) return 'لا يوجد متصلون الآن';
+    if (n === 1) return 'متصل واحد الآن';
+    if (n === 2) return 'متصلان الآن';
+    if (n >= 3 && n <= 10) return `${n} متصلين الآن`;
+    return `${n} متصل الآن`;
+  }
+
+  /**
+   * Majlis-aware Online/Offline privacy view:
+   * - Dual-Majlis accounts (بسام، نهوله، سرة): see everyone grouped cleanly by Majlis.
+   * - Regular male/female members:
+   *     • Always see Mom (سرة) by name + themselves + same-gender members by name.
+   *     • Opposite gender appears ONLY as a live count (both online & offline — prevents deduction!).
+   *     • Members without a chosen gender yet appear ONLY as a count (protects privacy).
+   * - `test` account is hidden from non-primary-admin users (unless viewing as `test`).
+   */
+  function getOnlinePrivacyView(user = state.currentUser) {
+    const me = user && user.name ? String(user.name).trim() : '';
+    const canSeeTest = isPrimaryAdmin(user) || isHiddenTestAccount(me);
+    const scope = me ? getMemberMajlisScope(me) : '';
+    const canSeeBoth = scope === 'both';
+
+    const rawOnline = (state.onlineUsers || []).filter(u => {
+      if (!u || !u.name) return false;
+      if (!canSeeTest && isHiddenTestAccount(u.name)) return false;
+      return true;
+    });
+
+    const onlineWithMeta = rawOnline.map(u => {
+      const mom = Boolean(u.isMom || isMomAccount({ name: u.name }));
+      const gender = getMemberGender(u.name);
+      return Object.assign({}, u, { isMom: mom, gender });
+    });
+
+    // Keep deterministic order: Mom -> self -> rest
+    onlineWithMeta.sort((a, b) => {
+      if (a.isMom !== b.isMom) return a.isMom ? -1 : 1;
+      if ((a.name === me) !== (b.name === me)) return a.name === me ? -1 : 1;
+      return 0;
+    });
+
+    const onlineNames = new Set(onlineWithMeta.map(u => u.name));
+    const rawOffline = (state.data.members || []).filter(m => {
+      if (!m || !m.name) return false;
+      if (onlineNames.has(m.name)) return false;
+      if (!canSeeTest && isHiddenTestAccount(m.name)) return false;
+      return true;
+    }).map(m => ({
+      name: m.name,
+      isMom: isMomAccount(m),
+      gender: getMemberGender(m.name)
+    }));
+
+    const totalOnlineCount = onlineWithMeta.length;
+
+    if (canSeeBoth) {
+      const momOnline = onlineWithMeta.filter(u => u.isMom);
+      const maleOnline = onlineWithMeta.filter(u => !u.isMom && u.gender === 'male');
+      const femaleOnline = onlineWithMeta.filter(u => !u.isMom && u.gender === 'female');
+      const unassignedOnline = onlineWithMeta.filter(u => !u.isMom && !u.gender);
+      return {
+        scope,
+        canSeeBoth: true,
+        otherGender: '',
+        totalOnlineCount,
+        visibleOnline: onlineWithMeta,
+        momOnline,
+        maleOnline,
+        femaleOnline,
+        unassignedOnline,
+        otherGenderOnlineCount: 0,
+        unassignedOnlineCount: 0,
+        visibleOffline: rawOffline,
+        otherGenderOfflineCount: 0,
+        unassignedOfflineCount: 0
+      };
+    }
+
+    if (scope === 'male' || scope === 'female') {
+      const otherGender = scope === 'male' ? 'female' : 'male';
+      const visibleOnline = [];
+      let otherGenderOnlineCount = 0;
+      let unassignedOnlineCount = 0;
+
+      onlineWithMeta.forEach(u => {
+        if (u.name === me || u.isMom || u.gender === scope) {
+          visibleOnline.push(u);
+        } else if (u.gender === otherGender) {
+          otherGenderOnlineCount++;
+        } else {
+          unassignedOnlineCount++;
+        }
+      });
+
+      const visibleOffline = [];
+      let otherGenderOfflineCount = 0;
+      let unassignedOfflineCount = 0;
+
+      rawOffline.forEach(m => {
+        if (m.isMom || m.gender === scope) {
+          visibleOffline.push(m);
+        } else if (m.gender === otherGender) {
+          otherGenderOfflineCount++;
+        } else {
+          unassignedOfflineCount++;
+        }
+      });
+
+      return {
+        scope,
+        canSeeBoth: false,
+        otherGender,
+        totalOnlineCount,
+        visibleOnline,
+        momOnline: visibleOnline.filter(u => u.isMom),
+        maleOnline: scope === 'male' ? visibleOnline.filter(u => !u.isMom) : [],
+        femaleOnline: scope === 'female' ? visibleOnline.filter(u => !u.isMom) : [],
+        unassignedOnline: [],
+        otherGenderOnlineCount,
+        unassignedOnlineCount,
+        visibleOffline,
+        otherGenderOfflineCount,
+        unassignedOfflineCount
+      };
+    }
+
+    // Member hasn't picked a Majlis yet: show only Mom & self by name, everyone else as count
+    const visibleOnline = onlineWithMeta.filter(u => u.name === me || u.isMom);
+    const visibleOffline = rawOffline.filter(m => m.isMom);
+    return {
+      scope: '',
+      canSeeBoth: false,
+      otherGender: '',
+      totalOnlineCount,
+      visibleOnline,
+      momOnline: visibleOnline.filter(u => u.isMom),
+      maleOnline: [],
+      femaleOnline: [],
+      unassignedOnline: [],
+      otherGenderOnlineCount: 0,
+      unassignedOnlineCount: Math.max(0, totalOnlineCount - visibleOnline.length),
+      visibleOffline,
+      otherGenderOfflineCount: 0,
+      unassignedOfflineCount: Math.max(0, rawOffline.length - visibleOffline.length)
+    };
+  }
+
   function isCleanMemberName(name) {
     const s = String(name || '').trim().replace(/\s+/g, ' ');
     if (s.length < 2 || s.length > 24) return false;
@@ -1146,6 +1306,9 @@ window.DarState = (function () {
     getMemberMajlisScope,
     canAccessMajlis,
     getMajlisLabel,
+    isHiddenTestAccount,
+    formatOnlineCountAr,
+    getOnlinePrivacyView,
     isCleanMemberName,
     hasWeirdSymbolsInName,
     getPendingNameRequests,

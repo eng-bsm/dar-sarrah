@@ -182,9 +182,9 @@ window.DarApp = (function () {
   }
 
   function updateOnlineUI() {
-    const list = DarState.state.onlineUsers || [];
+    const pv = DarState.getOnlinePrivacyView ? DarState.getOnlinePrivacyView() : { totalOnlineCount: (DarState.state.onlineUsers || []).length };
     const cntEl = document.getElementById('onlineHeaderCount');
-    if (cntEl) cntEl.textContent = String(Math.max(1, list.length));
+    if (cntEl) cntEl.textContent = String(Math.max(1, pv.totalOnlineCount));
     const homeSlot = document.getElementById('homeOnlineStrip');
     if (homeSlot && DarViews.Home && DarViews.Home.renderOnlineInnerHtml) {
       homeSlot.innerHTML = DarViews.Home.renderOnlineInnerHtml();
@@ -200,56 +200,147 @@ window.DarApp = (function () {
     updateOnlineUI();
   }
 
+  function renderOnlineSheetRow(u, me, isAdmin, platIcon) {
+    const shown = DarState.displayName(u.name);
+    const isDep = !u.isAdmin && DarState.isDeputyAdmin({ name: u.name });
+    const depLbl = DarState.getMemberGender(u.name) === 'female' ? 'مشرفة' : 'مشرف';
+    return `
+      <div class="online-sheet-row">
+        <div class="online-avatar ${u.isMom ? 'mom' : ''}">
+          <span>${u.isMom ? '👑' : DarState.esc((shown || '?').slice(0, 1))}</span>
+          <span class="online-avatar-dot"></span>
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(shown)}${u.name === me ? ' (أنت)' : ''}</strong>
+            ${u.isMom
+              ? '<span class="badge badge-royal" style="font-size:10px;padding:2px 7px;">سيدة الدار</span>'
+              : u.isAdmin
+                ? '<span class="badge badge-gold" style="font-size:10px;padding:2px 7px;">أدمن</span>'
+                : isDep
+                  ? `<span class="badge badge-info" style="font-size:10px;padding:2px 7px;">${depLbl}</span>`
+                  : ''}
+            ${isAdmin ? (u.clientMode === 'app'
+              ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">📲 تطبيق ${platIcon(u.platform)}</span>`
+              : `<span class="badge badge-navy" style="font-size:10px;padding:2px 7px;">🌐 رابط ${platIcon(u.platform)}</span>`) : ''}
+          </div>
+          <div class="text-xs text-muted" style="margin-top:2px;">يتصفح: ${DarState.esc(getTabLabelAr(u.tab))}</div>
+        </div>
+        <span class="badge badge-success" style="font-size:10.5px;">أونلاين</span>
+      </div>
+    `;
+  }
+
   function openOnlineSheet() {
-    const online = DarState.state.onlineUsers || [];
-    const onlineNames = new Set(online.map(u => u.name));
-    const allMembers = DarState.state.data.members || [];
-    const offline = allMembers.filter(m => !onlineNames.has(m.name));
+    const pv = DarState.getOnlinePrivacyView();
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
     const isAdmin = DarState.isAdmin();
     const platIcon = p => p === 'ios' ? '🍎' : p === 'android' ? '🤖' : '💻';
 
+    let onlineBodyHtml = '';
+    if (pv.totalOnlineCount === 0) {
+      onlineBodyHtml = '<div class="card card-compact text-xs text-muted" style="text-align:center;">جاري مزامنة المتصلين...</div>';
+    } else if (pv.canSeeBoth) {
+      // Dual-Majlis accounts (بسام، نهوله، سرة): grouped cleanly by Majlis
+      const groups = [
+        { label: '👑 سيدة الدار', tone: 'mom', list: pv.momOnline },
+        { label: `👨 متصلون من مجلس الرجال (${pv.maleOnline.length})`, tone: 'male', list: pv.maleOnline },
+        { label: `👩 متصلات من مجلس البنات والسيدات (${pv.femaleOnline.length})`, tone: 'female', list: pv.femaleOnline },
+        { label: `⏳ لم يحدّدوا مجلسهم بعد (${pv.unassignedOnline.length})`, tone: 'neutral', list: pv.unassignedOnline }
+      ].filter(g => g.list && g.list.length > 0);
+
+      onlineBodyHtml = groups.map(g => `
+        <div class="stack-sm">
+          ${groups.length > 1 ? `<div class="online-group-head tone-${g.tone}">${g.label}</div>` : ''}
+          ${g.list.map(u => renderOnlineSheetRow(u, me, isAdmin, platIcon)).join('')}
+        </div>
+      `).join('');
+    } else {
+      // Single-Majlis privacy view: Mom + self + same-gender by name; opposite gender & unassigned as count ONLY
+      const myGroupLabel = pv.scope === 'male'
+        ? `👨 متصلون الآن في مجلس الرجال (${pv.visibleOnline.length})`
+        : pv.scope === 'female'
+          ? `👩 متصلات الآن في مجلس البنات والسيدات (${pv.visibleOnline.length})`
+          : `🟢 المتواجدون (${pv.visibleOnline.length})`;
+
+      const otherTitle = pv.otherGender === 'female' ? '👩 مجلس البنات والسيدات' : '👨 مجلس الرجال';
+      const otherTone = pv.otherGender === 'female' ? 'female' : 'male';
+      const otherCountTxt = DarState.formatOnlineCountAr(pv.otherGenderOnlineCount, pv.otherGender || 'male');
+
+      onlineBodyHtml = `
+        <div class="stack-sm">
+          ${pv.scope ? `<div class="online-group-head tone-${pv.scope}">${myGroupLabel}</div>` : ''}
+          ${pv.visibleOnline.map(u => renderOnlineSheetRow(u, me, isAdmin, platIcon)).join('')}
+        </div>
+
+        ${pv.otherGender ? `
+          <div class="online-privacy-card tone-${otherTone}">
+            <div style="min-width:0;">
+              <div class="font-bold text-sm" style="color:var(--se-navy-900);">${otherTitle}</div>
+              <div class="text-xs text-muted" style="margin-top:2px;">🔒 يظهر العدد فقط حفاظاً على الخصوصية</div>
+            </div>
+            <span class="badge ${pv.otherGenderOnlineCount > 0 ? 'badge-success' : 'badge-navy'}" style="flex-shrink:0;font-size:11.5px;">
+              ${pv.otherGenderOnlineCount > 0 ? '🟢 ' : ''}${otherCountTxt}
+            </span>
+          </div>
+        ` : `
+          <button type="button" class="online-privacy-card tone-neutral" style="width:100%;text-align:right;cursor:pointer;" onclick="DarUI.closeSheet();DarApp.maybePromptProfileCompletion();">
+            <div style="min-width:0;">
+              <div class="font-bold text-sm" style="color:var(--se-navy-900);">🔒 حدّد مجلسك لتظهر لك أسماء مجلسك</div>
+              <div class="text-xs text-muted" style="margin-top:2px;">اضغط هنا لاختيار مجلس الرجال أو مجلس البنات والسيدات</div>
+            </div>
+            <span class="badge badge-navy" style="flex-shrink:0;">اختيار ←</span>
+          </button>
+        `}
+
+        ${pv.unassignedOnlineCount > 0 ? `
+          <div class="online-privacy-card tone-neutral">
+            <div style="min-width:0;">
+              <div class="font-bold text-xs" style="color:var(--se-navy-900);">🔒 أعضاء آخرون متصلون (لم يحدّدوا مجلسهم بعد)</div>
+            </div>
+            <span class="badge badge-success" style="flex-shrink:0;font-size:11px;">🟢 ${pv.unassignedOnlineCount}</span>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    const hiddenOfflineTotal = (pv.otherGenderOfflineCount || 0) + (pv.unassignedOfflineCount || 0);
+    const offlineHeading = pv.canSeeBoth
+      ? `⚪ غير متصلين حالياً (${pv.visibleOffline.length})`
+      : pv.scope === 'male'
+        ? `⚪ غير متصلين في مجلس الرجال (${pv.visibleOffline.length})`
+        : pv.scope === 'female'
+          ? `⚪ غير متصلات في مجلس البنات (${pv.visibleOffline.length})`
+          : `⚪ غير متصلين حالياً`;
+
     DarUI.openSheet({
-      title: `المتواجدون الآن في دار سَرَّة (${online.length})`,
-      subtitle: 'تحديث حي ومباشر لمن يفتح المنصة حالياً',
+      title: `المتواجدون الآن في دار سَرَّة (${pv.totalOnlineCount})`,
+      subtitle: pv.canSeeBoth
+        ? 'تحديث حي ومباشر لجميع المجالس ✨'
+        : 'أسماء مجلسك والوالدة حفظها الله • والمجلس الآخر كعدد للخصوصية 🔒',
       html: `
         <div id="onlineSheetLiveMarker" class="stack-md">
           <div class="stack-sm">
             <div class="row-between">
-              <strong class="text-sm" style="color:var(--success-700);">🟢 متصلون الآن (${online.length})</strong>
+              <strong class="text-sm" style="color:var(--success-700);">🟢 متصلون الآن (${pv.totalOnlineCount})</strong>
               <span class="badge badge-success">مباشر الآن</span>
             </div>
-            ${online.length === 0
-              ? '<div class="card card-compact text-xs text-muted" style="text-align:center;">جاري مزامنة المتصلين...</div>'
-              : online.map(u => {
-                  const shown = DarState.displayName(u.name);
-                  return `
-                  <div class="online-sheet-row">
-                    <div class="online-avatar ${u.isMom ? 'mom' : ''}">
-                      <span>${u.isMom ? '👑' : DarState.esc((shown || '?').slice(0, 1))}</span>
-                      <span class="online-avatar-dot"></span>
-                    </div>
-                    <div style="flex:1;min-width:0;">
-                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                        <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(shown)}${u.name === me ? ' (أنت)' : ''}</strong>
-                        ${u.isMom ? '<span class="badge badge-royal" style="font-size:10px;padding:2px 7px;">سيدة الدار</span>' : u.isAdmin ? '<span class="badge badge-gold" style="font-size:10px;padding:2px 7px;">أدمن</span>' : ''}
-                        ${isAdmin ? (u.clientMode === 'app'
-                          ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">📲 تطبيق ${platIcon(u.platform)}</span>`
-                          : `<span class="badge badge-navy" style="font-size:10px;padding:2px 7px;">🌐 رابط ${platIcon(u.platform)}</span>`) : ''}
-                      </div>
-                      <div class="text-xs text-muted" style="margin-top:2px;">يتصفح: ${DarState.esc(getTabLabelAr(u.tab))}</div>
-                    </div>
-                    <span class="badge badge-success" style="font-size:10.5px;">أونلاين</span>
-                  </div>
-                `; }).join('')}
+            ${onlineBodyHtml}
           </div>
 
-          ${offline.length ? `
+          ${(pv.visibleOffline.length > 0 || hiddenOfflineTotal > 0) ? `
             <div class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border-subtle);">
-              <strong class="text-xs text-muted">⚪ غير متصلين حالياً (${offline.length})</strong>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                ${offline.map(m => `<span class="offline-member-chip">${DarState.isMomAccount(m) ? '👑 ' : ''}${DarState.esc(DarState.displayName(m.name))}</span>`).join('')}
-              </div>
+              <strong class="text-xs text-muted">${offlineHeading}</strong>
+              ${pv.visibleOffline.length ? `
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  ${pv.visibleOffline.map(m => `<span class="offline-member-chip">${m.isMom ? '👑 ' : ''}${DarState.esc(DarState.displayName(m.name))}</span>`).join('')}
+                </div>
+              ` : ''}
+              ${!pv.canSeeBoth && hiddenOfflineTotal > 0 ? `
+                <div class="text-xs text-muted" style="margin-top:4px;">
+                  🔒 وبقية أعضاء الدار الآخرين (${hiddenOfflineTotal} عضو) محفوظون بخصوصية مجلسهم
+                </div>
+              ` : ''}
             </div>
           ` : ''}
         </div>
@@ -589,7 +680,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v38');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v39');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);

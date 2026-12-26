@@ -1905,7 +1905,18 @@ window.DarAPI = (function () {
       activeGameGuide ? `\n[الشاشة المفتوحة حالياً لدى المستخدم — شرح اللعبة]:\n${activeGameGuide}` : '',
       `\n=== الأعضاء المسجلون (${members.length}) ===`,
       members.map(m => `${m.name}(${m.category || 'أساسي'}${m.role === 'أدمن' ? '-أدمن' : ''})`).join('، '),
-      `المتواجدون أونلاين داخل المنصة الآن (${(DarState.state.onlineUsers || []).length}): ${(DarState.state.onlineUsers || []).map(u => u.name).join('، ') || 'غير متاح'}`,
+      (() => {
+        const pv = DarState.getOnlinePrivacyView();
+        const names = pv.visibleOnline.map(u => DarState.displayName(u.name)).join('، ') || 'لا يوجد';
+        const extra = [];
+        if (pv.otherGenderOnlineCount > 0) {
+          extra.push(`${pv.otherGender === 'female' ? 'مجلس البنات' : 'مجلس الرجال'}: ${DarState.formatOnlineCountAr(pv.otherGenderOnlineCount, pv.otherGender)} (العدد فقط للخصوصية)`);
+        }
+        if (pv.unassignedOnlineCount > 0) {
+          extra.push(`أعضاء آخرون: ${pv.unassignedOnlineCount} (العدد فقط)`);
+        }
+        return `المتواجدون أونلاين داخل المنصة الآن (${pv.totalOnlineCount}): ${names}${extra.length ? ' | ' + extra.join(' | ') : ''}`;
+      })(),
       `منسق الألعاب الجماعية والأدمن: ${DarState.getCoordinatorName()} | سيدة الدار: سرة`,
       `\n=== مجاميع محسوبة بدقة ===`,
       topicSummaries.join('\n') || 'لا يوجد',

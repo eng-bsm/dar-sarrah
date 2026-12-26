@@ -41,17 +41,20 @@ window.DarViews.Home = (function () {
   }
 
   function renderOnlineInnerHtml() {
-    const online = DarState.state.onlineUsers || [];
+    const pv = DarState.getOnlinePrivacyView();
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
     const isMom = DarState.isMomAccount();
-    const list = online.length ? online : (me ? [{ name: me, isMom, isAdmin: DarState.isAdmin(), tab: DarState.state.activeTab || 'home' }] : []);
+    const list = pv.visibleOnline.length
+      ? pv.visibleOnline
+      : (me ? [{ name: me, isMom, isAdmin: DarState.isAdmin(), tab: DarState.state.activeTab || 'home' }] : []);
+    const totalCount = Math.max(list.length, pv.totalOnlineCount);
 
     if (isMom) {
       return `
         <div class="row-between" style="margin-bottom:10px;">
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="online-dot lg"></span>
-            <strong class="mom-section-heading">المتواجدون من عيالكِ الآن (${list.length})</strong>
+            <strong class="mom-section-heading">المتواجدون من عيالكِ الآن (${totalCount})</strong>
           </div>
           <button class="btn btn-soft btn-sm" onclick="DarApp.openOnlineSheet()">عرض الكل</button>
         </div>
@@ -66,12 +69,25 @@ window.DarViews.Home = (function () {
       `;
     }
 
+    const otherChipHtml = !pv.canSeeBoth && pv.otherGenderOnlineCount > 0 ? `
+      <button class="online-chip" style="background:${pv.otherGender === 'female' ? '#FDF2F8' : '#EFF6FF'};border-color:${pv.otherGender === 'female' ? '#FBCFE8' : '#BFDBFE'};color:var(--se-navy-900);" onclick="DarApp.openOnlineSheet()">
+        <span class="online-dot sm"></span>
+        <span>${pv.otherGender === 'female' ? '👩 مجلس البنات' : '👨 مجلس الرجال'}: ${pv.otherGenderOnlineCount}</span>
+      </button>
+    ` : '';
+
+    const unassignedChipHtml = !pv.canSeeBoth && pv.unassignedOnlineCount > 0 ? `
+      <button class="online-chip" style="background:#F8FAFC;border-color:#CBD5E1;color:#475569;" onclick="DarApp.openOnlineSheet()">
+        <span>🔒 +${pv.unassignedOnlineCount} آخرين</span>
+      </button>
+    ` : '';
+
     return `
       <div class="online-strip-head" onclick="DarApp.openOnlineSheet()" style="cursor:pointer;">
         <div style="display:flex;align-items:center;gap:8px;">
           <span class="online-dot"></span>
           <strong class="text-sm" style="color:var(--se-navy-900);">متواجدون الآن في الدار</strong>
-          <span class="badge badge-success" style="font-size:11px;padding:2px 8px;">${list.length} أونلاين</span>
+          <span class="badge badge-success" style="font-size:11px;padding:2px 8px;">${totalCount} أونلاين</span>
         </div>
         <span class="text-xs font-bold" style="color:var(--se-blue-600);">التفاصيل ←</span>
       </div>
@@ -82,6 +98,8 @@ window.DarViews.Home = (function () {
             <span>${u.isMom ? '👑 ' : ''}${DarState.esc(DarState.displayName(u.name))}${u.name === me ? ' (أنت)' : ''}</span>
           </button>
         `).join('')}
+        ${otherChipHtml}
+        ${unassignedChipHtml}
       </div>
     `;
   }

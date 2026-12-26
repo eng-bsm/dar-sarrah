@@ -3955,5 +3955,47 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   background: #FAFBFD;
 }
 
+/* ================= Online Presence Majlis Privacy (v39) ================= */
+.online-group-head {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #F1F5F9;
+  color: var(--se-navy-900);
+}
+.online-group-head.tone-mom {
+  background: #FFFBEB;
+  color: #92400E;
+}
+.online-group-head.tone-male {
+  background: #EFF6FF;
+  color: #1E40AF;
+}
+.online-group-head.tone-female {
+  background: #FDF2F8;
+  color: #9D174D;
+}
 
-
+.online-privacy-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-subtle);
+  background: #F8FAFC;
+}
+.online-privacy-card.tone-female {
+  background: linear-gradient(135deg, #FFF5FA, #FDF2F8);
+  border-color: #FBCFE8;
+}
+.online-privacy-card.tone-male {
+  background: linear-gradient(135deg, #F0F7FF, #EFF6FF);
+  border-color: #BFDBFE;
+}
+.online-privacy-card.tone-neutral {
+  background: #F8FAFC;
+  border-color: #E2E8F0;
+}
