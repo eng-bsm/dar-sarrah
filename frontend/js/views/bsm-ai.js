@@ -552,12 +552,15 @@ window.DarViews.BsmAi = (function () {
         `• الأعضاء: ${members.map(m => m.name).join('، ')}`;
     }
 
-    // 12. Memories & News
-    if (/اخبار|خبر|ذكريات|ذكرى|مناسب|مولود|زواج|تخرج|جديد الدار/.test(qNorm)) {
-      const mems = DarState.state.data.memories || [];
-      if (!mems.length) return 'لا توجد أخبار أو ذكريات منشورة بعد — شاركنا أول خبر من ركن «الدار ← الأخبار والذكريات» ✨';
-      return `📰 آخر الأخبار والذكريات في دار سَرَّة:\n` +
-        mems.slice(0, 4).map(m => `• [${m.kind}] ${m.title} — بواسطة ${m.authorName} (${DarState.formatDateAr(m.eventDate)})`).join('\n');
+    // 12. Memories & News (respects Majlis privacy)
+    if (/اخبار|خبر|ذكريات|ذكرى|مناسب|مولود|زواج|تخرج|جديد الدار|مجلس/.test(qNorm)) {
+      const mems = DarState.getVisibleMemories();
+      if (!mems.length) return 'لا توجد أخبار أو منشورات متاحة لك حالياً — تقدر تتابع جديد ساحة الدار والمجالس من تبويب «الأخبار» ✨';
+      return `📰 آخر الأخبار والمنشورات المتاحة لك في دار سَرَّة:\n` +
+        mems.slice(0, 4).map(m => {
+          const scopeLbl = m.majlis === 'male' ? 'مجلس الرجال' : m.majlis === 'female' ? 'مجلس البنات' : 'ساحة الدار';
+          return `• [${scopeLbl} • ${m.kind}] ${m.title} — بواسطة ${DarState.displayName(m.authorName)} (${DarState.formatDateAr(m.eventDate)})`;
+        }).join('\n');
     }
 
     // 13. Gatherings & Hospitality

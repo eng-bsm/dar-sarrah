@@ -448,33 +448,44 @@ window.DarApp = (function () {
         }
       }
     } else if (table === 'memories' && row && prefs.social) {
-      if (ev === 'INSERT' && row.author_name !== me) {
-        showLiveAlert({
-          key: `mem_${row.id}`,
-          icon: row.kind === 'مولود' ? '🍼' : row.kind === 'ذكرى زواج' ? '💍' : row.kind === 'خبر' ? '📰' : '✨',
-          title: row.kind === 'خبر' ? 'خبر جديد بالدار' : 'جديد في الذكريات',
-          text: row.title,
-          tab: 'news'
-        });
-      } else if (ev === 'UPDATE' && Array.isArray(row.comments)) {
-        const prevMem = (DarState.state.data.memories || []).find(m => String(m.id) === String(row.id));
-        const prevLen = prevMem && Array.isArray(prevMem.comments) ? prevMem.comments.length : 0;
-        if (row.comments.length > prevLen) {
-          const lastC = row.comments[row.comments.length - 1];
-          if (lastC && lastC.author && lastC.author !== me) {
-            const txt = String(lastC.text || '').trim();
-            const meMentionRe = new RegExp(`@${me.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$|[،.!؟])`);
-            const isMention = meMentionRe.test(txt);
-            const iParticipated = row.author_name === me || row.comments.slice(0, -1).some(c => c && c.author === me);
-            if (isMention || iParticipated) {
-              showLiveAlert({
-                key: `mem_cmt_${row.id}_${row.comments.length}`,
-                icon: isMention ? '📣' : '💬',
-                title: isMention ? `${lastC.author} منشنك في تعليق` : `تعليق جديد من ${lastC.author}`,
-                text: `«${txt.slice(0, 52)}»`,
-                urgent: isMention,
-                tab: 'news'
-              });
+      const parsedMem = DarState.parseMemory({ body: row.body || '' });
+      if (DarState.canAccessMajlis(parsedMem.majlis)) {
+        const majlisBadge = parsedMem.majlis === 'male'
+          ? 'مجلس الرجال'
+          : parsedMem.majlis === 'female'
+            ? 'مجلس البنات'
+            : 'ساحة الدار';
+        if (ev === 'INSERT' && row.author_name !== me) {
+          showLiveAlert({
+            key: `mem_${row.id}`,
+            icon: row.kind === 'مولود' ? '🍼' : row.kind === 'ذكرى زواج' ? '💍' : parsedMem.majlis === 'female' ? '🌸' : parsedMem.majlis === 'male' ? '☕' : '🌿',
+            title: `جديد في ${majlisBadge}`,
+            text: row.title,
+            tab: 'news'
+          });
+        } else if (ev === 'UPDATE' && Array.isArray(row.comments) && DarState.canCommentOnMemory(parsedMem)) {
+          const prevMem = (DarState.state.data.memories || []).find(m => String(m.id) === String(row.id));
+          const prevLen = prevMem && Array.isArray(prevMem.comments) ? prevMem.comments.length : 0;
+          if (row.comments.length > prevLen) {
+            const lastC = row.comments[row.comments.length - 1];
+            if (lastC && lastC.author && lastC.author !== me) {
+              const txt = String(lastC.text || '').trim();
+              const myShown = DarState.displayName(me);
+              const escRe = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const meMentionRe = new RegExp(`@(?:${escRe(me)}|${escRe(myShown)})(?:\\s|$|[،.!؟])`);
+              const isMention = meMentionRe.test(txt);
+              const iParticipated = row.author_name === me || row.comments.slice(0, -1).some(c => c && c.author === me);
+              if (isMention || iParticipated) {
+                const cAuthorShown = DarState.displayName(lastC.author);
+                showLiveAlert({
+                  key: `mem_cmt_${row.id}_${row.comments.length}`,
+                  icon: isMention ? '📣' : '💬',
+                  title: isMention ? `${cAuthorShown} منشنك في ${majlisBadge}` : `تعليق جديد من ${cAuthorShown}`,
+                  text: `«${txt.slice(0, 52)}»`,
+                  urgent: isMention,
+                  tab: 'news'
+                });
+              }
             }
           }
         }
@@ -578,7 +589,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v37');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v38');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);

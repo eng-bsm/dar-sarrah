@@ -88,7 +88,7 @@ window.DarViews.Home = (function () {
 
   function renderMomSeniorHome(user, openMomReqs) {
     const isXl = document.body.classList.contains('mom-xl');
-    const memoriesCount = (DarState.state.data.memories || []).length;
+    const memoriesCount = DarState.getVisibleMemories().length;
 
     return `
       <!-- 1. بطاقة ترحيب الوالدة + زر الطلب الصوتي العملاق -->
@@ -245,7 +245,7 @@ window.DarViews.Home = (function () {
       .reduce((s, p) => s + DarState.num(p.amount), 0);
 
     const unclaimedMomCount = openMomReqs.filter(r => !r.hasQatta && !r.claimedByName && r.kind !== 'قطة').length;
-    const latestNews = (DarState.state.data.memories || [])[0] || null;
+    const latestNews = DarState.getVisibleMemories()[0] || null;
 
     const compactHeroHtml = `
       <section class="hero-compact-strip">
@@ -445,15 +445,15 @@ window.DarViews.Home = (function () {
           : `<div class="calm-empty-line">✅ لا توجد قطات مفتوحة حالياً — جميع الالتزامات مسددة</div>`}
       </section>
 
-      <!-- 4. بوابة هادئة لآخر خبر (ثابت بدون حركة مشتتة) -->
+      <!-- 4. بوابة هادئة لآخر خبر متاح لك حسب مجلسك -->
       ${latestNews ? `
-        <button class="calm-news-strip" onclick="DarApp.switchTab('news')">
-          <span style="font-size:18px;flex-shrink:0;">${latestNews.kind === 'مولود' ? '🍼' : latestNews.kind === 'ذكرى زواج' ? '💍' : latestNews.kind === 'تخرج' ? '🎓' : '📰'}</span>
+        <button class="calm-news-strip" onclick="DarViews.DarHub.setMajlisTab('${DarState.esc(latestNews.majlis || 'all')}');DarApp.switchTab('news');">
+          <span style="font-size:18px;flex-shrink:0;">${latestNews.kind === 'مولود' ? '🍼' : latestNews.kind === 'ذكرى زواج' ? '💍' : latestNews.kind === 'تخرج' ? '🎓' : latestNews.majlis === 'female' ? '🌸' : latestNews.majlis === 'male' ? '☕' : '🌿'}</span>
           <div style="flex:1;min-width:0;text-align:right;">
-            <div class="text-xs text-muted">آخر خبر في الدار • ${DarState.esc(DarState.displayName(latestNews.authorName))}</div>
+            <div class="text-xs text-muted">${latestNews.majlis === 'male' ? 'مجلس الرجال' : latestNews.majlis === 'female' ? 'مجلس البنات' : 'ساحة الدار'} • ${DarState.esc(DarState.displayName(latestNews.authorName))}</div>
             <div class="text-sm font-bold" style="color:var(--se-navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(latestNews.title)}</div>
           </div>
-          <span class="text-xs font-bold" style="color:var(--se-blue-600);flex-shrink:0;">الأخبار ←</span>
+          <span class="text-xs font-bold" style="color:var(--se-blue-600);flex-shrink:0;">المجالس ←</span>
         </button>
       ` : ''}
     `;

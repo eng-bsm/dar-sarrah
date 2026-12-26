@@ -263,7 +263,7 @@ window.DarAPI = (function () {
           linkedQattaCode: r.linked_qatta_code || '',
           createdAt: r.created_at
         })),
-        memories: (memryRes.data || []).map(m => ({
+        memories: (memryRes.data || []).map(m => DarState.parseMemory({
           id: m.id,
           kind: m.kind,
           title: m.title,
@@ -933,8 +933,12 @@ window.DarAPI = (function () {
     return updateMomRequest(reqId, { hasQatta: true, linkedQattaCode: qattaCode, status: 'قيد التنفيذ' });
   }
 
-  // ================= Memories & Celebrations (ذكريات ومناسبات الدار) =================
-  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl, mediaFile = null }) {
+  // ================= Memories & Celebrations (مجالس وأخبار الدار) =================
+  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl, mediaFile = null, majlis = 'all' }) {
+    const cleanMajlis = ['all', 'male', 'female'].includes(majlis) ? majlis : 'all';
+    if (!DarState.canPostInMajlis(cleanMajlis)) {
+      throw new Error(cleanMajlis === 'all' ? 'النشر في ساحة الدار (العام) مخصص للأدمن والمشرفين فقط' : 'لا تملك صلاحية النشر في هذا المجلس');
+    }
     const authorName = DarState.state.currentUser.name;
     let imageUrl = '';
     if (mediaFile) {
@@ -942,18 +946,19 @@ window.DarAPI = (function () {
     } else if (imageDataUrl) {
       imageUrl = await uploadMedia(imageDataUrl, 'memories', 'memory.jpg');
     }
+    const encodedBody = DarState.encodeMemoryBody(body || '', { majlis: cleanMajlis, pinned: false });
     if (isSupabase()) {
       const { error } = await sbClient.from('memories').insert({
-        kind, title, body, event_date: eventDate, is_annual: Boolean(isAnnual), image_url: imageUrl, author_name: authorName
+        kind, title, body: encodedBody, event_date: eventDate, is_annual: Boolean(isAnnual), image_url: imageUrl, author_name: authorName
       });
       if (error) throw new Error(error.message);
       return { ok: true };
     }
     const extra = DarState.loadExtraLocal();
-    extra.memories.unshift({
-      id: Date.now(), kind, title, body, eventDate, isAnnual: Boolean(isAnnual), imageUrl, authorName,
+    extra.memories.unshift(DarState.parseMemory({
+      id: Date.now(), kind, title, body: encodedBody, eventDate, isAnnual: Boolean(isAnnual), imageUrl, authorName,
       reactions: {}, comments: [], createdAt: new Date().toISOString()
-    });
+    }));
     DarState.saveExtraLocal(extra);
     return { ok: true };
   }
@@ -983,6 +988,9 @@ window.DarAPI = (function () {
     const user = DarState.state.currentUser.name;
     const mem = (DarState.state.data.memories || []).find(m => String(m.id) === String(memoryId));
     if (!mem) return;
+    if (!DarState.canCommentOnMemory(mem)) {
+      throw new Error('التعليقات مخصصة لمجلس الرجال ومجلس البنات كلٌ على حدة');
+    }
     const comments = (mem.comments || []).concat([{ author: user, text, at: new Date().toISOString() }]);
     mem.comments = comments;
     if (isSupabase()) {
@@ -992,6 +1000,40 @@ window.DarAPI = (function () {
     const extra = DarState.loadExtraLocal();
     extra.memories = (extra.memories || []).map(m => String(m.id) === String(memoryId) ? Object.assign({}, m, { comments }) : m);
     DarState.saveExtraLocal(extra);
+  }
+
+  async function updateMemoryMeta(memoryId, { majlis, pinned }) {
+    if (!DarState.isStaff()) throw new Error('تعديل أو تثبيت المنشورات مخصص للأدمن والمشرفين فقط');
+    const mem = (DarState.state.data.memories || []).map(DarState.parseMemory).find(m => String(m.id) === String(memoryId));
+    if (!mem) throw new Error('المنشور غير موجود');
+    const nextMajlis = ['all', 'male', 'female'].includes(majlis) ? majlis : mem.majlis;
+    const nextPinned = pinned !== undefined ? Boolean(pinned) : Boolean(mem.pinned);
+    const encodedBody = DarState.encodeMemoryBody(mem.body || '', { majlis: nextMajlis, pinned: nextPinned });
+    if (isSupabase()) {
+      const { error } = await sbClient.from('memories').update({ body: encodedBody }).eq('id', memoryId);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.memories = (extra.memories || []).map(m => String(m.id) === String(memoryId) ? DarState.parseMemory(Object.assign({}, m, { body: encodedBody })) : m);
+    DarState.saveExtraLocal(extra);
+    return { ok: true };
+  }
+
+  async function deleteMemory(memoryId) {
+    const mem = (DarState.state.data.memories || []).map(DarState.parseMemory).find(m => String(m.id) === String(memoryId));
+    if (!mem) throw new Error('المنشور غير موجود');
+    if (!DarState.canDeleteMemory(mem)) throw new Error('لا تملك صلاحية حذف هذا المنشور');
+    if (isSupabase()) {
+      const { error } = await sbClient.from('memories').delete().eq('id', memoryId);
+      if (error) throw new Error(error.message);
+      DarState.state.data.memories = (DarState.state.data.memories || []).filter(m => String(m.id) !== String(memoryId));
+      return { ok: true };
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.memories = (extra.memories || []).filter(m => String(m.id) !== String(memoryId));
+    DarState.saveExtraLocal(extra);
+    return { ok: true };
   }
 
   // ================= Gatherings & Hospitality (الجمعة القادمة والضيافة) =================
@@ -1741,7 +1783,7 @@ window.DarAPI = (function () {
     const approvedPays = allPayments.filter(p => p.status === 'معتمد');
     const momReqs = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest);
     const games = (DarState.state.data.games || []).filter(g => DarState.num(g.score) > 0);
-    const memories = DarState.state.data.memories || [];
+    const memories = DarState.getVisibleMemories();
     const gatherings = DarState.state.data.gatherings || [];
     const polls = DarState.state.data.polls || [];
 
@@ -2079,6 +2121,8 @@ window.DarAPI = (function () {
     addMemory,
     toggleMemoryReaction,
     addMemoryComment,
+    updateMemoryMeta,
+    deleteMemory,
     updateGathering,
     createGathering,
     votePoll,

@@ -3806,4 +3806,154 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   box-shadow: 0 8px 18px -12px rgba(219, 39, 119, 0.45);
 }
 
+/* ================= Isolated Majlis & News Redesign (v38) ================= */
+.majlis-tabs-bar {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 16px;
+  background: #FFFFFF;
+  border: 1.5px solid var(--border-subtle);
+  box-shadow: 0 6px 18px -14px rgba(0, 31, 94, 0.35);
+}
+
+.majlis-tab-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 8px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: var(--ink-500);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.majlis-tab-btn:active {
+  transform: scale(0.97);
+}
+
+.majlis-tab-btn.active {
+  background: var(--se-navy-900);
+  color: #FFFFFF;
+  box-shadow: 0 6px 14px -8px rgba(0, 31, 94, 0.6);
+}
+
+.majlis-tab-btn.active.tone-female {
+  background: linear-gradient(135deg, #9D174D 0%, #DB2777 100%);
+}
+
+.majlis-tab-btn.active.tone-all {
+  background: linear-gradient(135deg, #001F5E 0%, #0066CC 100%);
+}
+
+.majlis-tab-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+
+.majlis-tab-btn.active .majlis-tab-cnt {
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+
+.majlis-hero-card {
+  border-radius: 18px;
+  padding: 14px 15px;
+  border: 1.5px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.majlis-hero-card.tone-all {
+  background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 100%);
+  border-color: #93C5FD;
+}
+
+.majlis-hero-card.tone-male {
+  background: linear-gradient(135deg, #F1F5F9 0%, #FFFFFF 100%);
+  border-color: #94A3B8;
+}
+
+.majlis-hero-card.tone-female {
+  background: linear-gradient(135deg, #FDF2F8 0%, #FFFFFF 100%);
+  border-color: #F9A8D4;
+}
+
+.majlis-privacy-banner {
+  padding: 10px 12px;
+  border-radius: 13px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.55;
+  border: 1.5px solid;
+}
+
+.majlis-privacy-banner.tone-female {
+  background: #FDF2F8;
+  border-color: #F472B6;
+  color: #831843;
+}
+
+.majlis-privacy-banner.tone-male {
+  background: #EFF6FF;
+  border-color: #60A5FA;
+  color: #1E3A8A;
+}
+
+.majlis-privacy-banner.tone-all {
+  background: #ECFDF5;
+  border-color: #6EE7B7;
+  color: #065F46;
+}
+
+.feed-card.is-pinned {
+  border: 1.5px solid #F59E0B;
+  box-shadow: 0 10px 24px -16px rgba(245, 158, 11, 0.55);
+}
+
+.feed-pinned-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 14px;
+  background: #FFFBEB;
+  border-bottom: 1px solid #FDE68A;
+  color: #92400E;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.feed-mod-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 14px 10px;
+  border-top: 1px dashed var(--border-subtle);
+  background: #FAFBFD;
+}
+
+
 

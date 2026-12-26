@@ -160,6 +160,77 @@ window.DarState = (function () {
     return clean ? `${clean}${MOM_META_MARKER}${payload}` : `${MOM_META_MARKER}${payload}`;
   }
 
+  const MEM_META_MARKER = '\n__DAR_MEM__:';
+
+  function encodeMemoryBody(plainBody, meta = {}) {
+    const clean = String(plainBody || '').split('__DAR_MEM__:')[0].trim();
+    const majlis = ['all', 'male', 'female'].includes(meta.majlis) ? meta.majlis : 'all';
+    const pinned = Boolean(meta.pinned);
+    const payload = JSON.stringify({ majlis, pinned });
+    return clean ? `${clean}${MEM_META_MARKER}${payload}` : `${MEM_META_MARKER}${payload}`;
+  }
+
+  function parseMemory(raw) {
+    if (!raw) return raw;
+    const rawBody = String(raw.body || '');
+    let cleanBody = rawBody;
+    let meta = {};
+    const idx = rawBody.indexOf('__DAR_MEM__:');
+    if (idx !== -1) {
+      cleanBody = rawBody.slice(0, idx).trim();
+      try {
+        meta = JSON.parse(rawBody.slice(idx + '__DAR_MEM__:'.length).trim()) || {};
+      } catch (e) {
+        meta = {};
+      }
+    }
+    const majlis = ['all', 'male', 'female'].includes(meta.majlis || raw.majlis)
+      ? (meta.majlis || raw.majlis)
+      : 'all';
+    const pinned = Boolean(meta.pinned !== undefined ? meta.pinned : raw.pinned);
+    return Object.assign({}, raw, {
+      body: cleanBody,
+      majlis,
+      pinned
+    });
+  }
+
+  function getVisibleMemories(majlisFilter = '', user = state.currentUser) {
+    const list = (state.data.memories || []).map(parseMemory);
+    return list
+      .filter(m => {
+        if (!canAccessMajlis(m.majlis, user)) return false;
+        if (majlisFilter && m.majlis !== majlisFilter) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        return new Date(b.createdAt || b.eventDate || 0).getTime() - new Date(a.createdAt || a.eventDate || 0).getTime();
+      });
+  }
+
+  function canPostInMajlis(majlis, user = state.currentUser) {
+    if (!user) return false;
+    if (majlis === 'all') return isStaff(user);
+    if (majlis === 'male' || majlis === 'female') return canAccessMajlis(majlis, user);
+    return false;
+  }
+
+  function canCommentOnMemory(mem, user = state.currentUser) {
+    if (!mem || !user) return false;
+    const parsed = parseMemory(mem);
+    // Option A: General Dar space is emoji-reactions only (no mixed comments!)
+    if (parsed.majlis === 'all') return false;
+    return canAccessMajlis(parsed.majlis, user);
+  }
+
+  function canDeleteMemory(mem, user = state.currentUser) {
+    if (!mem || !user) return false;
+    const parsed = parseMemory(mem);
+    if (!canAccessMajlis(parsed.majlis, user)) return false;
+    return isStaff(user) || parsed.authorName === user.name;
+  }
+
   function parseMomRequest(raw) {
     if (!raw) return raw;
     const rawDetails = String(raw.details || '');
@@ -715,13 +786,16 @@ window.DarState = (function () {
         });
     }
 
-    // 3) الأخبار والمناسبات + التعليقات الشخصية + المنشن (@اسمك) + تجميع التفاعلات على منشوراتك
-    const memories = state.data.memories || [];
-    const meMentionRe = new RegExp(`@${me.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$|[،.!؟])`);
+    // 3) الأخبار والمناسبات (بالتزام تام بخصوصية المجالس!) + التعليقات + المنشن + التفاعلات
+    const memories = getVisibleMemories('', user);
+    const myShown = displayName(me);
+    const escRe = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const meMentionRe = new RegExp(`@(?:${escRe(me)}${myShown && myShown !== me ? '|' + escRe(myShown) : ''})(?:\\s|$|[،.!؟])`);
 
     memories.slice(0, 12).forEach((m, idx) => {
       const mTs = new Date(m.createdAt || m.eventDate || Date.now()).getTime();
       const iconMap = { 'مولود': '🍼', 'ذكرى زواج': '💍', 'تخرج': '🎓', 'ذكريات': '📸', 'خبر': '📰' };
+      const majlisTag = m.majlis === 'male' ? 'مجلس الرجال' : m.majlis === 'female' ? 'مجلس البنات' : (m.kind === 'خبر' ? 'ساحة الدار' : (m.kind || 'ساحة الدار'));
       if (idx < 6) {
         items.push({
           id: `mem_${m.id}`,
@@ -731,14 +805,14 @@ window.DarState = (function () {
           quiet: m.authorName === me,
           icon: iconMap[m.kind] || '✨',
           tone: 'blue',
-          tag: m.kind === 'خبر' ? 'خبر جديد' : (m.kind || 'ذكرى جديدة'),
-          text: `${m.title} — بواسطة ${m.authorName}`,
+          tag: majlisTag,
+          text: `${m.title} — بواسطة ${displayName(m.authorName)}`,
           ts: mTs,
           tab: 'news'
         });
       }
 
-      // تعليقات ومنشنات تخصني فقط (بدون إزعاج تعليقات بقية الـ 80 عضو)
+      // تعليقات ومنشنات تخصني فقط (داخل المجالس المسموحة فقط)
       const comments = Array.isArray(m.comments) ? m.comments : [];
       const iParticipated = m.authorName === me || comments.some(c => c && c.author === me);
       comments.forEach((c, cIdx) => {
@@ -755,7 +829,7 @@ window.DarState = (function () {
           icon: isMention ? '📣' : '💬',
           tone: isMention ? 'urgent' : 'blue',
           tag: isMention ? 'منشن لك' : (m.authorName === me ? 'تعليق على منشورك' : 'رد في نقاشك'),
-          text: `${c.author} علّق على «${String(m.title || '').slice(0, 26)}»: «${txt.slice(0, 48)}»`,
+          text: `${displayName(c.author)} علّق على «${String(m.title || '').slice(0, 26)}»: «${txt.slice(0, 48)}»`,
           ts: cTs,
           tab: 'news'
         });
@@ -765,7 +839,7 @@ window.DarState = (function () {
       if (m.authorName === me && m.reactions && typeof m.reactions === 'object') {
         const reactorSet = new Set();
         Object.values(m.reactions).forEach(arr => {
-          if (Array.isArray(arr)) arr.forEach(n => { if (n && n !== me) reactorSet.add(n); });
+          if (Array.isArray(arr)) arr.forEach(n => { if (n && n !== me) reactorSet.add(displayName(n)); });
         });
         if (reactorSet.size > 0) {
           const names = Array.from(reactorSet);
@@ -941,7 +1015,7 @@ window.DarState = (function () {
   function getMemberMajlisScope(rawName) {
     const key = String(rawName || '').trim();
     if (!key) return '';
-    if (isMomAccount({ name: key })) return 'both';
+    if (isMomAccount({ name: key }) || isPrimaryAdmin({ name: key })) return 'both';
     const p = getMemberProfile(key);
     if (p.majlisScope === 'both') return 'both';
     return p.gender || '';
@@ -1036,6 +1110,12 @@ window.DarState = (function () {
     getRoleBadgeLabel,
     encodeMomDetails,
     parseMomRequest,
+    encodeMemoryBody,
+    parseMemory,
+    getVisibleMemories,
+    canPostInMajlis,
+    canCommentOnMemory,
+    canDeleteMemory,
     formatDurationLabelAr,
     formatRemainingTimeAr,
     getSetting,
