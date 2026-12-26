@@ -115,8 +115,13 @@ window.DarViews.Admin = (function () {
           </button>
         </div>
         <p class="text-xs text-muted" style="margin:0;">إجمالي مشاركاتك المعتمدة في 2026: <strong style="color:var(--navy-900);">${DarState.formatMoney(myTotal)} ريال</strong> (${myPays.length} دفعة)</p>
+        ${isAdmin ? `
+          <button type="button" class="btn btn-soft btn-sm btn-block" style="border:1.5px dashed #D97706;background:#FFFBEB;color:#92400E;font-weight:800;" onclick="DarApp.toggleMomPreviewMode()">
+            👁️ معاينة شاشة الوالدة (سَرَّة) الجديدة 👑
+          </button>
+        ` : ''}
         <div class="row-between" style="padding-top:8px;border-top:1px solid var(--border-subtle);gap:6px;flex-wrap:wrap;">
-          <span class="text-xs text-muted">الإصدار: <strong>${DarState.esc((window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION_LABEL) || 'v43')}</strong></span>
+          <span class="text-xs text-muted">الإصدار: <strong>${DarState.esc((window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION_LABEL) || 'v44')}</strong></span>
           <div style="display:flex;gap:6px;">
             <button class="btn btn-soft btn-xs" onclick="DarApp.checkAppUpdate(true)">🔄 تحقق من التحديث</button>
             <button class="btn btn-soft btn-xs" onclick="DarApp.openIosNotifGuideSheet()">📲 تثبيت التطبيق</button>

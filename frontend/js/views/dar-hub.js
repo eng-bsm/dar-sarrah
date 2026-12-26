@@ -28,6 +28,7 @@ window.DarViews.DarHub = (function () {
   let recTarget = 'memory'; // 'memory' | 'mom'
 
   const KIND_META = {
+    'صوت الوالدة': { cls: 'kind-mom', icon: '👑', badge: 'صوت الوالدة سَرَّة', group: 'mom' },
     'فرحة ومناسبة': { cls: 'kind-baby', icon: '🎉', badge: 'فرحة ومناسبة', group: 'celebration' },
     'فخر وإنجاز': { cls: 'kind-grad', icon: '🎓', badge: 'فخر وإنجاز', group: 'achievement' },
     'لحظات مع الوالدة': { cls: 'kind-mom', icon: '💛', badge: 'لحظات مع الوالدة', group: 'mom' },
@@ -163,6 +164,16 @@ window.DarViews.DarHub = (function () {
             بواسطة: <strong>${DarState.esc(r.createdByName)}</strong>${isDone && r.claimedByName ? ` • <strong style="color:var(--success-700);">✓ تكفّل بها ${DarState.esc(r.claimedByName)}</strong>` : (isDone && isAdmin ? ` • <strong style="color:#B45309;">⚠️ غير مسند لأحد (اضغط تعديل)</strong>` : '')}
           </p>
         </div>
+
+        ${r.audioUrl ? `
+          <div class="mom-voice-card-strip">
+            <div class="mom-voice-strip-head">
+              <span>👑 استمع لطلب الوالدة بصوتها</span>
+              ${r.audioDuration ? `<span>0:${String(r.audioDuration).padStart(2, '0')}</span>` : ''}
+            </div>
+            <audio class="feed-audio" src="${DarState.esc(r.audioUrl)}" controls playsinline preload="metadata"></audio>
+          </div>
+        ` : ''}
 
         ${r.hasQatta ? `
           <div class="hosp-row" style="background:var(--se-blue-50);border-color:var(--border-gold);">
@@ -399,81 +410,148 @@ window.DarViews.DarHub = (function () {
     `;
   }
 
+  function updateMomVoiceRecUi(rec) {
+    const btn = document.getElementById('momVoiceRecBtn');
+    const preview = document.getElementById('momVoiceRecPreview');
+    const st = rec || DarUI.getRecordedAudio();
+    if (btn) {
+      btn.classList.toggle('is-recording', Boolean(st.isRecording));
+      if (st.isRecording) {
+        const mm = String(Math.floor((st.seconds || 0) / 60)).padStart(2, '0');
+        const ss = String((st.seconds || 0) % 60).padStart(2, '0');
+        btn.innerHTML = `<span class="mom-rec-emoji">⏹️</span><span class="mom-rec-main">اضغطي هنا إذا خلّصتي</span><span class="mom-rec-timer">${mm}:${ss}</span>`;
+      } else if (st.file) {
+        btn.innerHTML = `<span class="mom-rec-emoji">🔄</span><span class="mom-rec-main">أعيدي التسجيل إذا حبيتِ</span>`;
+      } else {
+        btn.innerHTML = `<span class="mom-rec-emoji">🎙️</span><span class="mom-rec-main">اضغطي هنا وتكلمي بصوتكِ</span>`;
+      }
+    }
+    if (preview) {
+      if (st.url && !st.isRecording) {
+        const secs = Math.max(1, Number(st.seconds || 1));
+        preview.innerHTML = `
+          <div class="mom-rec-done-box">
+            <div class="mom-rec-done-title">✅ تم تسجيل صوتكِ بنجاح (${secs} ثانية) — جاهز للإرسال 💛</div>
+            <audio class="feed-audio" src="${st.url}" controls playsinline></audio>
+          </div>
+        `;
+        preview.classList.remove('hidden');
+      } else {
+        preview.innerHTML = '';
+        preview.classList.add('hidden');
+      }
+    }
+  }
+
+  function toggleMomVoiceRec() {
+    DarUI.toggleAudioRecorder(updateMomVoiceRecUi);
+  }
+
+  function renderMomSimpleVoiceForm({ onsubmitFn, textPlaceholder, submitLabel, inputId = 'momReqTitle' }) {
+    return `
+      <form onsubmit="${onsubmitFn}" class="stack-md">
+        <button type="button" id="momVoiceRecBtn" class="mom-rec-hero-btn" onclick="DarViews.DarHub.toggleMomVoiceRec()">
+          <span class="mom-rec-emoji">🎙️</span>
+          <span class="mom-rec-main">اضغطي هنا وتكلمي بصوتكِ</span>
+        </button>
+
+        <div id="momVoiceRecPreview" class="hidden"></div>
+
+        <div class="field">
+          <label class="field-label" style="font-size:18px;color:#001233;font-weight:800;">أو اكتبي هنا (اختياري):</label>
+          <textarea id="${inputId}" class="textarea" style="font-size:21px;min-height:84px;line-height:1.55;color:#001233;border-width:2px;" placeholder="${textPlaceholder}"></textarea>
+        </div>
+
+        <button type="submit" id="momVoiceSubmitBtn" class="btn btn-success btn-block" style="padding:20px;font-size:22px;font-weight:800;border-radius:18px;min-height:66px;">
+          ${submitLabel}
+        </button>
+      </form>
+    `;
+  }
+
   function openNewMomRequestSheet() {
     if (!DarState.canCreateMomRequest()) {
       DarUI.toast('إضافة طلبات الوالدة مخصصة للوالدة (سَرَّة) والأدمن فقط');
       return;
     }
-    const isMom = DarState.isMomAccount();
+    const isMomView = DarState.isMomViewMode ? DarState.isMomViewMode() : DarState.isMomAccount();
     momDraftKind = 'خفيف';
     momDraftHours = 24;
     momCustomMode = false;
+    DarUI.resetAudioRecorder();
 
+    // Ultra-simple 2-Step Voice Request for Mom (NO Qatta / NO Duration clutter!)
+    if (isMomView) {
+      DarUI.openSheet({
+        title: '🎙️ اطلبي اللي تبغينه يا أمي 💛',
+        subtitle: 'اضغطي الزر الأزرق وتكلمي، ثم اضغطي الأخضر للإرسال',
+        html: renderMomSimpleVoiceForm({
+          onsubmitFn: 'DarViews.DarHub.submitMomRequest(event)',
+          textPlaceholder: 'مثال: مناديل وعصير برتقال...',
+          submitLabel: '✅ أرسلي الآن للعيال',
+          inputId: 'momReqTitle'
+        })
+      });
+      return;
+    }
+
+    // Full Admin / Staff Request Sheet (with Kind + Duration controls)
     DarUI.openSheet({
-      title: isMom ? 'اطلبي اللي تبغينه يا أمي 💛' : 'طلب جديد للوالدة حفظها الله',
-      subtitle: 'اضغطي المايك وتكلمي بصوتك، ثم اضغطي إرسال',
+      title: 'طلب جديد للوالدة حفظها الله',
+      subtitle: 'حدّد تفاصيل الطلب ونوعه والمهلة الزمنية',
       html: `
         <form onsubmit="DarViews.DarHub.submitMomRequest(event)" class="stack-md">
-          <!-- زر الصوت العملاق والسهل للوالدة -->
-          <button type="button" id="momVoiceHeroBtn" onclick="DarUI.toggleSpeech('momReqTitle','momVoiceHeroBtn')" class="mom-hero-mic-btn" style="${isMom ? 'padding:20px;font-size:20px;border-radius:20px;' : ''}">
-            ${DarIcons.get('mic', isMom ? 30 : 24)}
-            <span>اضغطي هنا وتكلمي بصوتك 🎙️</span>
+          <button type="button" id="momVoiceHeroBtn" onclick="DarUI.toggleSpeech('momReqTitle','momVoiceHeroBtn')" class="mom-hero-mic-btn">
+            ${DarIcons.get('mic', 24)}
+            <span>إملاء سريع بالصوت 🎙️</span>
           </button>
 
           <div class="field">
-            <label class="field-label" style="font-size:${isMom ? '18px' : '14px'};">إيش الطلب؟ (يتعبّأ بالصوت أو بالكتابة)</label>
-            <textarea id="momReqTitle" class="textarea" required style="font-size:${isMom ? '22px' : '18px'};min-height:${isMom ? '108px' : '92px'};line-height:1.6;" placeholder="مثال: مناديل وعصير برتقال، أو مشتهية حلى..."></textarea>
+            <label class="field-label" style="font-size:14px;">إيش الطلب؟ (بالصوت أو بالكتابة)</label>
+            <textarea id="momReqTitle" class="textarea" required style="font-size:18px;min-height:92px;line-height:1.6;" placeholder="مثال: مناديل وعصير برتقال، أو مشتهية حلى..."></textarea>
           </div>
 
           <div class="field">
-            <label class="field-label" style="font-size:${isMom ? '18px' : '13.5px'};">نوع الطلب</label>
+            <label class="field-label" style="font-size:13.5px;">نوع الطلب</label>
             <div class="mom-kind-grid">
-              <button type="button" id="momKindLight" class="mom-kind-card active" onclick="DarViews.DarHub.selectMomKind('خفيف')" style="${isMom ? 'padding:18px 12px;' : ''}">
-                <span style="font-size:${isMom ? '32px' : '24px'};">🛍️</span>
-                <strong style="font-size:${isMom ? '18px' : '14px'};color:var(--se-navy-900);">طلب خفيف وسريع</strong>
-                <span class="${isMom ? 'text-sm' : 'text-xs'} text-muted">من سبق لبق</span>
+              <button type="button" id="momKindLight" class="mom-kind-card active" onclick="DarViews.DarHub.selectMomKind('خفيف')">
+                <span style="font-size:24px;">🛍️</span>
+                <strong style="font-size:14px;color:var(--se-navy-900);">طلب خفيف وسريع</strong>
+                <span class="text-xs text-muted">من سبق لبق</span>
               </button>
-              <button type="button" id="momKindQatta" class="mom-kind-card" onclick="DarViews.DarHub.selectMomKind('قطة')" style="${isMom ? 'padding:18px 12px;' : ''}">
-                <span style="font-size:${isMom ? '32px' : '24px'};">💰</span>
-                <strong style="font-size:${isMom ? '18px' : '14px'};color:var(--se-navy-900);">يحتاج قطة</strong>
-                <span class="${isMom ? 'text-sm' : 'text-xs'} text-muted">يفتح لها بسّام قطة</span>
+              <button type="button" id="momKindQatta" class="mom-kind-card" onclick="DarViews.DarHub.selectMomKind('قطة')">
+                <span style="font-size:24px;">💰</span>
+                <strong style="font-size:14px;color:var(--se-navy-900);">يحتاج قطة</strong>
+                <span class="text-xs text-muted">يفتح لها بسّام قطة</span>
               </button>
             </div>
           </div>
 
           <div id="momDurationSection" class="field">
-            <label class="field-label" style="font-size:${isMom ? '18px' : '13px'};">
+            <label class="field-label" style="font-size:13px;">
               <span>متى تحتاجينه؟</span>
-              ${!isMom ? '<span class="text-xs text-muted">الافتراضي: يوم واحد</span>' : ''}
+              <span class="text-xs text-muted">الافتراضي: يوم واحد</span>
             </label>
-            ${isMom ? `
-              <div class="grid-2" id="momDurationChips">
-                <button type="button" class="duration-chip active" data-hrs="24" style="padding:16px 10px;font-size:17px;" onclick="DarViews.DarHub.selectMomDuration(24)">عادي (اليوم)</button>
-                <button type="button" class="duration-chip" data-hrs="3" style="padding:16px 10px;font-size:17px;" onclick="DarViews.DarHub.selectMomDuration(3)">مستعجل (3 ساعات)</button>
-              </div>
-              <div id="momCustomDurRow" class="hidden"></div>
-            ` : `
-              <div class="duration-chip-grid" id="momDurationChips">
-                <button type="button" class="duration-chip active" data-hrs="24" onclick="DarViews.DarHub.selectMomDuration(24)">يوم واحد (عادي)</button>
-                <button type="button" class="duration-chip" data-hrs="3" onclick="DarViews.DarHub.selectMomDuration(3)">3 ساعات (مستعجل)</button>
-                <button type="button" class="duration-chip" data-hrs="6" onclick="DarViews.DarHub.selectMomDuration(6)">6 ساعات</button>
-                <button type="button" class="duration-chip" data-hrs="48" onclick="DarViews.DarHub.selectMomDuration(48)">يومين</button>
-                <button type="button" class="duration-chip" data-hrs="72" onclick="DarViews.DarHub.selectMomDuration(72)">3 أيام</button>
-                <button type="button" class="duration-chip" data-hrs="custom" onclick="DarViews.DarHub.selectMomDuration('custom')">وقت آخر...</button>
-              </div>
-              <div id="momCustomDurRow" class="grid-2 hidden" style="margin-top:8px;">
-                <input id="momCustomVal" class="input" type="number" min="1" max="30" value="4" placeholder="العدد" />
-                <select id="momCustomUnit" class="select">
-                  <option value="hours">ساعات</option>
-                  <option value="days">أيام</option>
-                </select>
-              </div>
-              <p class="text-xs text-muted" style="margin:4px 0 0;">إذا عدّت المدة ولم يصل الطلب، ينفتح تلقائياً لباقي العائلة مع إشعار فوري.</p>
-            `}
+            <div class="duration-chip-grid" id="momDurationChips">
+              <button type="button" class="duration-chip active" data-hrs="24" onclick="DarViews.DarHub.selectMomDuration(24)">يوم واحد (عادي)</button>
+              <button type="button" class="duration-chip" data-hrs="3" onclick="DarViews.DarHub.selectMomDuration(3)">3 ساعات (مستعجل)</button>
+              <button type="button" class="duration-chip" data-hrs="6" onclick="DarViews.DarHub.selectMomDuration(6)">6 ساعات</button>
+              <button type="button" class="duration-chip" data-hrs="48" onclick="DarViews.DarHub.selectMomDuration(48)">يومين</button>
+              <button type="button" class="duration-chip" data-hrs="72" onclick="DarViews.DarHub.selectMomDuration(72)">3 أيام</button>
+              <button type="button" class="duration-chip" data-hrs="custom" onclick="DarViews.DarHub.selectMomDuration('custom')">وقت آخر...</button>
+            </div>
+            <div id="momCustomDurRow" class="grid-2 hidden" style="margin-top:8px;">
+              <input id="momCustomVal" class="input" type="number" min="1" max="30" value="4" placeholder="العدد" />
+              <select id="momCustomUnit" class="select">
+                <option value="hours">ساعات</option>
+                <option value="days">أيام</option>
+              </select>
+            </div>
+            <p class="text-xs text-muted" style="margin:4px 0 0;">إذا عدّت المدة ولم يصل الطلب، ينفتح تلقائياً لباقي العائلة مع إشعار فوري.</p>
           </div>
 
-          <button type="submit" class="btn btn-success btn-block" style="padding:${isMom ? '20px' : '16px'};font-size:${isMom ? '21px' : '16.5px'};border-radius:18px;">
-            ${isMom ? '✅ إرسال الطلب للعيال الآن' : 'إرسال الطلب الآن ✓'}
+          <button type="submit" id="momVoiceSubmitBtn" class="btn btn-success btn-block" style="padding:16px;font-size:16.5px;border-radius:18px;">
+            إرسال الطلب الآن ✓
           </button>
         </form>
       `
@@ -500,8 +578,17 @@ window.DarViews.DarHub = (function () {
 
   async function submitMomRequest(e) {
     e.preventDefault();
-    const title = document.getElementById('momReqTitle').value.trim();
-    if (!title) return;
+    const rec = DarUI.getRecordedAudio();
+    if (rec.isRecording) {
+      DarUI.toast('اضغطي أولاً «اضغطي هنا إذا خلّصتي» لإيقاف التسجيل ثم أرسلي 🎙️');
+      return;
+    }
+    const rawTitle = (document.getElementById('momReqTitle')?.value || '').trim();
+    if (!rawTitle && !rec.file) {
+      DarUI.toast('سجّلي طلبكِ بالصوت أو اكتبيه أولاً يا أمي 💛');
+      return;
+    }
+    const title = rawTitle || 'طلب صوتي من الوالدة سَرَّة 🎙️';
 
     let durationHours = momDraftHours;
     if (momDraftKind === 'خفيف' && momCustomMode) {
@@ -510,16 +597,120 @@ window.DarViews.DarHub = (function () {
       durationHours = unit === 'days' ? n * 24 : n;
     }
 
-    await DarAPI.addMomRequest({
-      title,
-      details: '',
-      kind: momDraftKind,
-      durationHours
+    const btn = document.getElementById('momVoiceSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = rec.file ? 'جاري رفع صوتكِ وإرسال الطلب...' : 'جاري الإرسال...'; }
+    try {
+      await DarAPI.addMomRequest({
+        title,
+        details: '',
+        kind: momDraftKind,
+        durationHours,
+        audioFile: rec.file || null,
+        audioDuration: rec.seconds || 0
+      });
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast('أبشري يا أمي! تم إرسال طلبكِ وإشعار العائلة 💛');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر إرسال الطلب، حاولي مرة أخرى');
+      if (btn) { btn.disabled = false; btn.textContent = '✅ أرسلي الآن للعيال'; }
+    }
+  }
+
+  function openMomVoiceMessageSheet() {
+    DarUI.resetAudioRecorder();
+    DarUI.openSheet({
+      title: '🎤 رسالة صوتية لعيالكِ',
+      subtitle: 'سجّلي سلام أو دعوة وتوصل في أخبار العائلة للجميع 👑',
+      html: renderMomSimpleVoiceForm({
+        onsubmitFn: 'DarViews.DarHub.submitMomVoiceMessage(event)',
+        textPlaceholder: 'مثال: صباح الخير يا عيالي الله يحفظكم... (اختياري)',
+        submitLabel: '✅ أرسلي رسالتكِ لكل العائلة',
+        inputId: 'momVoiceMsgText'
+      })
     });
-    DarUI.closeSheet();
-    DarUI.playSound('correct');
-    DarUI.toast('أبشري! تم إرسال الطلب وإشعار العائلة ✓');
-    await DarApp.refreshData(false);
+  }
+
+  async function submitMomVoiceMessage(e) {
+    e.preventDefault();
+    const rec = DarUI.getRecordedAudio();
+    if (rec.isRecording) {
+      DarUI.toast('اضغطي «اضغطي هنا إذا خلّصتي» أولاً لإيقاف التسجيل 🎙️');
+      return;
+    }
+    const text = (document.getElementById('momVoiceMsgText')?.value || '').trim();
+    if (!rec.file && !text) {
+      DarUI.toast('اضغطي الزر الأزرق وسجّلي صوتكِ أو اكتبي كلمة يا أمي 💛');
+      return;
+    }
+    const btn = document.getElementById('momVoiceSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'جاري إرسال صوتكِ للعائلة...'; }
+    try {
+      await DarAPI.addMemory({
+        kind: 'صوت الوالدة',
+        title: text ? text.slice(0, 80) : 'رسالة صوتية من الوالدة سَرَّة 👑💛',
+        body: text,
+        eventDate: new Date().toISOString().slice(0, 10),
+        isAnnual: false,
+        audioFile: rec.file || null,
+        majlis: 'all'
+      });
+      DarUI.closeSheet();
+      DarUI.playSound('fanfare');
+      DarUI.toast('👑 تم إرسال رسالتكِ الصوتية لجميع العائلة 💛');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر إرسال الرسالة الصوتية');
+      if (btn) { btn.disabled = false; btn.textContent = '✅ أرسلي رسالتكِ لكل العائلة'; }
+    }
+  }
+
+  function openMomVoiceCommentSheet(memoryId) {
+    const raw = (DarState.state.data.memories || []).find(x => String(x.id) === String(memoryId));
+    if (!raw) return;
+    const m = DarState.parseMemory(raw);
+    DarUI.resetAudioRecorder();
+    DarUI.openSheet({
+      title: '🎤 علّقي بصوتكِ على هذا الخبر',
+      subtitle: m.title || 'خبر عائلي',
+      html: renderMomSimpleVoiceForm({
+        onsubmitFn: `DarViews.DarHub.submitMomVoiceComment(event, '${DarState.esc(String(m.id))}')`,
+        textPlaceholder: 'أو اكتبي دعوة قصيرة (اختياري)...',
+        submitLabel: '✅ أرسلي تعليقكِ الصوتي',
+        inputId: 'momVoiceCmtText'
+      })
+    });
+  }
+
+  async function submitMomVoiceComment(e, memoryId) {
+    e.preventDefault();
+    const rec = DarUI.getRecordedAudio();
+    if (rec.isRecording) {
+      DarUI.toast('اضغطي «اضغطي هنا إذا خلّصتي» أولاً لإيقاف التسجيل 🎙️');
+      return;
+    }
+    const text = (document.getElementById('momVoiceCmtText')?.value || '').trim();
+    if (!rec.file && !text) {
+      DarUI.toast('اضغطي الزر الأزرق وسجّلي تعليقكِ بصوتكِ أولاً يا أمي 💛');
+      return;
+    }
+    const btn = document.getElementById('momVoiceSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'جاري رفع تعليقكِ الصوتي...'; }
+    try {
+      await DarAPI.addMemoryComment(memoryId, text, {
+        audioFile: rec.file || null,
+        audioDuration: rec.seconds || 0,
+        isMomVoice: true
+      });
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast('👑 تم إضافة تعليقكِ الصوتي على الصورة وسيسمعه العائلة 💛');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر إرسال التعليق الصوتي');
+      if (btn) { btn.disabled = false; btn.textContent = '✅ أرسلي تعليقكِ الصوتي'; }
+    }
   }
 
   async function claimMomRequest(id) {
@@ -1689,7 +1880,144 @@ window.DarViews.DarHub = (function () {
     }
   }
 
+  function renderMomVoiceCommentBubbleHtml(c, isSenior = false) {
+    const who = DarState.displayName(c.author || 'سَرَّة');
+    const isMomCmt = Boolean(c.isMom || DarState.isMomAccount({ name: c.author }));
+    const durTxt = c.audioDuration ? `0:${String(c.audioDuration).padStart(2, '0')}` : '';
+    return `
+      <div class="mom-voice-cmt-card ${isSenior ? 'senior' : ''}">
+        <div class="mom-voice-cmt-head">
+          <span class="mom-voice-cmt-badge">${isMomCmt ? '👑 تعليق صوتي — الوالدة سَرَّة' : `🎙️ تعليق صوتي — ${DarState.esc(who)}`}</span>
+          <span class="mom-voice-cmt-time">${DarState.esc(DarState.formatRelativeAr(c.at))}${durTxt ? ` • ${durTxt}` : ''}</span>
+        </div>
+        ${c.text ? `<div class="mom-voice-cmt-text">${DarState.esc(c.text)}</div>` : ''}
+        ${c.audioUrl ? `<audio class="feed-audio" src="${DarState.esc(c.audioUrl)}" controls playsinline preload="metadata"></audio>` : ''}
+      </div>
+    `;
+  }
+
+  function renderMomSeniorNews() {
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const allMemories = DarState.getVisibleMemories();
+
+    return `
+      <div class="stack-md">
+        <!-- 1. زر عملاق ذهبي لإرسال رسالة صوتية من الوالدة للعائلة -->
+        <button type="button" class="mom-voice-msg-cta" data-mom-assist="voice_msg" onclick="DarViews.DarHub.openMomVoiceMessageSheet()">
+          <span class="mom-voice-msg-ico">🎤</span>
+          <span style="text-align:right;flex:1;min-width:0;">
+            <strong class="mom-voice-msg-title">أرسلي رسالة صوتية لعيالكِ</strong>
+            <span class="mom-voice-msg-sub">سجّلي دعوة أو سلام يسمعونه كلهم 💛</span>
+          </span>
+        </button>
+
+        ${allMemories.length === 0 ? `
+          <div class="mom-senior-empty">
+            ما فيه أخبار جديدة حالياً يا أمي 🌿<br/>
+            اضغطي الزر الذهبي فوق وسجّلي سلام لعيالكِ 💛
+          </div>
+        ` : allMemories.map((rawM, idx) => {
+          const m = DarState.parseMemory(rawM);
+          const meta = KIND_META[m.kind] || KIND_META['ذكريات'];
+          const isMomPost = m.kind === 'صوت الوالدة' || DarState.isMomAccount({ name: m.authorName });
+          const reactions = m.reactions || {};
+          const comments = Array.isArray(m.comments) ? m.comments : [];
+          const whenText = DarState.formatRelativeAr(m.createdAt) || DarState.formatDateAr(m.eventDate);
+          const authorDisplay = DarState.displayName(m.authorName);
+
+          const momReactions = [
+            { em: '❤️', lbl: 'أحببته', cls: 'tone-love' },
+            { em: '🤲', lbl: 'الله يحفظكم', cls: 'tone-dua' },
+            { em: '👏', lbl: 'ما شاء الله', cls: 'tone-masha' }
+          ];
+
+          const allReactors = new Set();
+          Object.values(reactions).forEach(arr => {
+            if (Array.isArray(arr)) arr.forEach(n => allReactors.add(DarState.displayName(n)));
+          });
+          const reactorList = Array.from(allReactors);
+          const reactorSummary = reactorList.length
+            ? (reactorList.length <= 3 ? reactorList.join('، ') : `${reactorList.slice(0, 3).join('، ')} و ${reactorList.length - 3} من العائلة`)
+            : '';
+
+          return `
+            <article class="mom-news-card ${isMomPost ? 'is-mom-voice' : ''}">
+              <div class="mom-news-head">
+                ${isMomPost ? `
+                  <span class="mom-news-vip-pill">👑 صوت الوالدة سَرَّة</span>
+                ` : `
+                  <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                    <div class="mom-news-avatar">${DarState.esc(String(authorDisplay || 'د').slice(0, 1))}</div>
+                    <div style="min-width:0;">
+                      <div class="mom-news-author">${DarState.esc(authorDisplay)}</div>
+                      <div class="mom-news-meta">${DarState.esc(whenText)} • ${meta.icon} ${DarState.esc(meta.badge)}</div>
+                    </div>
+                  </div>
+                `}
+                ${isMomPost ? `<span class="mom-news-meta">${DarState.esc(whenText)}</span>` : ''}
+              </div>
+
+              ${m.imageUrl ? `
+                <div class="mom-news-media">
+                  ${DarState.renderMediaHtml(m.imageUrl, m.title, 'mom-news-photo')}
+                </div>
+              ` : ''}
+
+              ${m.title ? `<h3 class="mom-news-title">${DarState.esc(m.title)}</h3>` : ''}
+              ${m.body && m.body !== m.title ? `<p class="mom-news-body">${DarState.esc(m.body)}</p>` : ''}
+
+              ${reactorSummary ? `
+                <div class="mom-news-reactors">❤️ تفاعل معها: <strong>${DarState.esc(reactorSummary)}</strong></div>
+              ` : ''}
+
+              <!-- 3 أزرار تفاعل عملاقة بالكلام الواضح بدل الأيقونات الصغيرة -->
+              <div class="mom-news-react-grid">
+                ${momReactions.map(item => {
+                  const list = Array.isArray(reactions[item.em]) ? reactions[item.em] : [];
+                  const active = list.includes(me);
+                  return `
+                    <button type="button" class="mom-news-react-btn ${item.cls} ${active ? 'active' : ''}" onclick="DarViews.DarHub.react('${m.id}', '${item.em}')">
+                      <span class="mom-react-emo">${item.em}</span>
+                      <span class="mom-react-lbl">${item.lbl}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              <!-- زر عملاق للوالدة للتعليق بمقطع صوتي مباشرة على الصورة/الخبر -->
+              <button type="button" class="mom-voice-cmt-cta" ${idx === 0 ? 'data-mom-assist="voice_comment"' : ''} onclick="DarViews.DarHub.openMomVoiceCommentSheet('${m.id}')">
+                <span style="font-size:24px;">🎤</span>
+                <span>علّقي بصوتكِ على هذا الخبر</span>
+              </button>
+
+              <!-- التعليقات واضحة وكبيرة للوالدة -->
+              ${comments.length > 0 ? `
+                <div class="mom-news-comments">
+                  <div class="mom-news-cmt-heading">💬 التعليقات (${comments.length})</div>
+                  <div class="stack-sm">
+                    ${comments.map(c => {
+                      if (c.audioUrl || c.isMom) return renderMomVoiceCommentBubbleHtml(c, true);
+                      return `
+                        <div class="mom-news-text-cmt">
+                          <div class="mom-news-cmt-author">${DarState.esc(DarState.displayName(c.author))} <span>• ${DarState.esc(DarState.formatRelativeAr(c.at))}</span></div>
+                          <div class="mom-news-cmt-body">${DarState.esc(c.text)}</div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </article>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
   function renderMemories() {
+    if (DarState.isMomViewMode && DarState.isMomViewMode()) {
+      return renderMomSeniorNews();
+    }
     const isV40 = DarState.isNewsV40EnabledForUser ? DarState.isNewsV40EnabledForUser() : false;
     const tabs = getAccessibleMajlisTabs();
     const allowedIds = tabs.map(t => t.id);
@@ -1908,10 +2236,17 @@ window.DarViews.DarHub = (function () {
     const isStaff = DarState.isStaff();
     const canDel = DarState.canDeleteMemory(m);
     const blessInfo = (!canComment && isV40) ? getMemoryBlessingsSummary(m) : { total: 0, active: [] };
+    const isMomVoicePost = m.kind === 'صوت الوالدة' || (DarState.isMomAccount({ name: m.authorName }) && DarState.isAudioUrl(m.imageUrl));
+    const voiceComments = comments.filter(c => c && (c.audioUrl || c.isMom));
 
     return `
-      <article class="feed-card ${m.pinned ? 'is-pinned' : ''}">
+      <article class="feed-card ${m.pinned ? 'is-pinned' : ''} ${isMomVoicePost ? 'is-mom-voice-post' : ''}">
         <div class="feed-card-accent ${meta.cls}"></div>
+        ${isMomVoicePost ? `
+          <div class="feed-mom-voice-banner">
+            <span>👑 رسالة صوتية من الوالدة سَرَّة حفظها الله 💛</span>
+          </div>
+        ` : ''}
         ${m.pinned ? `
           <div class="feed-pinned-strip">
             <span>📌 منشور مثبّت في ${m.majlis === 'male' ? 'مجلس الرجال' : m.majlis === 'female' ? 'مجلس البنات والسيدات' : 'ساحة الدار'}</span>
@@ -1927,7 +2262,7 @@ window.DarViews.DarHub = (function () {
             </div>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
-            <span class="badge badge-navy" style="font-size:10.5px;">${meta.icon} ${meta.badge}</span>
+            <span class="badge ${isMomVoicePost ? 'badge-gold' : 'badge-navy'}" style="font-size:10.5px;">${meta.icon} ${meta.badge}</span>
             ${m.isAnnual ? '<span class="badge badge-gold" style="font-size:10px;">سنوية</span>' : ''}
           </div>
         </div>
@@ -1940,8 +2275,14 @@ window.DarViews.DarHub = (function () {
 
         <div class="feed-card-body">
           <h3 class="feed-card-title">${DarState.esc(m.title)}</h3>
-          ${m.body ? `<p class="feed-card-text">${DarState.esc(m.body)}</p>` : ''}
+          ${m.body && m.body !== m.title ? `<p class="feed-card-text">${DarState.esc(m.body)}</p>` : ''}
         </div>
+
+        ${voiceComments.length > 0 ? `
+          <div class="feed-mom-voice-comments">
+            ${voiceComments.map(c => renderMomVoiceCommentBubbleHtml(c, false)).join('')}
+          </div>
+        ` : ''}
 
         <div class="feed-card-footer">
           <div class="reaction-row">
@@ -2156,7 +2497,9 @@ window.DarViews.DarHub = (function () {
           ${comments.length === 0
             ? '<div class="card card-compact text-xs text-muted" style="text-align:center;">كن أول من يكتب تهنئة أو تعليقاً جميلاً ✨</div>'
             : `<div class="stack-sm">
-                 ${comments.map(c => `
+                 ${comments.map(c => {
+                   if (c.audioUrl || c.isMom) return renderMomVoiceCommentBubbleHtml(c, false);
+                   return `
                    <div class="card card-compact" style="background:var(--bg-subtle);padding:10px 12px;">
                      <div class="row-between" style="margin-bottom:3px;">
                        <strong class="text-xs" style="color:var(--se-navy-900);">${DarState.esc(DarState.displayName(c.author))}</strong>
@@ -2164,7 +2507,7 @@ window.DarViews.DarHub = (function () {
                      </div>
                      <div class="text-sm" style="line-height:1.5;">${DarState.esc(c.text)}</div>
                    </div>
-                 `).join('')}
+                 `; }).join('')}
                </div>`}
 
           <form onsubmit="DarViews.DarHub.comment(event, '${m.id}')" style="display:flex;gap:8px;">
@@ -2883,6 +3226,11 @@ window.DarViews.DarHub = (function () {
     render,
     renderMemoryCardHtml,
     openNewMomRequestSheet,
+    toggleMomVoiceRec,
+    openMomVoiceMessageSheet,
+    submitMomVoiceMessage,
+    openMomVoiceCommentSheet,
+    submitMomVoiceComment,
     selectMomKind,
     selectMomDuration,
     submitMomRequest,

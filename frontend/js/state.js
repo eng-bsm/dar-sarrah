@@ -14,6 +14,7 @@ window.DarState = (function () {
     loading: false,
     soundMuted: false,
     adminShowAllQattat: false, // Allows admin to toggle "My Qattat" vs "All Platform Qattat"
+    adminPreviewMomMode: false, // Allows admin to live-preview Mom's dedicated senior UI
     onlineUsers: [], // Live Supabase Realtime Presence list: [{ name, role, isMom, isAdmin, tab, onlineAt }]
     data: {
       members: [],
@@ -120,6 +121,12 @@ window.DarState = (function () {
     if (configured && clean === configured) return true;
     const norm = clean.replace(/[ًٌٍَُِّْـ]/g, '');
     return MOM_DEFAULT_NAMES.some(n => norm === n.replace(/[ًٌٍَُِّْـ]/g, '') || norm.includes('الوالدة') || norm.includes('سرة'));
+  }
+
+  function isMomViewMode(user = state.currentUser) {
+    if (!user) return false;
+    if (isMomAccount(user)) return true;
+    return isAdmin(user) && Boolean(state.adminPreviewMomMode);
   }
 
   function canCloseMomRequest(user = state.currentUser) {
@@ -229,7 +236,7 @@ window.DarState = (function () {
     targetDate: '2027-07-26T20:00:00+03:00',
     dateConfirmed: false,
     location: '',
-    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v43',
+    imageUrl: '../assets/wedding-mazen-shooq.jpg?v=20261224v44',
     portraitUrl: '',
     portraitLabel: '👑 العريس مازن',
     portraitStyle: 'medallion', // 'medallion' | 'side'
@@ -351,6 +358,7 @@ window.DarState = (function () {
   function canPostInMajlis(majlis, user = state.currentUser) {
     if (!user) return false;
     if (majlis === 'all') {
+      if (isMomAccount(user)) return true;
       return isNewsV40EnabledForUser(user) ? true : isStaff(user);
     }
     if (majlis === 'male' || majlis === 'female') return canAccessMajlis(majlis, user);
@@ -360,6 +368,8 @@ window.DarState = (function () {
   function canCommentOnMemory(mem, user = state.currentUser) {
     if (!mem || !user) return false;
     const parsed = parseMemory(mem);
+    // Mom (سرة) can always leave a voice comment on ANY family post across all spaces!
+    if (isMomAccount(user) || isMomViewMode(user)) return true;
     // General Dar space uses emoji + preset blessings only (no mixed open comments!)
     if (parsed.majlis === 'all') return false;
     return canAccessMajlis(parsed.majlis, user);
@@ -399,6 +409,8 @@ window.DarState = (function () {
       reopenedAt: meta.reopenedAt || raw.reopenedAt || '',
       proofImageUrl: meta.proofImageUrl || raw.proofImageUrl || '',
       proofNote: meta.proofNote || raw.proofNote || '',
+      audioUrl: meta.audioUrl || raw.audioUrl || '',
+      audioDuration: Number(meta.audioDuration || raw.audioDuration || 0),
       comments: Array.isArray(meta.comments) ? meta.comments : []
     });
   }
@@ -1375,15 +1387,24 @@ window.DarState = (function () {
       .length;
   }
 
-  function isVideoUrl(url) {
+  function isAudioUrl(url) {
     const u = String(url || '').trim();
     if (!u) return false;
+    return u.includes('/audio/') || /\.(m4a|mp3|ogg|wav|aac|opus)(\?|$)/i.test(u) || /^data:audio\//i.test(u);
+  }
+
+  function isVideoUrl(url) {
+    const u = String(url || '').trim();
+    if (!u || isAudioUrl(u)) return false;
     return /\.(mp4|mov|webm|m4v|ogv|3gp)(\?|$)/i.test(u) || /^data:video\//i.test(u) || u.includes('/videos/');
   }
 
   function renderMediaHtml(url, alt = '', imgClass = 'feed-photo', extraStyle = '') {
     const u = String(url || '').trim();
     if (!u) return '';
+    if (isAudioUrl(u)) {
+      return `<div class="feed-audio-wrap"><audio class="feed-audio" src="${esc(u)}" controls playsinline preload="metadata"></audio></div>`;
+    }
     if (isVideoUrl(u)) {
       return `<video class="feed-video" src="${esc(u)}" controls playsinline preload="metadata"${extraStyle ? ` style="${extraStyle}"` : ''}></video>`;
     }
@@ -1403,6 +1424,7 @@ window.DarState = (function () {
     isDeputyAdmin,
     isStaff,
     isMomAccount,
+    isMomViewMode,
     canCreateMomRequest,
     canCloseMomRequest,
     canCreateQatta,
@@ -1471,6 +1493,7 @@ window.DarState = (function () {
     loadExtraLocal,
     saveExtraLocal,
     compressImage,
+    isAudioUrl,
     isVideoUrl,
     renderMediaHtml
   };

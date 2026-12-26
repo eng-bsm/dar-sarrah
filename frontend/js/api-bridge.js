@@ -462,6 +462,40 @@ window.DarAPI = (function () {
     return data.publicUrl;
   }
 
+  async function uploadAudioFile(file, folder, prefix = 'voice') {
+    if (!file) throw new Error('لم يتم تسجيل صوت');
+    const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+    if (file.size > MAX_AUDIO_BYTES) {
+      throw new Error('حجم المقطع الصوتي كبير جداً — يُفضل ألا يتجاوز 3 دقائق');
+    }
+    if (!isSupabase()) {
+      // Fallback: data URL for offline/GAS mode
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('تعذر قراءة الملف الصوتي'));
+        reader.readAsDataURL(file);
+      });
+    }
+    const rawType = String(file.type || '').toLowerCase();
+    const ext = rawType.includes('mp4') || rawType.includes('aac') || rawType.includes('m4a')
+      ? 'm4a'
+      : rawType.includes('ogg')
+        ? 'ogg'
+        : rawType.includes('wav')
+          ? 'wav'
+          : 'webm';
+    const contentType = rawType || (ext === 'm4a' ? 'audio/mp4' : 'audio/webm');
+    const path = `${folder}/audio/${Date.now()}_${prefix}.${ext}`;
+    const { error } = await sbClient.storage.from('dar-sarrah-media').upload(path, file, {
+      contentType,
+      upsert: true
+    });
+    if (error) throw new Error(error.message);
+    const { data } = sbClient.storage.from('dar-sarrah-media').getPublicUrl(path);
+    return data.publicUrl;
+  }
+
   // ================= Qattat CRUD (Admin Only) =================
   async function createQatta({ title, amount, type, participants, customShares, ownerPaymentInfo, momRequestId }) {
     if (!DarState.canCreateQatta()) {
@@ -658,11 +692,15 @@ window.DarAPI = (function () {
   }
 
   // ================= Mom's Requests (طلبات الوالدة حفظها الله) =================
-  async function addMomRequest({ title, details, kind = 'خفيف', durationHours = 24, category, priority }) {
+  async function addMomRequest({ title, details, kind = 'خفيف', durationHours = 24, category, priority, audioFile = null, audioDuration = 0 }) {
     if (!DarState.canCreateMomRequest()) {
       throw new Error('إنشاء طلبات الوالدة مخصص للوالدة (سَرَّة) والأدمن فقط');
     }
     const createdByName = DarState.state.currentUser.name;
+    let audioUrl = '';
+    if (audioFile) {
+      audioUrl = await uploadAudioFile(audioFile, 'mom-requests', 'mom_req_voice');
+    }
     const cleanKind = kind === 'قطة' ? 'قطة' : 'خفيف';
     const cleanHours = Math.max(1, Number(durationHours || 24));
     const finalCat = category || (cleanKind === 'قطة' ? 'يحتاج قطة' : 'طلب خفيف');
@@ -674,7 +712,9 @@ window.DarAPI = (function () {
       expiresAt: '',
       reopenedCount: 0,
       lastExpiredClaimer: '',
-      reopenedAt: ''
+      reopenedAt: '',
+      audioUrl,
+      audioDuration: Number(audioDuration || 0)
     });
 
     if (isSupabase()) {
@@ -765,6 +805,8 @@ window.DarAPI = (function () {
       reopenedAt: req.reopenedAt || '',
       proofImageUrl: req.proofImageUrl || '',
       proofNote: req.proofNote || '',
+      audioUrl: req.audioUrl || '',
+      audioDuration: Number(req.audioDuration || 0),
       comments: Array.isArray(req.comments) ? req.comments : []
     });
 
@@ -798,6 +840,8 @@ window.DarAPI = (function () {
       reopenedAt: req.reopenedAt || '',
       proofImageUrl: req.proofImageUrl || '',
       proofNote: req.proofNote || '',
+      audioUrl: req.audioUrl || '',
+      audioDuration: Number(req.audioDuration || 0),
       comments: Array.isArray(req.comments) ? req.comments : []
     });
 
@@ -841,6 +885,8 @@ window.DarAPI = (function () {
       reopenedAt: isExpired ? nowIso : (req.reopenedAt || ''),
       proofImageUrl: req.proofImageUrl || '',
       proofNote: req.proofNote || '',
+      audioUrl: req.audioUrl || '',
+      audioDuration: Number(req.audioDuration || 0),
       comments: Array.isArray(req.comments) ? req.comments : []
     });
 
@@ -897,6 +943,8 @@ window.DarAPI = (function () {
       reopenedAt: req.reopenedAt || '',
       proofImageUrl,
       proofNote,
+      audioUrl: req.audioUrl || '',
+      audioDuration: Number(req.audioDuration || 0),
       comments
     });
 
@@ -934,14 +982,16 @@ window.DarAPI = (function () {
   }
 
   // ================= Memories & Celebrations (مجالس وأخبار الدار) =================
-  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl, mediaFile = null, majlis = 'all' }) {
+  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl, mediaFile = null, audioFile = null, majlis = 'all' }) {
     const cleanMajlis = ['all', 'male', 'female'].includes(majlis) ? majlis : 'all';
     if (!DarState.canPostInMajlis(cleanMajlis)) {
       throw new Error(cleanMajlis === 'all' ? 'النشر في ساحة الدار (العام) مخصص للأدمن والمشرفين فقط' : 'لا تملك صلاحية النشر في هذا المجلس');
     }
     const authorName = DarState.state.currentUser.name;
     let imageUrl = '';
-    if (mediaFile) {
+    if (audioFile) {
+      imageUrl = await uploadAudioFile(audioFile, 'memories', 'mom_voice');
+    } else if (mediaFile) {
       imageUrl = await uploadMediaFile(mediaFile, 'memories', 'memory');
     } else if (imageDataUrl) {
       imageUrl = await uploadMedia(imageDataUrl, 'memories', 'memory.jpg');
@@ -984,17 +1034,34 @@ window.DarAPI = (function () {
     DarState.saveExtraLocal(extra);
   }
 
-  async function addMemoryComment(memoryId, text) {
+  async function addMemoryComment(memoryId, text, opts = {}) {
     const user = DarState.state.currentUser.name;
     const mem = (DarState.state.data.memories || []).find(m => String(m.id) === String(memoryId));
     if (!mem) return;
     if (!DarState.canCommentOnMemory(mem)) {
       throw new Error('التعليقات مخصصة لمجلس الرجال ومجلس البنات كلٌ على حدة');
     }
-    const comments = (mem.comments || []).concat([{ author: user, text, at: new Date().toISOString() }]);
+    let audioUrl = '';
+    if (opts && opts.audioFile) {
+      audioUrl = await uploadAudioFile(opts.audioFile, 'memories', `cmt_${memoryId}`);
+    }
+    const entry = {
+      author: user,
+      text: String(text || '').trim(),
+      at: new Date().toISOString()
+    };
+    if (audioUrl) {
+      entry.audioUrl = audioUrl;
+      entry.audioDuration = Number(opts.audioDuration || 0);
+    }
+    if ((opts && opts.isMomVoice) || DarState.isMomAccount()) {
+      entry.isMom = true;
+    }
+    const comments = (mem.comments || []).concat([entry]);
     mem.comments = comments;
     if (isSupabase()) {
-      await sbClient.from('memories').update({ comments }).eq('id', memoryId);
+      const { error } = await sbClient.from('memories').update({ comments }).eq('id', memoryId);
+      if (error) throw new Error(error.message);
       return;
     }
     const extra = DarState.loadExtraLocal();
@@ -2307,6 +2374,7 @@ window.DarAPI = (function () {
     unsubscribeRealtime,
     uploadMedia,
     uploadMediaFile,
+    uploadAudioFile,
     createQatta,
     submitPayment,
     reviewPayment,

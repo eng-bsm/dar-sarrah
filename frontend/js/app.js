@@ -122,17 +122,9 @@ window.DarApp = (function () {
         roleBadge.classList.add('hidden');
       }
     }
+    applyMomModeChrome();
+
     const isMom = DarState.isMomAccount(user);
-    document.body.classList.toggle('mom-mode', isMom);
-    if (isMom && localStorage.getItem('darMomXlFont') === '1') {
-      document.body.classList.add('mom-xl');
-    } else {
-      document.body.classList.remove('mom-xl');
-    }
-
-    const navMomLbl = document.getElementById('navMomLabel');
-    if (navMomLbl) navMomLbl.textContent = isMom ? 'طلباتي' : 'الوالدة';
-
     // Initialize self in onlineUsers immediately before WebSocket sync completes
     const ci = DarAPI.getClientInfo ? DarAPI.getClientInfo() : { mode: 'web', platform: 'desktop' };
     DarState.state.onlineUsers = [{
@@ -348,11 +340,53 @@ window.DarApp = (function () {
     });
   }
 
+  function applyMomModeChrome() {
+    const isMomView = DarState.isMomViewMode ? DarState.isMomViewMode() : DarState.isMomAccount();
+    const isPreviewing = Boolean(DarState.state.adminPreviewMomMode && !DarState.isMomAccount());
+    document.body.classList.toggle('mom-mode', isMomView);
+    const isXl = isMomView && localStorage.getItem('darMomXlFont') === '1';
+    document.body.classList.toggle('mom-xl', isXl);
+
+    const navHomeLbl = document.getElementById('navHomeLabel');
+    if (navHomeLbl) navHomeLbl.textContent = isMomView ? 'بيتي وطلباتي' : 'الرئيسية';
+    const navMomLbl = document.getElementById('navMomLabel');
+    if (navMomLbl) navMomLbl.textContent = isMomView ? 'طلباتي' : 'الوالدة';
+    const navNewsLbl = document.getElementById('navNewsLabel');
+    if (navNewsLbl) navNewsLbl.textContent = isMomView ? 'أخبار العائلة' : 'الأخبار';
+    const hdrFontBtn = document.getElementById('momHeaderFontBtn');
+    if (hdrFontBtn) hdrFontBtn.textContent = isXl ? 'أ خط عادي' : 'أ+ تكبير';
+
+    const slot = document.getElementById('momPreviewBannerSlot');
+    if (slot) {
+      slot.innerHTML = isPreviewing ? `
+        <div class="mom-preview-admin-bar">
+          <span>👁️ أنت تعاين الآن <strong>شاشة الوالدة سَرَّة</strong> الجديدة</span>
+          <button type="button" onclick="DarApp.toggleMomPreviewMode(false)">العودة لشاشة الأدمن ✕</button>
+        </div>
+      ` : '';
+    }
+  }
+
+  function toggleMomPreviewMode(forceVal) {
+    if (!DarState.isAdmin()) return;
+    const next = typeof forceVal === 'boolean' ? forceVal : !DarState.state.adminPreviewMomMode;
+    DarState.state.adminPreviewMomMode = next;
+    applyMomModeChrome();
+    if (next && !['home', 'news'].includes(DarState.state.activeTab)) {
+      switchTab('home');
+    }
+    renderAll();
+    DarUI.toast(next ? '👁️ تم فتح معاينة شاشة الوالدة (سَرَّة) 👑' : 'تمت العودة لواجهة الأدمن ✓');
+  }
+
   function toggleMomFontScale() {
     const nowXl = !document.body.classList.contains('mom-xl');
     document.body.classList.toggle('mom-xl', nowXl);
     try { localStorage.setItem('darMomXlFont', nowXl ? '1' : '0'); } catch (e) {}
-    DarViews.Home.render();
+    applyMomModeChrome();
+    if (DarViews.Home) DarViews.Home.render();
+    if (DarViews.DarHub) DarViews.DarHub.render();
+    if (DarViews.Admin) DarViews.Admin.render();
     DarUI.toast(nowXl ? 'تم تكبير الخط أكثر يا أمي 💛' : 'تم ضبط الخط على الحجم الكبير المريح 💛');
   }
 
@@ -687,7 +721,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v43');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v44');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -901,18 +935,52 @@ window.DarApp = (function () {
     DarViews.Home.render();
   }
 
+  function getIosBrowserKind() {
+    const ua = navigator.userAgent || '';
+    const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!isIos) return { isIos: false, inApp: false, label: '' };
+    if (/WhatsApp/i.test(ua)) return { isIos: true, inApp: true, label: 'متصفح الواتساب الداخلي' };
+    if (/Snapchat/i.test(ua)) return { isIos: true, inApp: true, label: 'متصفح سناب شات الداخلي' };
+    if (/Instagram|FBAN|FBAV/i.test(ua)) return { isIos: true, inApp: true, label: 'متصفح التطبيق الداخلي' };
+    if (/CriOS/i.test(ua)) return { isIos: true, inApp: true, label: 'متصفح Chrome على الآيفون' };
+    if (/FxiOS|EdgiOS|OPiOS/i.test(ua)) return { isIos: true, inApp: true, label: 'متصفح غير Safari' };
+    const hasSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    if (!hasSafari) return { isIos: true, inApp: true, label: 'متصفح داخلي على الآيفون' };
+    return { isIos: true, inApp: false, label: 'Safari' };
+  }
+
   function openIosNotifGuideSheet() {
+    const iosInfo = getIosBrowserKind();
+    const appUrl = (window.DAR_CONFIG && window.DAR_CONFIG.APP_URL) || 'https://eng-bsm.github.io/dar-sarrah/';
+    const escapedUrl = JSON.stringify(appUrl).replace(/"/g, '&quot;');
+
     DarUI.openSheet({
-      title: '📲 تثبيت دار سَرَّة كتطبيق على جوالك',
+      title: '📲 تثبيت دار سَرَّة كتطبيق على الآيفون أو الأندرويد',
       subtitle: 'بدون App Store ولا Google Play — خلال 10 ثواني فقط!',
       html: `
         <div class="stack-md">
-          <div class="card card-compact stack-sm" style="background:#EFF6FF;border-color:#93C5FD;font-size:13.5px;line-height:1.8;">
-            <strong style="color:var(--se-navy-900);">🍎 على الآيفون (iPhone):</strong>
-            <div><strong>1.</strong> افتح الرابط في متصفح <strong>سفاري (Safari)</strong> — <em>(إذا فتحته من الواتساب، اضغط أيقونة سفاري 🧭 تحت يمين أولاً)</em>.</div>
-            <div><strong>2.</strong> اضغط زر <strong>المشاركة (⬆️)</strong> بأسفل الشاشة في الوسط.</div>
-            <div><strong>3.</strong> انزل للأسفل واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong> ثم اضغط <strong>«إضافة»</strong>.</div>
-            <div><strong>4.</strong> افتح أيقونة <strong>دار سَرَّة</strong> الجديدة من شاشة جوالك وفعّل الإشعارات!</div>
+          ${iosInfo.inApp ? `
+            <div class="card card-compact stack-sm" style="background:#FEF2F2;border:2px solid #EF4444;color:#991B1B;font-size:14px;line-height:1.75;">
+              <strong>⚠️ مهم جداً (لهذا السبب ما يطلع لك زر التثبيت الآن!):</strong>
+              <div>أنت فاتح الرابط من <strong>${DarState.esc(iosInfo.label)}</strong>، والآيفون يمنع تثبيت التطبيقات إلا من متصفح <strong>سفاري (Safari 🧭)</strong> فقط!</div>
+              <div><strong>الحل السريع:</strong> اضغط أيقونة البوصلة <strong>(🧭)</strong> أسفل اليمين لفتحه في Safari، أو انسخ الرابط تحت والصقه في <strong>Safari</strong> مباشرة.</div>
+              <button type="button" class="btn btn-primary btn-block btn-sm" onclick="DarUI.copy(${escapedUrl}, 'تم نسخ الرابط ✓ افتح Safari والصقه ثم اضغط المشاركة ⬆️')">
+                📋 نسخ رابط دار سَرَّة لفتحه في Safari
+              </button>
+            </div>
+          ` : ''}
+
+          <div class="card card-compact stack-sm" style="background:#EFF6FF;border-color:#93C5FD;font-size:14px;line-height:1.85;">
+            <strong style="color:var(--se-navy-900);">🍎 خطوات التثبيت على الآيفون (iPhone):</strong>
+            <div><strong>1.</strong> تأكد أن الرابط مفتوح في متصفح <strong>سفاري (Safari 🧭)</strong> — <em>وليس داخل الواتساب أو Chrome</em>.</div>
+            <div><strong>2.</strong> اضغط زر <strong>المشاركة (⬆️ المربع اللي فيه سهم للأعلى)</strong> بأسفل الشاشة في الوسط.</div>
+            <div><strong>3.</strong> اسحب القائمة للأعلى واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong>.</div>
+            <div><strong>4.</strong> اضغط <strong>«إضافة» (Add)</strong> بالأعلى — وستظهر أيقونة <strong>دار سَرَّة</strong> مثل التطبيقات تماماً!</div>
+            ${!iosInfo.inApp ? `
+              <button type="button" class="btn btn-soft btn-block btn-xs" style="margin-top:4px;" onclick="DarUI.copy(${escapedUrl}, 'تم نسخ رابط دار سَرَّة ✓')">
+                📋 نسخ الرابط الرسمي
+              </button>
+            ` : ''}
           </div>
           <div class="card card-compact stack-sm" style="background:var(--bg-subtle);font-size:13px;line-height:1.75;">
             <strong style="color:var(--se-navy-900);">🤖 على سامسونج / أندرويد:</strong>
@@ -1503,9 +1571,12 @@ window.DarApp = (function () {
     if (expiryInterval) { clearInterval(expiryInterval); expiryInterval = null; }
     if (updateCheckInterval) { clearInterval(updateCheckInterval); updateCheckInterval = null; }
     DarAPI.unsubscribeRealtime();
+    DarState.state.adminPreviewMomMode = false;
     DarState.saveSession(null);
     try { sessionStorage.removeItem(ROUTE_KEY); } catch (e) {}
     document.body.classList.remove('mom-mode', 'mom-xl');
+    const prevSlot = document.getElementById('momPreviewBannerSlot');
+    if (prevSlot) prevSlot.innerHTML = '';
     document.getElementById('appView').classList.add('hidden');
     document.getElementById('authView').classList.remove('hidden');
     const pinEl = document.getElementById('pinInput');
@@ -1599,7 +1670,10 @@ window.DarApp = (function () {
     markAllNotificationsRead,
     onNotificationClick,
     openOnlineSheet,
+    applyMomModeChrome,
+    toggleMomPreviewMode,
     toggleMomFontScale,
+    getIosBrowserKind,
     getTabLabelAr,
     enableBrowserNotifications,
     dismissNotifPrompt,

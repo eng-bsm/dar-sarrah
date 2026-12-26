@@ -6,18 +6,21 @@
   <meta name="theme-color" content="#001F5E" />
   <meta name="description" content="دار سَرَّة — بيت العائلة الرقمي للقطات، طلبات الوالدة، الذكريات، والألعاب العائلية مع BSM Ai." />
   <title>دار سَرَّة | بيت العائلة الرقمي</title>
-  <link rel="icon" type="image/png" href="../assets/dar-sarrah-icon-192.png?v=20261224v43" />
-  <link rel="apple-touch-icon" href="../assets/dar-sarrah-icon-512.png?v=20261224v43" />
-  <link rel="manifest" href="manifest.json?v=20261224v43" />
+  <link rel="icon" type="image/png" href="../assets/dar-sarrah-icon-192.png?v=20261224v44" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/dar-sarrah-icon-512.png?v=20261224v44" />
+  <link rel="apple-touch-icon" sizes="192x192" href="../assets/dar-sarrah-icon-192.png?v=20261224v44" />
+  <link rel="apple-touch-icon" href="../assets/dar-sarrah-icon-512.png?v=20261224v44" />
+  <link rel="manifest" href="manifest.json?v=20261224v44" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="دار سَرَّة" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Aref+Ruqaa:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261224v43" />
-  <link rel="stylesheet" href="css/layout.css?v=20261224v43" />
-  <link rel="stylesheet" href="css/components.css?v=20261224v43" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261224v44" />
+  <link rel="stylesheet" href="css/layout.css?v=20261224v44" />
+  <link rel="stylesheet" href="css/components.css?v=20261224v44" />
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -132,6 +135,7 @@
       </div>
 
       <div class="header-actions">
+        <button id="momHeaderFontBtn" class="mom-header-font-btn" type="button" data-mom-assist="font_xl" onclick="DarApp.toggleMomFontScale()">أ+ تكبير</button>
         <button id="refreshDataBtn" class="icon-btn header-compact-btn" onclick="DarApp.refreshData(true)" title="تحديث البيانات" aria-label="تحديث البيانات"></button>
         <button id="onlinePillBtn" class="online-header-pill" onclick="DarApp.openOnlineSheet()" title="المتواجدون الآن في الدار" aria-label="المتواجدون الآن">
           <span class="online-dot"></span>
@@ -146,6 +150,9 @@
         </button>
       </div>
     </header>
+
+    <!-- شريط معاينة شاشة الوالدة للأدمن -->
+    <div id="momPreviewBannerSlot"></div>
 
     <!-- شريط إشعار توفر تحديث جديد بضغطة زر -->
     <div id="appUpdateSlot" class="app-update-slot"></div>
@@ -164,7 +171,7 @@
 
     <!-- شريط التنقل السفلي النظيف (كل تبويب بغرض واحد واضح) -->
     <nav class="bottom-nav" aria-label="التنقل الرئيسي">
-      <button class="nav-item active" data-tab="home" onclick="DarApp.switchTab('home')">
+      <button class="nav-item active" data-tab="home" data-mom-assist="home_tab" onclick="DarApp.switchTab('home')">
         <span class="nav-icon-wrap" data-nav-icon="home"></span>
         <span id="navHomeLabel">الرئيسية</span>
       </button>
@@ -178,7 +185,7 @@
         <span>القطات</span>
         <span id="navBadgeQattat" class="nav-badge hidden">0</span>
       </button>
-      <button class="nav-item" data-tab="news" onclick="DarApp.switchTab('news')">
+      <button class="nav-item" data-tab="news" data-mom-assist="news_tab" onclick="DarApp.switchTab('news')">
         <span class="nav-icon-wrap" data-nav-icon="sparkle"></span>
         <span id="navNewsLabel">الأخبار</span>
       </button>
@@ -211,19 +218,19 @@
     <span id="toastMsg"></span>
   </div>
 
-  <script src="js/config.js?v=20261224v43"></script>
-  <script src="js/icons.js?v=20261224v43"></script>
-  <script src="js/state.js?v=20261224v43"></script>
-  <script src="js/ui.js?v=20261224v43"></script>
-  <script src="js/api-bridge.js?v=20261224v43"></script>
-  <script src="js/views/home.js?v=20261224v43"></script>
-  <script src="js/views/qattat.js?v=20261224v43"></script>
-  <script src="js/views/dar-hub.js?v=20261224v43"></script>
-  <script src="js/views/daily-games.js?v=20261224v43"></script>
-  <script src="js/views/games.js?v=20261224v43"></script>
-  <script src="js/views/bsm-ai.js?v=20261224v43"></script>
-  <script src="js/views/admin.js?v=20261224v43"></script>
-  <script src="js/assist.js?v=20261224v43"></script>
-  <script src="js/app.js?v=20261224v43"></script>
+  <script src="js/config.js?v=20261224v44"></script>
+  <script src="js/icons.js?v=20261224v44"></script>
+  <script src="js/state.js?v=20261224v44"></script>
+  <script src="js/ui.js?v=20261224v44"></script>
+  <script src="js/api-bridge.js?v=20261224v44"></script>
+  <script src="js/views/home.js?v=20261224v44"></script>
+  <script src="js/views/qattat.js?v=20261224v44"></script>
+  <script src="js/views/dar-hub.js?v=20261224v44"></script>
+  <script src="js/views/daily-games.js?v=20261224v44"></script>
+  <script src="js/views/games.js?v=20261224v44"></script>
+  <script src="js/views/bsm-ai.js?v=20261224v44"></script>
+  <script src="js/views/admin.js?v=20261224v44"></script>
+  <script src="js/assist.js?v=20261224v44"></script>
+  <script src="js/app.js?v=20261224v44"></script>
 </body>
 </html>

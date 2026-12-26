@@ -106,39 +106,30 @@ window.DarViews.Home = (function () {
 
   function renderMomSeniorHome(user, openMomReqs) {
     const isXl = document.body.classList.contains('mom-xl');
-    const memoriesCount = DarState.getVisibleMemories().length;
+    const momFirst = DarState.isMomAccount(user) ? DarState.displayName(user.name) : 'سَرَّة';
 
     return `
-      <!-- 1. بطاقة ترحيب الوالدة + زر الطلب الصوتي العملاق -->
+      <!-- 1. البطاقة الترحيبية الهادئة + الزر العملاق الأول -->
       <section class="hero-wallet mom-senior-hero">
-        <div class="row-between" style="position:relative;z-index:2;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+        <div class="row-between" style="position:relative;z-index:2;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
           <span class="badge badge-royal" style="font-size:15px;padding:6px 14px;font-weight:800;">👑 سيدة الدار</span>
-          <button type="button" class="mom-font-toggle-btn" onclick="DarApp.toggleMomFontScale()">
-            ${isXl ? 'أ خط كبير' : 'أ+ تكبير الخط'}
+          <button type="button" class="mom-font-toggle-btn" data-mom-assist="font_xl" onclick="DarApp.toggleMomFontScale()">
+            ${isXl ? 'أ خط عادي' : 'أ+ كبّري الخط'}
           </button>
         </div>
 
-        <h2 class="mom-hero-greeting">حياكِ الله يا أمنا الغالية سَرَّة 💛</h2>
-        <p class="mom-hero-sub">${DarState.esc(DarState.getSetting('الدعاء'))}</p>
+        <h2 class="mom-hero-greeting">حياكِ الله يا أمي ${DarState.esc(momFirst)} 💛</h2>
 
-        <button class="mom-giant-voice-btn" onclick="DarViews.DarHub.openNewMomRequestSheet()">
+        <button type="button" class="mom-giant-voice-btn" data-mom-assist="voice_req" onclick="DarViews.DarHub.openNewMomRequestSheet()">
           <span class="mom-giant-mic-circle">${DarIcons.get('mic', 30)}</span>
-          <span style="text-align:right;">
-            <strong style="display:block;font-size:21px;line-height:1.35;color:#001233;">اضغطي هنا واطلبي بصوتك 🎙️</strong>
-            <span style="display:block;font-size:15.5px;font-weight:700;color:#1E293B;margin-top:3px;">أو اكتبي أي طلب يوصل لعيالكِ فوراً</span>
-          </span>
-        </button>
-
-        <button class="mom-call-bassam-btn" onclick="DarAssist.requestHelpFromMom()">
-          <span class="mom-call-bassam-ico">🤝</span>
-          <span style="text-align:right;">
-            <strong style="display:block;font-size:19.5px;line-height:1.3;color:#FFFFFF;">💛 نادِ بسام للمساعدة</strong>
-            <span style="display:block;font-size:14px;font-weight:700;color:#D1FAE5;margin-top:2px;">يدخل معكِ مباشرة على الشاشة بالصوت والإشارة 👆🎙️</span>
+          <span style="text-align:right;flex:1;min-width:0;">
+            <strong class="mom-cta-main">اطلبي أي شي بصوتك 🎙️</strong>
+            <span class="mom-cta-sub">اضغطي وتكلمي ويوصل لعيالكِ فوراً</span>
           </span>
         </button>
 
         <svg viewBox="0 0 800 44" preserveAspectRatio="none" aria-hidden="true"
-             style="position:absolute;bottom:0;left:0;width:100%;height:26px;pointer-events:none;opacity:0.45;">
+             style="position:absolute;bottom:0;left:0;width:100%;height:24px;pointer-events:none;opacity:0.4;">
           <defs>
             <linearGradient id="cardWaveG" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stop-color="#0066CC" />
@@ -150,41 +141,46 @@ window.DarViews.Home = (function () {
         </svg>
       </section>
 
-      <!-- 2. طلبات الوالدة الحالية بخط كبير وواضح جداً -->
+      <!-- 2. طلبات الوالدة الحالية فقط — واضحة وكبيرة بدون تشتيت -->
       <section class="spotlight-mom-card mom-senior-card">
-        <div class="row-between" style="margin-bottom:6px;">
-          <h2 class="mom-section-heading">💛 طلباتكِ الحالية يا أمي (${openMomReqs.length})</h2>
+        <div class="row-between" style="margin-bottom:8px;">
+          <h2 class="mom-section-heading">💛 طلباتكِ الآن (${openMomReqs.length})</h2>
         </div>
 
         ${openMomReqs.length > 0 ? `
           <div class="stack-md">
-            ${openMomReqs.map(r => `
+            ${openMomReqs.map((r, idx) => `
               <article class="mom-senior-req-item">
                 <div class="mom-senior-req-title">
-                  ${r.kind === 'قطة' || r.hasQatta ? '💰' : '🛍️'} ${DarState.esc(r.title)}
+                  ${r.audioUrl ? '🎙️' : (r.kind === 'قطة' || r.hasQatta ? '💰' : '🛍️')} ${DarState.esc(r.title)}
                 </div>
 
-                ${r.hasQatta ? `
-                  <div class="mom-senior-status done-like">💰 العيال فتحوا لها قطة وأبشري بها ✓</div>
-                ` : r.claimedByName ? `
-                  <div class="mom-senior-status claimed">✋ تكفّل بها ${DarState.esc(r.claimedByName)} — في الطريق لكِ 💛</div>
-                ` : `
-                  <div class="mom-senior-status waiting">⏳ مفتوح الآن — بانتظار أحد عيالكِ يتكفّل بها</div>
-                `}
-
-                ${r.proofImageUrl ? `
-                  <div style="border-radius:16px;overflow:hidden;border:2px solid var(--border-subtle);margin-top:8px;">
-                    ${DarState.renderMediaHtml(r.proofImageUrl, r.title, '', 'width:100%;max-height:260px;object-fit:cover;display:block;')}
-                    ${r.proofNote ? `<div style="padding:10px 14px;font-size:17px;font-weight:700;color:var(--se-navy-900);background:#F8FAFC;">💬 ${DarState.esc(r.proofNote)}</div>` : ''}
+                ${r.audioUrl ? `
+                  <div class="mom-audio-box">
+                    <div class="mom-audio-label">🔊 اسمعي صوتكِ المسجّل:</div>
+                    <audio class="feed-audio" src="${DarState.esc(r.audioUrl)}" controls playsinline preload="metadata"></audio>
                   </div>
                 ` : ''}
 
+                ${r.hasQatta ? `
+                  <div class="mom-senior-status done-like">💰 أبشري.. العيال فتحوا لها قطة وجاهزة لكِ 💛</div>
+                ` : r.claimedByName ? `
+                  <div class="mom-senior-status claimed">✋ أبشري.. ${DarState.esc(DarState.displayName(r.claimedByName))} تكفّل بها وجايبها بالطريق 💛</div>
+                ` : `
+                  <div class="mom-senior-status waiting">⏳ وصل طلبكِ لعيالكِ — وبانتظار أحدهم يتكفّل به الآن</div>
+                `}
+
+                ${r.proofImageUrl ? `
+                  <div style="border-radius:16px;overflow:hidden;border:2px solid var(--border-subtle);margin-top:4px;">
+                    ${DarState.renderMediaHtml(r.proofImageUrl, r.title, '', 'width:100%;max-height:260px;object-fit:cover;display:block;')}
+                    ${r.proofNote ? `<div style="padding:10px 14px;font-size:18px;font-weight:800;color:#001233;background:#F8FAFC;">💬 ${DarState.esc(r.proofNote)}</div>` : ''}
+                  </div>
+                ` : ''}
+
+                <!-- زر واحد أخضر عريض فقط بدون زر إلغاء مربك -->
                 <div class="mom-senior-actions">
-                  <button class="btn btn-success mom-senior-big-btn" onclick="DarViews.DarHub.completeMomRequest(${r.id})">
-                    ✅ وصلني الطلب (إقفال)
-                  </button>
-                  <button class="btn btn-danger-soft mom-senior-cancel-btn" onclick="DarViews.DarHub.deleteMomRequest(${r.id}, ${JSON.stringify(r.title).replace(/"/g, '&quot;')})">
-                    إلغاء
+                  <button type="button" class="btn btn-success mom-senior-big-btn" ${idx === 0 ? 'data-mom-assist="done_req"' : ''} onclick="DarViews.DarHub.completeMomRequest(${r.id})">
+                    ✅ وصلني الطلب
                   </button>
                 </div>
               </article>
@@ -193,29 +189,19 @@ window.DarViews.Home = (function () {
         ` : `
           <div class="mom-senior-empty">
             ما فيه طلبات حالياً يا أمي 🌿<br/>
-            اضغطي الزر الأبيض فوق في أي وقت وتأمّرين أمر 💛
+            اضغطي الزر الأبيض فوق في أي وقت وتكلمي بصوتكِ 💛
           </div>
         `}
       </section>
 
-      <!-- 3. المتواجدون من عيالكِ الآن -->
-      <section id="homeOnlineStrip" class="online-strip-card mom-senior-card">
-        ${renderOnlineInnerHtml()}
-      </section>
-
-      <!-- 4. أزرار سريعة كبيرة -->
-      <div class="grid-2">
-        <button class="mom-shortcut-card" style="border-color:#F59E0B;background:#FFFDF5;" onclick="DarViews.Admin.openWrappedSheet()">
-          <span style="font-size:32px;">💛</span>
-          <strong>حصاد برّ عيالكِ</strong>
-          <span>إنجازات 2026 لكِ</span>
-        </button>
-        <button class="mom-shortcut-card" onclick="DarApp.switchTab('news')">
-          <span style="font-size:32px;">📰</span>
-          <strong>أخبار وصور العائلة</strong>
-          <span>${memoriesCount > 0 ? `${memoriesCount} خبر وذكرى` : 'شاهدي الجديد'}</span>
-        </button>
-      </div>
+      <!-- 3. الزر العملاق الثاني: نادِ بسام للمساعدة -->
+      <button type="button" class="mom-call-bassam-btn" data-mom-assist="call_bassam" onclick="DarAssist.requestHelpFromMom()">
+        <span class="mom-call-bassam-ico">🤝</span>
+        <span style="text-align:right;flex:1;min-width:0;">
+          <strong class="mom-call-main">نادِ بسّام يساعدك</strong>
+          <span class="mom-call-sub">يدخل معكِ بالصوت ويدلّك على الشاشة 👆</span>
+        </span>
+      </button>
     `;
   }
 
@@ -225,15 +211,15 @@ window.DarViews.Home = (function () {
 
     const user = DarState.state.currentUser;
     const isAdmin = DarState.isAdmin();
-    const isMom = DarState.isMomAccount();
+    const isMomView = DarState.isMomViewMode ? DarState.isMomViewMode() : DarState.isMomAccount();
     const canCreateMomReq = DarState.canCreateMomRequest();
 
     const openMomReqs = (DarState.state.data.momRequests || [])
       .map(DarState.parseMomRequest)
       .filter(r => r.status !== 'تم التنفيذ');
 
-    // Dedicated Ultra-Simple Senior Home for Mom (سرة)
-    if (isMom) {
+    // Dedicated Ultra-Simple Senior Home for Mom (سرة) & Admin Preview
+    if (isMomView) {
       el.innerHTML = renderMomSeniorHome(user, openMomReqs);
       return;
     }

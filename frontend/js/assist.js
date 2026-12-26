@@ -1,9 +1,10 @@
 /**
- * دار سَرَّة — «💛 نادِ بسام» Live Co-Browsing Pointer & Voice Assist (Inside Dar Sarrah)
- * - Private, consent-based live assistance exclusively between Mom (سرة) and Admin (بسام)
- * - Uses Supabase Realtime Broadcast for sub-50ms live pointer (👆 بسام), ripples, tab sync & remote tap
- * - Uses WebRTC 2-way audio (signaled via Broadcast) so Mom hears Bassam live inside the platform
- * - Zero SQL migrations: persists session state in app_settings['جلسة_مساعدة_بسام'] for wake-up reliability
+ * دار سَرَّة — «💛 نادِ بسام» Lag-Free Mom Screen Mirror, Element Spotlight & Voice Assist (v44)
+ * - Zero DOM thrashing: only updates assist dock when state signature actually changes
+ * - Replaces blind % taps with a live Mom Screen Mirror (exact data-mom-assist element targeting)
+ * - Highlights the EXACT button on Mom's iPhone with a pulsing golden ring + «👆 بسام يقول: اضغطي هنا»
+ * - In Remote Tap mode, shows the glowing hand for 600ms BEFORE clicking so Mom clearly sees every step
+ * - Includes explicit iOS Safari «🔊 افتحي صوت بسام» audio unlock button
  */
 window.DarAssist = (function () {
   const CHANNEL_NAME = 'dar-assist-live';
@@ -24,13 +25,15 @@ window.DarAssist = (function () {
   let role = '';                // 'mom' | 'helper' | ''
   let helperName = 'بسام';
   let momName = 'سرة';
-  let helperMode = 'pointer';   // 'pointer' (guide) | 'remote' (pointer + remote click)
-  let momState = { tab: 'home', scrollRatio: 0, sheetOpen: false, sheetTitle: '' };
-  let lastPointerPos = { xPct: 50, yPct: 50 };
-  let lastPointerSentAt = 0;
+  let helperMode = 'pointer';   // 'pointer' (guide) | 'remote' (spotlight + click)
+  let momState = { tab: 'home', sheetOpen: false, sheetTitle: '' };
+  let mirrorExpanded = true;
+  let lastSpotlightId = '';
+  let lastDockSig = '';
   let pointerHideTimer = null;
+  let spotlightClearTimer = null;
   let stateSyncTimer = null;
-  let ringingSession = null;    // Incoming ringing payload for Admin
+  let ringingSession = null;
 
   // WebRTC Voice state
   let pc = null;
@@ -38,8 +41,18 @@ window.DarAssist = (function () {
   let remoteStream = null;
   let voiceStatus = 'off';      // 'off' | 'connecting' | 'connected' | 'unavailable'
   let micMuted = false;
+  let audioNeedsUnlock = false;
   let pendingIceCandidates = [];
-  let pointerPadBound = false;
+
+  const MIRROR_ACTIONS = [
+    { id: 'voice_req', tab: 'home', icon: '🎙️', title: 'اطلبي أي شي بصوتك', desc: 'يفتح للوالدة الطلب الصوتي بخطوتين' },
+    { id: 'done_req', tab: 'home', icon: '✅', title: 'وصلني الطلب', desc: 'يؤكد استلام أول طلب نشط' },
+    { id: 'news_tab', tab: '', icon: '📰', title: 'تبويب: أخبار العائلة', desc: 'ينقلها لمجلة أخبار وصور العائلة' },
+    { id: 'voice_msg', tab: 'news', icon: '🎤', title: 'أرسلي رسالة صوتية لعيالك', desc: 'تسجيل سلام أو دعوة لكل العائلة' },
+    { id: 'voice_comment', tab: 'news', icon: '💬', title: 'علّقي بصوتك على الخبر', desc: 'تسجيل تعليق صوتي تحت أول صورة/خبر' },
+    { id: 'home_tab', tab: '', icon: '🏠', title: 'تبويب: بيتي وطلباتي', desc: 'يرجعها لشاشة بيتها وطلباتها' },
+    { id: 'font_xl', tab: '', icon: 'أ+', title: 'تكبير / تصغير الخط', desc: 'يكبّر الخط أكثر لراحة النظر' }
+  ];
 
   function isEligibleUser() {
     if (!window.DarState || !DarState.state.currentUser) return false;
@@ -87,11 +100,12 @@ window.DarAssist = (function () {
   function destroy() {
     cleanupRtc();
     stopMomStateWatcher();
-    unbindHelperPointerPad();
+    clearMomSpotlight();
     status = 'idle';
     role = '';
     sessionId = '';
     ringingSession = null;
+    lastDockSig = '';
     if (channel) {
       const sb = window.DarAPI && DarAPI.getSupabaseClient ? DarAPI.getSupabaseClient() : null;
       if (sb) {
@@ -100,7 +114,7 @@ window.DarAssist = (function () {
       channel = null;
       subscribed = false;
     }
-    renderOverlay();
+    renderOverlay(true);
   }
 
   function sendSignal(type, data = {}) {
@@ -138,7 +152,7 @@ window.DarAssist = (function () {
     const ageMs = Date.now() - Number(data.updatedAt || data.startedAt || 0);
     if (data.status !== 'idle' && ageMs > 8 * 60 * 1000) return;
 
-    if (DarState.isAdmin()) {
+    if (DarState.isAdmin() && !DarState.isMomAccount()) {
       if (data.status === 'ringing' && status === 'idle') {
         ringingSession = data;
         renderOverlay();
@@ -170,7 +184,7 @@ window.DarAssist = (function () {
         key: `assist_${data.sessionId}`,
         icon: '💛',
         title: 'الوالدة تناديك للمساعدة الآن!',
-        text: 'اضغط «دخول» لتساعدها بالصوت والمؤشر الحي',
+        text: 'اضغط «دخول» لتفتح مرآة شاشتها وتساعدها بالصوت واليد المضيئة',
         urgent: true,
         tab: 'home'
       });
@@ -179,7 +193,12 @@ window.DarAssist = (function () {
 
   // ================= Mom Initiates «💛 نادِ بسام» =================
   async function requestHelpFromMom() {
-    if (!DarState.isMomAccount()) return;
+    if (!DarState.isMomAccount()) {
+      if (DarState.isAdmin() && DarState.state.adminPreviewMomMode) {
+        DarUI.toast('👁️ وضع المعاينة: عندما تضغط الوالدة هنا يصلك تنبيه فوري وتفتح مرآة شاشتها 💛');
+      }
+      return;
+    }
     if (!DarAPI.isSupabase()) {
       DarUI.toast('المساعدة الحية تتطلب الاتصال المباشر بالإنترنت');
       return;
@@ -193,6 +212,7 @@ window.DarAssist = (function () {
     helperName = 'بسام';
     voiceStatus = 'connecting';
     micMuted = false;
+    audioNeedsUnlock = false;
 
     // Request mic inside Mom's direct tap gesture so mobile Safari/Chrome allows audio!
     await acquireMicrophone(true);
@@ -209,7 +229,7 @@ window.DarAssist = (function () {
     sendSignal('ring', payload);
     saveSessionSetting(payload);
     if (window.DarUI && DarUI.playSound) DarUI.playSound('correct');
-    renderOverlay();
+    renderOverlay(true);
   }
 
   // ================= Admin Joins Live Session =================
@@ -222,6 +242,8 @@ window.DarAssist = (function () {
     status = 'active';
     role = 'helper';
     helperMode = 'pointer';
+    mirrorExpanded = true;
+    lastSpotlightId = '';
     helperName = DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام';
     momName = (ringingSession && ringingSession.momName) || 'سرة';
     ringingSession = null;
@@ -240,10 +262,8 @@ window.DarAssist = (function () {
 
     sendSignal('helper_joined', payload);
     saveSessionSetting(payload);
-    bindHelperPointerPad();
-    renderOverlay();
+    renderOverlay(true);
 
-    // Start WebRTC voice offer from Helper -> Mom
     startVoiceOffer().catch(() => {
       voiceStatus = 'unavailable';
       renderOverlay();
@@ -252,7 +272,7 @@ window.DarAssist = (function () {
 
   function dismissIncomingRing() {
     ringingSession = null;
-    renderOverlay();
+    renderOverlay(true);
   }
 
   // Admin can proactively start a session if Mom is online
@@ -263,6 +283,8 @@ window.DarAssist = (function () {
     status = 'active';
     role = 'helper';
     helperMode = 'pointer';
+    mirrorExpanded = true;
+    lastSpotlightId = '';
     helperName = DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام';
     voiceStatus = 'connecting';
     micMuted = false;
@@ -270,8 +292,7 @@ window.DarAssist = (function () {
     await acquireMicrophone(true);
     sendSignal('helper_invite', { helperName });
     saveSessionSetting({ sessionId, status: 'active', helperName, updatedAt: Date.now() });
-    bindHelperPointerPad();
-    renderOverlay();
+    renderOverlay(true);
     DarUI.toast('تم إرسال دعوة المساعدة المباشرة لصفحة الوالدة 💛');
   }
 
@@ -283,11 +304,13 @@ window.DarAssist = (function () {
     helperName = hName || 'بسام';
     voiceStatus = 'connecting';
     micMuted = false;
+    audioNeedsUnlock = false;
+    ringingSession = null;
     await acquireMicrophone(true);
     sendSignal('mom_ready', { momName: DarState.state.currentUser?.name || 'سرة' });
     startMomStateWatcher();
     broadcastMomState();
-    renderOverlay();
+    renderOverlay(true);
   }
 
   // ================= End Session =================
@@ -301,15 +324,17 @@ window.DarAssist = (function () {
   function endSessionLocally(msg = '') {
     cleanupRtc();
     stopMomStateWatcher();
-    unbindHelperPointerPad();
+    clearMomSpotlight();
     status = 'idle';
     role = '';
     sessionId = '';
     ringingSession = null;
     voiceStatus = 'off';
     micMuted = false;
+    audioNeedsUnlock = false;
+    lastSpotlightId = '';
     hideMomPointer();
-    renderOverlay();
+    renderOverlay(true);
     if (msg && window.DarUI) DarUI.toast(msg);
   }
 
@@ -318,10 +343,10 @@ window.DarAssist = (function () {
     if (!msg || !msg.type) return;
 
     // 1) Mom -> Admin incoming help ring
-    if (msg.type === 'ring' && DarState.isAdmin()) {
+    if (msg.type === 'ring' && DarState.isAdmin() && !DarState.isMomAccount()) {
       if (status === 'active' && sessionId === msg.sessionId) return;
       ringingSession = msg;
-      renderOverlay();
+      renderOverlay(true);
       notifyAdminIncoming(msg);
       return;
     }
@@ -330,7 +355,7 @@ window.DarAssist = (function () {
     if (msg.type === 'helper_invite' && DarState.isMomAccount() && status === 'idle') {
       ringingSession = msg;
       if (window.DarUI && DarUI.playSound) DarUI.playSound('fanfare');
-      renderOverlay();
+      renderOverlay(true);
       return;
     }
 
@@ -341,7 +366,7 @@ window.DarAssist = (function () {
       if (window.DarUI && DarUI.playSound) DarUI.playSound('correct');
       startMomStateWatcher();
       broadcastMomState();
-      renderOverlay();
+      renderOverlay(true);
       return;
     }
 
@@ -352,7 +377,6 @@ window.DarAssist = (function () {
       return;
     }
 
-    // All remaining events require matching active session
     if (sessionId && msg.sessionId && msg.sessionId !== sessionId) return;
 
     if (msg.type === 'end') {
@@ -360,15 +384,9 @@ window.DarAssist = (function () {
       return;
     }
 
-    // 5) Helper -> Mom live pointer movement (👆 بسام)
-    if (msg.type === 'pointer' && role === 'mom') {
-      showMomPointer(Number(msg.xPct || 50), Number(msg.yPct || 50), Boolean(msg.tap));
-      return;
-    }
-
-    // 6) Helper -> Mom remote tap / highlight / navigation / scroll
-    if (msg.type === 'remote_click' && role === 'mom') {
-      performRemoteClickOnMom(Number(msg.xPct || 50), Number(msg.yPct || 50));
+    // 5) Element-targeted Spotlight & Optional Click (v44 — Accurate across any screen size!)
+    if (msg.type === 'target_assist' && role === 'mom') {
+      handleTargetAssistOnMom(msg.targetId, msg.expectedTab, Boolean(msg.execute));
       return;
     }
 
@@ -377,25 +395,19 @@ window.DarAssist = (function () {
       return;
     }
 
-    if (msg.type === 'remote_scroll' && role === 'mom') {
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      window.scrollTo({ top: Math.round(maxScroll * Number(msg.ratio || 0)), behavior: 'smooth' });
-      return;
-    }
-
-    // 7) Mom -> Helper state mirror (what tab / sheet / scroll Mom is on)
+    // 6) Mom -> Helper state mirror (updates dock ONLY if tab/sheet actually changed!)
     if (msg.type === 'mom_state' && role === 'helper') {
-      momState = {
-        tab: msg.tab || 'home',
-        scrollRatio: Number(msg.scrollRatio || 0),
-        sheetOpen: Boolean(msg.sheetOpen),
-        sheetTitle: String(msg.sheetTitle || '')
-      };
-      renderOverlay();
+      const nextTab = msg.tab || 'home';
+      const nextSheetOpen = Boolean(msg.sheetOpen);
+      const nextSheetTitle = String(msg.sheetTitle || '');
+      if (momState.tab !== nextTab || momState.sheetOpen !== nextSheetOpen || momState.sheetTitle !== nextSheetTitle) {
+        momState = { tab: nextTab, sheetOpen: nextSheetOpen, sheetTitle: nextSheetTitle };
+        renderOverlay();
+      }
       return;
     }
 
-    // 8) WebRTC Voice Signaling
+    // 7) WebRTC Voice Signaling
     if (msg.type === 'rtc_offer' && role === 'mom' && msg.sdp) {
       await handleVoiceOffer(msg.sdp);
       return;
@@ -424,7 +436,7 @@ window.DarAssist = (function () {
       return localStream;
     } catch (e) {
       voiceStatus = 'unavailable';
-      if (!silentFail && window.DarUI) DarUI.toast('لم يُسمح بالميكروفون — الإشارة الحيّة مستمرة بدون صوت');
+      if (!silentFail && window.DarUI) DarUI.toast('لم يُسمح بالميكروفون — الإشارة واليد المضيئة شغّالة بدون صوت');
       return null;
     }
   }
@@ -453,7 +465,16 @@ window.DarAssist = (function () {
       const audioEl = document.getElementById('darAssistAudio');
       if (audioEl) {
         audioEl.srcObject = remoteStream;
-        audioEl.play().catch(() => {});
+        const p = audioEl.play();
+        if (p && p.catch) {
+          p.then(() => {
+            audioNeedsUnlock = false;
+            renderOverlay();
+          }).catch(() => {
+            audioNeedsUnlock = true;
+            renderOverlay();
+          });
+        }
       }
       voiceStatus = 'connected';
       renderOverlay();
@@ -525,6 +546,26 @@ window.DarAssist = (function () {
     }
   }
 
+  function unlockAudioPlayback() {
+    const audioEl = document.getElementById('darAssistAudio');
+    if (audioEl) {
+      if (remoteStream && audioEl.srcObject !== remoteStream) {
+        audioEl.srcObject = remoteStream;
+      }
+      audioEl.muted = false;
+      audioEl.volume = 1;
+      audioEl.play().then(() => {
+        audioNeedsUnlock = false;
+        DarUI.toast('🔊 تم فتح صوت بسّام بوضوح يا أمي 💛');
+        renderOverlay();
+      }).catch(() => {
+        retryVoice();
+      });
+    } else {
+      retryVoice();
+    }
+  }
+
   function toggleMute() {
     micMuted = !micMuted;
     if (localStream) {
@@ -564,26 +605,42 @@ window.DarAssist = (function () {
     if (audioEl) audioEl.srcObject = null;
   }
 
-  // ================= Mom Live Pointer & Remote Execution =================
-  function showMomPointer(xPct, yPct, isTap) {
+  // ================= Mom Element Spotlight & Glowing Hand =================
+  function clearMomSpotlight() {
+    clearTimeout(spotlightClearTimer);
+    document.querySelectorAll('.mom-assist-spotlight').forEach(el => {
+      el.classList.remove('mom-assist-spotlight');
+    });
+  }
+
+  function findMomTargetElement(targetId) {
+    if (!targetId) return null;
+    if (targetId === 'mom_rec_btn') return document.getElementById('momVoiceRecBtn');
+    if (targetId === 'mom_submit_btn') return document.getElementById('momVoiceSubmitBtn');
+    // Prefer visible element matching data-mom-assist
+    const matches = Array.from(document.querySelectorAll(`[data-mom-assist="${targetId}"]`));
+    return matches.find(el => el.offsetParent !== null) || matches[0] || null;
+  }
+
+  function positionPointerOnElement(el) {
     const ptr = document.getElementById('darAssistPointer');
-    if (!ptr) return;
-    const px = Math.max(4, Math.min(96, xPct));
-    const py = Math.max(4, Math.min(96, yPct));
-    ptr.style.left = px + 'vw';
-    ptr.style.top = py + 'vh';
+    if (!ptr || !el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = Math.max(80, Math.min(window.innerWidth - 80, rect.left + rect.width / 2));
+    const cy = Math.max(76, Math.min(window.innerHeight - 54, rect.top - 12));
+    ptr.style.left = cx + 'px';
+    ptr.style.top = cy + 'px';
     ptr.classList.remove('hidden');
     ptr.classList.add('visible');
 
-    if (isTap) {
-      spawnRippleAt(px, py);
-      if (window.DarUI && DarUI.playSound) DarUI.playSound('point');
-    }
+    spawnRippleAtPx(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (window.DarUI && DarUI.playSound) DarUI.playSound('point');
 
     clearTimeout(pointerHideTimer);
     pointerHideTimer = setTimeout(() => {
-      if (status !== 'active') hideMomPointer();
-    }, 10000);
+      hideMomPointer();
+      clearMomSpotlight();
+    }, 8500);
   }
 
   function hideMomPointer() {
@@ -594,31 +651,53 @@ window.DarAssist = (function () {
     }
   }
 
-  function spawnRippleAt(xPct, yPct) {
+  function spawnRippleAtPx(x, y) {
     const r = document.createElement('div');
     r.className = 'assist-tap-ripple';
-    r.style.left = xPct + 'vw';
-    r.style.top = yPct + 'vh';
+    r.style.left = Math.round(x) + 'px';
+    r.style.top = Math.round(y) + 'px';
     document.body.appendChild(r);
     setTimeout(() => r.remove(), 850);
   }
 
-  function performRemoteClickOnMom(xPct, yPct) {
-    showMomPointer(xPct, yPct, true);
-    const x = Math.round((xPct / 100) * window.innerWidth);
-    const y = Math.round((yPct / 100) * window.innerHeight);
-    const el = document.elementFromPoint(x, y);
-    if (!el) return;
-    // Never allow remote click to click the assist bar's own controls
-    if (el.closest && el.closest('#darAssistBar')) return;
-    const target = el.closest ? (el.closest('button, a, input, select, textarea, [onclick]') || el) : el;
-    target.classList.add('assist-highlight-pulse');
-    setTimeout(() => target.classList.remove('assist-highlight-pulse'), 1100);
-    try {
-      target.click();
-      if (target.focus) target.focus();
-    } catch (e) {}
-    setTimeout(broadcastMomState, 220);
+  function handleTargetAssistOnMom(targetId, expectedTab, executeClick) {
+    // 1) If target lives on another tab and no sheet is open, switch Mom smoothly first
+    if (expectedTab && DarState.state.activeTab !== expectedTab && window.DarApp && DarApp.switchTab) {
+      if (window.DarUI && DarUI.closeSheet) DarUI.closeSheet();
+      DarApp.switchTab(expectedTab);
+    }
+
+    setTimeout(() => {
+      const target = findMomTargetElement(targetId);
+      if (!target) {
+        if (window.DarUI) DarUI.toast(`💛 ${helperName} يشير لكِ على الشاشة الآن`);
+        return;
+      }
+
+      clearMomSpotlight();
+      try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+
+      setTimeout(() => {
+        target.classList.add('mom-assist-spotlight');
+        positionPointerOnElement(target);
+
+        clearTimeout(spotlightClearTimer);
+        spotlightClearTimer = setTimeout(() => {
+          target.classList.remove('mom-assist-spotlight');
+        }, 8000);
+
+        if (executeClick) {
+          // Show glowing hand for 600ms BEFORE clicking so Mom sees exactly what Bassam pressed!
+          setTimeout(() => {
+            try {
+              target.click();
+              if (target.focus) target.focus();
+            } catch (e) {}
+            setTimeout(broadcastMomState, 260);
+          }, 600);
+        }
+      }, 240);
+    }, expectedTab && DarState.state.activeTab !== expectedTab ? 180 : 20);
   }
 
   function executeRemoteNavOnMom(action, arg) {
@@ -632,18 +711,16 @@ window.DarAssist = (function () {
     } else if (action === 'close_sheet' && window.DarUI) {
       DarUI.closeSheet();
     }
-    setTimeout(broadcastMomState, 220);
+    setTimeout(broadcastMomState, 250);
   }
 
   function broadcastMomState() {
     if (role !== 'mom' || status !== 'active') return;
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const sheet = document.getElementById('bottomSheetBackdrop');
     const sheetOpen = Boolean(sheet && sheet.classList.contains('open'));
     const sheetTitle = sheetOpen ? (document.getElementById('sheetTitle')?.textContent || '') : '';
     sendSignal('mom_state', {
       tab: DarState.state.activeTab || 'home',
-      scrollRatio: Math.min(1, Math.max(0, window.scrollY / maxScroll)),
       sheetOpen,
       sheetTitle
     });
@@ -651,73 +728,46 @@ window.DarAssist = (function () {
 
   function startMomStateWatcher() {
     stopMomStateWatcher();
-    stateSyncTimer = setInterval(broadcastMomState, 1800);
+    stateSyncTimer = setInterval(broadcastMomState, 3500);
   }
 
   function stopMomStateWatcher() {
     if (stateSyncTimer) { clearInterval(stateSyncTimer); stateSyncTimer = null; }
   }
 
-  // ================= Helper Live Pointer Pad & Remote Controls =================
-  function onHelperPointerMove(ev) {
-    if (role !== 'helper' || status !== 'active') return;
-    if (ev.target && ev.target.closest && ev.target.closest('#darAssistBar')) return;
-    const now = Date.now();
-    if (now - lastPointerSentAt < 45) return;
-    lastPointerSentAt = now;
-
-    const pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
-    const xPct = Math.round(((pt.clientX / Math.max(1, window.innerWidth)) * 100) * 10) / 10;
-    const yPct = Math.round(((pt.clientY / Math.max(1, window.innerHeight)) * 100) * 10) / 10;
-    lastPointerPos = { xPct, yPct };
-    sendSignal('pointer', { xPct, yPct, tap: false });
-  }
-
-  function onHelperPointerDown(ev) {
-    if (role !== 'helper' || status !== 'active') return;
-    if (ev.target && ev.target.closest && ev.target.closest('#darAssistBar')) return;
-    const pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
-    const xPct = Math.round(((pt.clientX / Math.max(1, window.innerWidth)) * 100) * 10) / 10;
-    const yPct = Math.round(((pt.clientY / Math.max(1, window.innerHeight)) * 100) * 10) / 10;
-    lastPointerPos = { xPct, yPct };
-
-    if (helperMode === 'remote') {
-      sendSignal('remote_click', { xPct, yPct });
-      spawnRippleAt(xPct, yPct);
-    } else {
-      sendSignal('pointer', { xPct, yPct, tap: true });
-      spawnRippleAt(xPct, yPct);
-    }
-  }
-
-  function bindHelperPointerPad() {
-    if (pointerPadBound) return;
-    pointerPadBound = true;
-    document.addEventListener('pointermove', onHelperPointerMove, { passive: true });
-    document.addEventListener('pointerdown', onHelperPointerDown, { passive: true });
-  }
-
-  function unbindHelperPointerPad() {
-    if (!pointerPadBound) return;
-    pointerPadBound = false;
-    document.removeEventListener('pointermove', onHelperPointerMove);
-    document.removeEventListener('pointerdown', onHelperPointerDown);
-  }
-
+  // ================= Helper Mirror Controls =================
   function setHelperMode(mode) {
     helperMode = mode === 'remote' ? 'remote' : 'pointer';
-    renderOverlay();
+    renderOverlay(true);
     DarUI.toast(helperMode === 'remote'
-      ? '⚡ وضع الضغط عن بُعد: أي لمسة على الشاشة تضغط نفس المكان عند الوالدة'
-      : '👆 وضع الإشارة فقط: يظهر مؤشر «👆 بسام» عند الوالدة بدون ضغط');
+      ? '⚡ وضع الضغط: تطلع يدك المضيئة على الزر عند أمك ثم ينضغط عنها'
+      : '👆 وضع الإشارة: يضيء الزر بالذهبي وتطلع يد «👆 بسام يقول: اضغطي هنا»');
+  }
+
+  function toggleMirrorExpand() {
+    mirrorExpanded = !mirrorExpanded;
+    renderOverlay(true);
+  }
+
+  function sendTargetAssist(targetId, expectedTab = '') {
+    if (role !== 'helper' || status !== 'active') return;
+    lastSpotlightId = targetId;
+    sendSignal('target_assist', {
+      targetId,
+      expectedTab,
+      execute: helperMode === 'remote',
+      helperName
+    });
+    if (window.DarUI && DarUI.playSound) DarUI.playSound('point');
+    DarUI.toast(helperMode === 'remote'
+      ? '⚡ أضاء الزر عند الوالدة وتم الضغط عنه ✓'
+      : '👆 أضاء الزر بالذهبي عند الوالدة مع يد «اضغطي هنا» ✓');
+    renderOverlay(true);
   }
 
   function sendRemoteNav(action, arg = '') {
     if (role !== 'helper' || status !== 'active') return;
     sendSignal('remote_nav', { action, arg });
-    if (action === 'tab' && window.DarApp && DarApp.switchTab) {
-      DarApp.switchTab(arg || 'home');
-    }
   }
 
   // ================= Floating UI Overlays (Mom + Admin) =================
@@ -732,7 +782,7 @@ window.DarAssist = (function () {
       const ptr = document.createElement('div');
       ptr.id = 'darAssistPointer';
       ptr.className = 'assist-pointer hidden';
-      ptr.innerHTML = `<span class="assist-pointer-hand">👆</span><span class="assist-pointer-lbl">بسام</span>`;
+      ptr.innerHTML = `<span class="assist-pointer-hand">👆</span><span class="assist-pointer-lbl">بسام يقول: اضغطي هنا</span>`;
       document.body.appendChild(ptr);
     }
     if (!document.getElementById('darAssistAudio')) {
@@ -745,23 +795,44 @@ window.DarAssist = (function () {
     }
   }
 
-  function renderOverlay() {
+  function computeDockSignature() {
+    return [
+      status,
+      role,
+      voiceStatus,
+      micMuted ? '1' : '0',
+      audioNeedsUnlock ? '1' : '0',
+      helperMode,
+      mirrorExpanded ? '1' : '0',
+      lastSpotlightId,
+      momState.tab,
+      momState.sheetOpen ? '1' : '0',
+      momState.sheetTitle,
+      ringingSession ? ringingSession.sessionId : ''
+    ].join('|');
+  }
+
+  function renderOverlay(force = false) {
     ensureOverlayDom();
     const root = document.getElementById('darAssistBar');
     if (!root) return;
 
+    const sig = computeDockSignature();
+    if (!force && sig === lastDockSig) return;
+    lastDockSig = sig;
+
     const ptrLbl = document.querySelector('#darAssistPointer .assist-pointer-lbl');
-    if (ptrLbl) ptrLbl.textContent = helperName || 'بسام';
+    if (ptrLbl) ptrLbl.textContent = `${helperName || 'بسام'} يقول: اضغطي هنا`;
 
     // Case 1: Admin sees incoming call from Mom!
-    if (DarState.isAdmin() && status === 'idle' && ringingSession) {
+    if (DarState.isAdmin() && !DarState.isMomAccount() && status === 'idle' && ringingSession) {
       root.innerHTML = `
         <div class="assist-incoming-card">
           <div style="display:flex;align-items:center;gap:10px;">
             <div class="assist-ring-icon">💛</div>
             <div style="flex:1;min-width:0;">
-              <div style="font-size:14.5px;font-weight:800;color:#FFFFFF;">أمنا الغالية ${DarState.esc(ringingSession.momName || 'سرة')} تناديك للمساعدة!</div>
-              <div style="font-size:11.5px;color:rgba(255,255,255,0.88);margin-top:2px;">ادخل الآن لتظهر لها إشارتك «👆 بسام» وتسمع صوتك لايف</div>
+              <div style="font-size:15px;font-weight:800;color:#FFFFFF;">أمنا الغالية ${DarState.esc(ringingSession.momName || 'سرة')} تناديك للمساعدة!</div>
+              <div style="font-size:12px;color:rgba(255,255,255,0.9);margin-top:2px;">ادخل الآن لتفتح مرآة شاشتها وتساعدها بالصوت واليد المضيئة 👆</div>
             </div>
           </div>
           <div style="display:flex;gap:8px;">
@@ -781,14 +852,14 @@ window.DarAssist = (function () {
     if (DarState.isMomAccount() && status === 'idle' && ringingSession) {
       root.innerHTML = `
         <div class="assist-incoming-card mom-invite">
-          <div style="font-size:18px;font-weight:800;color:#FFFFFF;text-align:center;">
+          <div style="font-size:19px;font-weight:800;color:#FFFFFF;text-align:center;">
             💛 ${DarState.esc(ringingSession.helperName || 'بسام')} يبغى يساعدكِ على الشاشة الآن
           </div>
           <div style="display:flex;gap:8px;">
-            <button type="button" class="btn btn-block" style="background:#00FF86;color:#001233;font-size:17px;font-weight:800;padding:13px;" onclick="DarAssist.acceptAdminInviteAsMom('${DarState.esc(ringingSession.sessionId)}','${DarState.esc(ringingSession.helperName || 'بسام')}')">
+            <button type="button" class="btn btn-block" style="background:#00FF86;color:#001233;font-size:18px;font-weight:800;padding:14px;" onclick="DarAssist.acceptAdminInviteAsMom('${DarState.esc(ringingSession.sessionId)}','${DarState.esc(ringingSession.helperName || 'بسام')}')">
               ✅ موافقة — ادخل يا بسام
             </button>
-            <button type="button" class="btn" style="background:rgba(255,255,255,0.2);color:#FFFFFF;font-size:15px;" onclick="DarAssist.dismissIncomingRing()">
+            <button type="button" class="btn" style="background:rgba(255,255,255,0.2);color:#FFFFFF;font-size:16px;" onclick="DarAssist.dismissIncomingRing()">
               لا
             </button>
           </div>
@@ -805,11 +876,11 @@ window.DarAssist = (function () {
             <div style="display:flex;align-items:center;gap:9px;">
               <span class="assist-live-dot"></span>
               <div>
-                <div style="font-size:16.5px;font-weight:800;color:#FFFFFF;">📞 جاري مناداة بسام يا أمي...</div>
-                <div style="font-size:13px;color:rgba(255,255,255,0.88);">ثواني ويدخل معكِ على الشاشة 💛</div>
+                <div style="font-size:17px;font-weight:800;color:#FFFFFF;">📞 جاري مناداة بسام يا أمي...</div>
+                <div style="font-size:13.5px;color:rgba(255,255,255,0.9);">ثواني ويدخل معكِ على الشاشة 💛</div>
               </div>
             </div>
-            <button type="button" class="btn btn-danger-soft btn-sm" style="font-size:14px;font-weight:800;" onclick="DarAssist.endSession()">إلغاء</button>
+            <button type="button" class="btn btn-danger-soft btn-sm" style="font-size:15px;font-weight:800;" onclick="DarAssist.endSession()">إلغاء</button>
           </div>
         </div>
       `;
@@ -819,8 +890,8 @@ window.DarAssist = (function () {
     // Case 4: Mom in ACTIVE live session with Bassam
     if (role === 'mom' && status === 'active') {
       const voiceBadge = voiceStatus === 'connected'
-        ? (micMuted ? '🔇 المايك مكتوم' : '🎙️ الصوت شغّال')
-        : voiceStatus === 'connecting' ? '⏳ جاري ربط الصوت...' : '👆 إشارة بدون صوت';
+        ? (micMuted ? '🔇 المايك مكتوم' : '🎙️ الصوت شغّال — انظري للمربع الذهبي 👆')
+        : voiceStatus === 'connecting' ? '⏳ جاري ربط الصوت...' : '👆 انظري للمربع الذهبي واليد المضيئة';
 
       root.innerHTML = `
         <div class="assist-live-dock mom-dock active">
@@ -828,14 +899,12 @@ window.DarAssist = (function () {
             <div style="display:flex;align-items:center;gap:8px;">
               <span class="assist-live-dot"></span>
               <div>
-                <div style="font-size:16.5px;font-weight:800;color:#FFFFFF;">🟢 ${DarState.esc(helperName)} معكِ الآن 💛</div>
+                <div style="font-size:17px;font-weight:800;color:#FFFFFF;">🟢 ${DarState.esc(helperName)} معكِ الآن 💛</div>
                 <div style="font-size:13px;color:#A7F3D0;font-weight:700;">${voiceBadge}</div>
               </div>
             </div>
-            <div style="display:flex;gap:6px;">
-              ${voiceStatus === 'unavailable'
-                ? `<button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#FFFFFF;font-size:13.5px;" onclick="DarAssist.retryVoice()">🎙️ تفعيل الصوت</button>`
-                : `<button type="button" class="btn btn-sm" style="background:${micMuted ? '#F59E0B' : 'rgba(255,255,255,0.2)'};color:#FFFFFF;font-size:13.5px;" onclick="DarAssist.toggleMute()">${micMuted ? '🔇 افتح' : '🎙️ كتم'}</button>`}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" style="background:#F59E0B;color:#001233;font-size:14px;font-weight:800;" onclick="DarAssist.unlockAudioPlayback()">🔊 افتحي الصوت</button>
               <button type="button" class="btn btn-sm" style="background:#DC2626;color:#FFFFFF;font-size:14px;font-weight:800;" onclick="DarAssist.endSession()">إنهاء</button>
             </div>
           </div>
@@ -844,9 +913,9 @@ window.DarAssist = (function () {
       return;
     }
 
-    // Case 5: Admin (Bassam) in ACTIVE helper control dock
+    // Case 5: Admin (Bassam) in ACTIVE Mom Screen Mirror Dock (Zero lag!)
     if (role === 'helper' && status === 'active') {
-      const tabLbl = window.DarApp && DarApp.getTabLabelAr ? DarApp.getTabLabelAr(momState.tab) : (momState.tab || 'الرئيسية');
+      const tabLbl = momState.tab === 'news' ? '📰 أخبار العائلة' : '🏠 بيتي وطلباتي';
       const voiceLbl = voiceStatus === 'connected'
         ? (micMuted ? '🔇 مكتوم' : '🎙️ صوت لايف')
         : voiceStatus === 'connecting' ? '⏳ ربط الصوت...' : '⚠️ بدون صوت';
@@ -858,32 +927,62 @@ window.DarAssist = (function () {
               <span class="assist-live-dot"></span>
               <div style="min-width:0;">
                 <div style="font-size:13px;font-weight:800;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                  🟢 تساعد الوالدة الآن • 📍 ${DarState.esc(tabLbl)}${momState.sheetOpen ? ` (${DarState.esc(momState.sheetTitle || 'نافذة')})` : ''}
+                  🟢 مرآة شاشة الوالدة • ${DarState.esc(tabLbl)}
                 </div>
                 <div style="font-size:11px;color:#A7F3D0;font-weight:700;">
-                  ${voiceLbl} • ${helperMode === 'remote' ? '⚡ اللمس يضغط عندها' : '👆 اللمس يُظهر مؤشرك فقط'}
+                  ${voiceLbl}${momState.sheetOpen ? ` • نافذة مفتوحة: ${DarState.esc(momState.sheetTitle || 'تسجيل')}` : ''}
                 </div>
               </div>
             </div>
-            <button type="button" class="btn btn-xs" style="background:#DC2626;color:#FFFFFF;font-weight:800;flex-shrink:0;" onclick="DarAssist.endSession()">إنهاء ✕</button>
+            <div style="display:flex;gap:5px;flex-shrink:0;">
+              <button type="button" class="btn btn-xs" style="background:rgba(255,255,255,0.16);color:#FFFFFF;font-weight:800;" onclick="DarAssist.toggleMirrorExpand()">
+                ${mirrorExpanded ? 'تصغير ▴' : 'الأزرار ▾'}
+              </button>
+              <button type="button" class="btn btn-xs" style="background:#DC2626;color:#FFFFFF;font-weight:800;" onclick="DarAssist.endSession()">إنهاء ✕</button>
+            </div>
           </div>
 
           <div class="assist-helper-controls">
-            <button type="button" class="assist-ctrl-btn ${helperMode === 'pointer' ? 'active' : ''}" onclick="DarAssist.setHelperMode('pointer')">👆 إشارة فقط</button>
-            <button type="button" class="assist-ctrl-btn ${helperMode === 'remote' ? 'active' : ''}" onclick="DarAssist.setHelperMode('remote')">⚡ اضغط عنها</button>
+            <button type="button" class="assist-ctrl-btn ${helperMode === 'pointer' ? 'active' : ''}" onclick="DarAssist.setHelperMode('pointer')">👆 أشر لها فقط</button>
+            <button type="button" class="assist-ctrl-btn ${helperMode === 'remote' ? 'active' : ''}" onclick="DarAssist.setHelperMode('remote')">⚡ أشر واضغط عنها</button>
             ${voiceStatus === 'unavailable'
               ? `<button type="button" class="assist-ctrl-btn" onclick="DarAssist.retryVoice()">🎙️ أعد الصوت</button>`
               : `<button type="button" class="assist-ctrl-btn ${micMuted ? 'warn' : ''}" onclick="DarAssist.toggleMute()">${micMuted ? '🔇 افتح المايك' : '🎙️ كتم المايك'}</button>`}
           </div>
 
-          <div class="assist-quick-nav">
-            <span style="font-size:10.5px;color:rgba(255,255,255,0.75);white-space:nowrap;">انقلها إلى:</span>
-            <button type="button" onclick="DarAssist.sendRemoteNav('tab','home')">🏠 الرئيسية</button>
-            <button type="button" onclick="DarAssist.sendRemoteNav('new_mom_req')">🎙️ طلب جديد</button>
-            <button type="button" onclick="DarAssist.sendRemoteNav('tab','mom')">💛 طلباتها</button>
-            <button type="button" onclick="DarAssist.sendRemoteNav('tab','news')">📰 الأخبار</button>
-            ${momState.sheetOpen ? `<button type="button" onclick="DarAssist.sendRemoteNav('close_sheet')">✕ أغلق النافذة</button>` : ''}
-          </div>
+          ${mirrorExpanded ? `
+            <div class="assist-mirror-panel">
+              ${momState.sheetOpen ? `
+                <div class="assist-mirror-sheet-row">
+                  <button type="button" class="assist-mirror-btn highlight" onclick="DarAssist.sendTargetAssist('mom_rec_btn','')">
+                    <span>🎙️ زر التسجيل الصوتي</span>
+                    <span class="assist-mirror-act">${helperMode === 'remote' ? '⚡ اضغط' : '👆 أشر'}</span>
+                  </button>
+                  <button type="button" class="assist-mirror-btn highlight" onclick="DarAssist.sendTargetAssist('mom_submit_btn','')">
+                    <span>✅ زر الإرسال الأخضر</span>
+                    <span class="assist-mirror-act">${helperMode === 'remote' ? '⚡ اضغط' : '👆 أشر'}</span>
+                  </button>
+                  <button type="button" class="assist-mirror-btn" onclick="DarAssist.sendRemoteNav('close_sheet')">
+                    <span>✕ إغلاق النافذة المفتوحة</span>
+                    <span class="assist-mirror-act">إغلاق</span>
+                  </button>
+                </div>
+              ` : ''}
+
+              <div class="assist-mirror-list">
+                ${MIRROR_ACTIONS.map(b => `
+                  <button type="button" class="assist-mirror-btn ${lastSpotlightId === b.id ? 'active' : ''}" onclick="DarAssist.sendTargetAssist('${b.id}','${b.tab}')">
+                    <span class="assist-mirror-ico">${b.icon}</span>
+                    <span style="flex:1;min-width:0;text-align:right;">
+                      <strong>${b.title}</strong>
+                      <small>${b.desc}</small>
+                    </span>
+                    <span class="assist-mirror-act">${helperMode === 'remote' ? '⚡ اضغط' : '👆 أشر'}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
         </div>
       `;
       return;
@@ -905,7 +1004,10 @@ window.DarAssist = (function () {
     acceptAdminInviteAsMom,
     endSession,
     setHelperMode,
+    toggleMirrorExpand,
+    sendTargetAssist,
     sendRemoteNav,
+    unlockAudioPlayback,
     toggleMute,
     retryVoice,
     broadcastMomState

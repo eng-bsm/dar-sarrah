@@ -4508,6 +4508,684 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   font-weight: 800 !important;
 }
 
+/* ================= Mom Senior UX Overhaul, Voice Notes & Bassam Assist Mirror (v44) ================= */
+.mom-header-font-btn {
+  display: none;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 2px solid #0066CC;
+  background: #EFF6FF;
+  color: #001233;
+  font-size: 14.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mom-preview-admin-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+  border-bottom: 2px solid #F59E0B;
+  color: #78350F;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.mom-preview-admin-bar button {
+  border: none;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #001F5E;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Zero-Distraction Mom Chrome: 2 giant bottom tabs ONLY, no header icon clutter, no AI FAB */
+body.mom-mode .mom-header-font-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.mom-mode #refreshDataBtn,
+body.mom-mode #onlinePillBtn,
+body.mom-mode #bsmHeaderBtn,
+body.mom-mode #notifBellBtn,
+body.mom-mode .bsm-fab,
+body.mom-mode .nav-item[data-tab="mom"],
+body.mom-mode .nav-item[data-tab="qattat"],
+body.mom-mode .nav-item[data-tab="games"] {
+  display: none !important;
+}
+
+body.mom-mode .bottom-nav {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  height: auto !important;
+  min-height: 78px;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  background: #FFFFFF;
+  border-top: 2px solid #CBD5E1;
+}
+
+body.mom-mode .bottom-nav .nav-item {
+  flex-direction: row !important;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: 18px;
+  background: #F1F5F9;
+  color: #001233 !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+}
+
+body.mom-mode .bottom-nav .nav-item.active {
+  background: #001F5E !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 8px 18px -10px rgba(0, 31, 94, 0.7);
+}
+
+body.mom-mode .bottom-nav .nav-item.active svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+/* Mom Home Big Clear Buttons */
+.mom-cta-main {
+  display: block;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #001233;
+}
+
+.mom-cta-sub {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: #334155;
+  margin-top: 3px;
+}
+
+.mom-call-bassam-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 22px;
+  border: 2.5px solid #6EE7B7;
+  background: linear-gradient(135deg, #065F46 0%, #059669 100%);
+  color: #FFFFFF;
+  cursor: pointer;
+  box-shadow: 0 12px 26px -12px rgba(5, 150, 105, 0.55);
+}
+
+.mom-call-bassam-ico {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.mom-call-main {
+  display: block;
+  font-size: 21px;
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.3;
+}
+
+.mom-call-sub {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #D1FAE5;
+  margin-top: 3px;
+}
+
+/* Audio Player & Mom 2-Step Voice Recorder */
+.feed-audio-wrap {
+  padding: 12px 14px;
+  background: #FFFBEB;
+  border-top: 1px solid #FDE68A;
+  border-bottom: 1px solid #FDE68A;
+}
+
+.feed-audio {
+  width: 100%;
+  height: 44px;
+  display: block;
+  border-radius: 12px;
+}
+
+.mom-audio-box,
+.mom-voice-card-strip {
+  background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 100%);
+  border: 2px solid #F59E0B;
+  border-radius: 16px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mom-audio-label,
+.mom-voice-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #78350F;
+}
+
+.mom-rec-hero-btn {
+  width: 100%;
+  padding: 24px 16px;
+  border-radius: 24px;
+  border: 3px solid #F59E0B;
+  background: linear-gradient(135deg, #001F5E 0%, #004A99 100%);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 14px 28px -12px rgba(0, 31, 94, 0.55);
+}
+
+.mom-rec-hero-btn.is-recording {
+  background: linear-gradient(135deg, #B91C1C 0%, #DC2626 100%);
+  border-color: #FCA5A5;
+  animation: momRecPulse 1.1s infinite;
+}
+
+@keyframes momRecPulse {
+  0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+  70% { box-shadow: 0 0 0 18px rgba(220, 38, 38, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+}
+
+.mom-rec-emoji {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.mom-rec-main {
+  font-size: 22px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.mom-rec-timer {
+  font-size: 19px;
+  font-weight: 800;
+  color: #FDE68A;
+  letter-spacing: 1px;
+}
+
+.mom-rec-done-box {
+  background: #ECFDF5;
+  border: 2px solid #10B981;
+  border-radius: 18px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mom-rec-done-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #065F46;
+  text-align: center;
+}
+
+/* Mom Senior News & Golden Voice Comments */
+.mom-voice-msg-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 22px;
+  border: 2.5px solid #F59E0B;
+  background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 100%);
+  cursor: pointer;
+  box-shadow: 0 10px 22px -14px rgba(180, 83, 9, 0.45);
+}
+
+.mom-voice-msg-ico {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #D97706;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.mom-voice-msg-title {
+  display: block;
+  font-size: 20px;
+  font-weight: 800;
+  color: #78350F;
+  line-height: 1.3;
+}
+
+.mom-voice-msg-sub {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #92400E;
+  margin-top: 3px;
+}
+
+.mom-news-card {
+  background: #FFFFFF;
+  border-radius: 24px;
+  border: 2px solid #CBD5E1;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 8px 22px -16px rgba(0, 18, 51, 0.25);
+}
+
+.mom-news-card.is-mom-voice {
+  background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 100%);
+  border: 2.5px solid #F59E0B;
+}
+
+.mom-news-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mom-news-vip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #B45309;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.mom-news-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #001F5E;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.mom-news-author {
+  font-size: 18.5px;
+  font-weight: 800;
+  color: #001233;
+}
+
+.mom-news-meta {
+  font-size: 14px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.mom-news-media {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1.5px solid #E2E8F0;
+}
+
+.mom-news-photo {
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  display: block;
+}
+
+.mom-news-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #001233;
+  line-height: 1.4;
+}
+
+.mom-news-body {
+  margin: 0;
+  font-size: 18.5px;
+  font-weight: 700;
+  color: #1E293B;
+  line-height: 1.65;
+}
+
+.mom-news-reactors {
+  font-size: 15px;
+  font-weight: 700;
+  color: #78350F;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.mom-news-react-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 2px solid #F1F5F9;
+}
+
+.mom-news-react-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 6px;
+  border-radius: 16px;
+  border: 2px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #001233;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mom-react-emo {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.mom-react-lbl {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.mom-news-react-btn.tone-love.active {
+  background: #FFF1F2;
+  border-color: #E11D48;
+  color: #BE123C;
+}
+
+.mom-news-react-btn.tone-dua.active {
+  background: #FFFBEB;
+  border-color: #D97706;
+  color: #92400E;
+}
+
+.mom-news-react-btn.tone-masha.active {
+  background: #ECFDF5;
+  border-color: #059669;
+  color: #065F46;
+}
+
+.mom-voice-cmt-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 15px 14px;
+  border-radius: 18px;
+  border: 2.5px solid #D97706;
+  background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+  color: #78350F;
+  font-size: 18.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mom-news-comments {
+  padding-top: 10px;
+  border-top: 2px solid #F1F5F9;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mom-news-cmt-heading {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #334155;
+}
+
+.mom-news-text-cmt {
+  background: #F8FAFC;
+  border: 1.5px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+
+.mom-news-cmt-author {
+  font-size: 15px;
+  font-weight: 800;
+  color: #001F5E;
+}
+
+.mom-news-cmt-author span {
+  font-size: 13px;
+  font-weight: 700;
+  color: #64748B;
+}
+
+.mom-news-cmt-body {
+  font-size: 17.5px;
+  font-weight: 700;
+  color: #0F172A;
+  margin-top: 4px;
+  line-height: 1.55;
+}
+
+/* Golden Mom Voice Comment Card (shown for BOTH Mom & all family members) */
+.mom-voice-cmt-card {
+  background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 100%);
+  border: 2px solid #F59E0B;
+  border-radius: 16px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mom-voice-cmt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mom-voice-cmt-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #B45309;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.mom-voice-cmt-time {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #92400E;
+}
+
+.mom-voice-cmt-text {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #78350F;
+  line-height: 1.5;
+}
+
+.mom-voice-cmt-card.senior .mom-voice-cmt-badge {
+  font-size: 14px;
+  padding: 4px 12px;
+}
+
+.mom-voice-cmt-card.senior .mom-voice-cmt-text {
+  font-size: 18px;
+}
+
+.feed-card.is-mom-voice-post {
+  border: 2px solid #F59E0B !important;
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFFFFF 45%) !important;
+}
+
+.feed-mom-voice-banner {
+  padding: 8px 14px;
+  background: linear-gradient(135deg, #B45309 0%, #D97706 100%);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.feed-mom-voice-comments {
+  padding: 0 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* XL Font Scaling for Mom v44 Elements */
+body.mom-mode.mom-xl .mom-cta-main,
+body.mom-mode.mom-xl .mom-call-main,
+body.mom-mode.mom-xl .mom-voice-msg-title { font-size: 24px !important; }
+body.mom-mode.mom-xl .mom-cta-sub,
+body.mom-mode.mom-xl .mom-call-sub,
+body.mom-mode.mom-xl .mom-voice-msg-sub { font-size: 17px !important; }
+body.mom-mode.mom-xl .mom-news-title { font-size: 26px !important; }
+body.mom-mode.mom-xl .mom-news-body,
+body.mom-mode.mom-xl .mom-news-cmt-body,
+body.mom-mode.mom-xl .mom-voice-cmt-card.senior .mom-voice-cmt-text { font-size: 21.5px !important; }
+body.mom-mode.mom-xl .mom-voice-cmt-cta { font-size: 21px !important; padding: 18px 14px !important; }
+body.mom-mode.mom-xl .mom-react-lbl { font-size: 16.5px !important; }
+body.mom-mode.mom-xl .bottom-nav .nav-item { font-size: 19px !important; }
+
+/* Bassam Assist Mirror Panel & Element Spotlight (v44) */
+.mom-assist-spotlight {
+  outline: 4px solid #F59E0B !important;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 10px rgba(245, 158, 11, 0.35) !important;
+  position: relative !important;
+  z-index: 40 !important;
+}
+
+.assist-pointer {
+  transform: translate(-50%, -100%);
+  animation: assistHandFloat 1s infinite ease-in-out;
+}
+
+@keyframes assistHandFloat {
+  0%, 100% { transform: translate(-50%, -100%); }
+  50% { transform: translate(-50%, calc(-100% - 7px)); }
+}
+
+.assist-mirror-panel {
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  padding-top: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assist-mirror-sheet-row,
+.assist-mirror-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.assist-mirror-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.09);
+  color: #FFFFFF;
+  cursor: pointer;
+  text-align: right;
+}
+
+.assist-mirror-btn.active,
+.assist-mirror-btn.highlight {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: #F59E0B;
+}
+
+.assist-mirror-ico {
+  font-size: 20px;
+  width: 28px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.assist-mirror-btn strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.assist-mirror-btn small {
+  display: block;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 1px;
+}
+
+.assist-mirror-act {
+  padding: 4px 9px;
+  border-radius: 9px;
+  background: #00FF86;
+  color: #001233;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+
 
 
 

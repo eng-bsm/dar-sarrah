@@ -49,6 +49,7 @@ window.DarUI = (function () {
     if (window.DarViews && DarViews.DarHub && DarViews.DarHub.stopInlineRecorder) {
       DarViews.DarHub.stopInlineRecorder(true);
     }
+    resetAudioRecorder();
     if (window.DarApp && DarApp.onSheetClosed) DarApp.onSheetClosed();
   }
 
@@ -193,6 +194,144 @@ window.DarUI = (function () {
     rec.start();
   }
 
+  // ================= iOS-Safari-Safe Voice Note Recorder =================
+  let audioRec = null;
+  let audioStream = null;
+  let audioChunks = [];
+  let audioFile = null;
+  let audioObjectUrl = '';
+  let audioTimer = null;
+  let audioSeconds = 0;
+  let audioIsRecording = false;
+  let audioOnUpdate = null;
+
+  function pickBestAudioMime() {
+    if (typeof MediaRecorder === 'undefined') return '';
+    const candidates = [
+      'audio/mp4',
+      'audio/aac',
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/ogg;codecs=opus'
+    ];
+    for (const mime of candidates) {
+      try {
+        if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(mime)) return mime;
+      } catch (e) {}
+    }
+    return '';
+  }
+
+  function stopAudioTracks() {
+    if (audioTimer) { clearInterval(audioTimer); audioTimer = null; }
+    if (audioStream) {
+      try { audioStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      audioStream = null;
+    }
+  }
+
+  function resetAudioRecorder() {
+    audioIsRecording = false;
+    if (audioRec && audioRec.state !== 'inactive') {
+      try { audioRec.onstop = null; audioRec.stop(); } catch (e) {}
+    }
+    audioRec = null;
+    stopAudioTracks();
+    audioChunks = [];
+    audioFile = null;
+    audioSeconds = 0;
+    if (audioObjectUrl) {
+      try { URL.revokeObjectURL(audioObjectUrl); } catch (e) {}
+      audioObjectUrl = '';
+    }
+    audioOnUpdate = null;
+  }
+
+  function getRecordedAudio() {
+    return {
+      isRecording: audioIsRecording,
+      file: audioFile,
+      url: audioObjectUrl,
+      seconds: audioSeconds
+    };
+  }
+
+  async function toggleAudioRecorder(onUpdate) {
+    if (typeof onUpdate === 'function') audioOnUpdate = onUpdate;
+
+    // Stop if currently recording
+    if (audioIsRecording && audioRec && audioRec.state !== 'inactive') {
+      audioIsRecording = false;
+      if (audioTimer) { clearInterval(audioTimer); audioTimer = null; }
+      try { audioRec.stop(); } catch (e) {}
+      if (audioOnUpdate) audioOnUpdate(getRecordedAudio());
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast('تعذر فتح التسجيل الصوتي في هذا المتصفح — يمكنك الكتابة بالأسفل');
+      return;
+    }
+
+    // Clear previous take cleanly
+    if (audioObjectUrl) {
+      try { URL.revokeObjectURL(audioObjectUrl); } catch (e) {}
+      audioObjectUrl = '';
+    }
+    audioFile = null;
+    audioChunks = [];
+    audioSeconds = 0;
+
+    try {
+      audioStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false
+      });
+    } catch (e) {
+      toast('يرجى السماح بالميكروفون لتسجيل صوتك 🎙️');
+      return;
+    }
+
+    const mime = pickBestAudioMime();
+    try {
+      audioRec = mime ? new MediaRecorder(audioStream, { mimeType: mime }) : new MediaRecorder(audioStream);
+    } catch (e) {
+      audioRec = new MediaRecorder(audioStream);
+    }
+
+    audioRec.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+    };
+
+    audioRec.onstop = () => {
+      stopAudioTracks();
+      audioIsRecording = false;
+      const finalMime = (audioRec && audioRec.mimeType) || mime || 'audio/mp4';
+      const ext = finalMime.includes('webm') ? 'webm' : finalMime.includes('ogg') ? 'ogg' : 'm4a';
+      const blob = new Blob(audioChunks, { type: finalMime });
+      if (blob.size > 0) {
+        audioFile = new File([blob], `voice_${Date.now()}.${ext}`, { type: finalMime });
+        audioObjectUrl = URL.createObjectURL(blob);
+        playSound('correct');
+      }
+      if (audioOnUpdate) audioOnUpdate(getRecordedAudio());
+    };
+
+    audioIsRecording = true;
+    audioRec.start(250);
+    playSound('point');
+    if (audioOnUpdate) audioOnUpdate(getRecordedAudio());
+
+    audioTimer = setInterval(() => {
+      audioSeconds++;
+      if (audioSeconds >= 180) {
+        toggleAudioRecorder(audioOnUpdate);
+        return;
+      }
+      if (audioOnUpdate) audioOnUpdate(getRecordedAudio());
+    }, 1000);
+  }
+
   return {
     toast,
     openSheet,
@@ -203,6 +342,9 @@ window.DarUI = (function () {
     openWhatsappReminder,
     playSound,
     celebrate,
-    toggleSpeech
+    toggleSpeech,
+    toggleAudioRecorder,
+    getRecordedAudio,
+    resetAudioRecorder
   };
 })();
