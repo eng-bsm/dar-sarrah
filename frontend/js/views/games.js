@@ -176,7 +176,15 @@ window.DarViews.Games = (function () {
     }, 2000);
   }
 
-  function openGame(name) {
+  function getBackTarget(name = activeGame) {
+    if (!name || name === 'hub') return '';
+    if (['wordle', 'daily_puzzle', 'daily_connections', 'daily_sprint', 'daily_memory'].includes(name)) return 'cat_daily';
+    if (['snake', 'g2048'].includes(name)) return 'cat_solo';
+    if (['tahadi', 'salfa', 'insan'].includes(name)) return 'cat_multi';
+    return 'hub';
+  }
+
+  function openGame(name, opts = {}) {
     if (DAILY_PREVIEW_GAMES.includes(name) && window.DarDailyGames && !DarDailyGames.canAccessDaily()) {
       DarUI.toast('⏳ قريباً في دار سَرَّة — يجهّزها لكم بسّام الآن 🔥');
       return;
@@ -186,15 +194,18 @@ window.DarViews.Games = (function () {
       return;
     }
     clearTimers();
-    activeGame = name;
+    activeGame = name || 'hub';
+    if (window.DarApp && DarApp.syncRoute) {
+      DarApp.syncRoute('games', activeGame, !opts.skipHistory);
+    }
     render();
-    if (MULTIPLAYER_GAMES.includes(name)) {
-      DarAPI.fetchGameRoom(name).then(() => {
+    if (MULTIPLAYER_GAMES.includes(activeGame)) {
+      DarAPI.fetchGameRoom(activeGame).then(() => {
         if (activeGame === name && !isTypingInInsan()) render();
       }).catch(() => {});
       startRoomSyncIfNeeded();
     }
-    if (typeof window !== 'undefined' && window.scrollTo) {
+    if (!opts.noScroll && typeof window !== 'undefined' && window.scrollTo) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
@@ -250,21 +261,21 @@ window.DarViews.Games = (function () {
     const isDailyChild = ['wordle', 'daily_puzzle', 'daily_connections', 'daily_sprint', 'daily_memory'].includes(activeGame);
     const isSoloChild = ['snake', 'g2048'].includes(activeGame);
     const isMultiChild = ['tahadi', 'salfa', 'insan'].includes(activeGame);
-    const backTarget = isDailyChild ? 'cat_daily' : isSoloChild ? 'cat_solo' : isMultiChild ? 'cat_multi' : 'hub';
-    const backLabel = isDailyChild ? '→ التحديات اليومية' : isSoloChild ? '→ الألعاب الفردية' : isMultiChild ? '→ الألعاب الجماعية' : '→ صالة الألعاب';
+    const backTarget = getBackTarget(activeGame) || 'hub';
+    const backLabel = isDailyChild ? '→ رجوع للتحديات' : isSoloChild ? '→ رجوع للفردية' : isMultiChild ? '→ رجوع للجماعية' : '→ رجوع للألعاب';
     const isCategoryPage = activeGame === 'cat_daily' || activeGame === 'cat_solo' || activeGame === 'cat_multi';
 
     const backBar = `
-      <div class="row-between">
-        <button class="btn btn-soft btn-sm" onclick="DarViews.Games.openGame('${backTarget}')">${backLabel}</button>
-        <div style="display:flex;gap:6px;">
-          ${hasGuide ? `<button class="btn btn-gold btn-xs" onclick="DarViews.Games.openHelpSheet()">${DarIcons.get('help', 14)} شرح اللعبة</button>` : ''}
+      <div class="games-sticky-backbar">
+        <button type="button" class="games-back-btn" onclick="DarViews.Games.openGame('${backTarget}')">${backLabel}</button>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          ${hasGuide ? `<button type="button" class="btn btn-gold btn-xs" onclick="DarViews.Games.openHelpSheet()">${DarIcons.get('help', 14)} الشرح</button>` : ''}
           ${!isCategoryPage ? `
-            <button id="gamesSoundToggleBtn" class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
+            <button type="button" id="gamesSoundToggleBtn" class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
               ${DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت'}
             </button>
           ` : `
-            <button class="btn btn-primary btn-xs" onclick="DarViews.Games.openGame('board')">
+            <button type="button" class="btn btn-primary btn-xs" onclick="DarViews.Games.openGame('board')">
               ${DarIcons.get('trophy', 13)} الصدارة
             </button>
           `}
@@ -2368,6 +2379,7 @@ window.DarViews.Games = (function () {
 
   return {
     getActiveGame,
+    getBackTarget,
     getGameGuide,
     isTypingInInsan,
     clearTimers,

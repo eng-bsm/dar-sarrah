@@ -478,12 +478,79 @@ window.DarState = (function () {
     } catch (e) {}
   }
 
+  function getNotifPrefsKey() {
+    const u = state.currentUser && state.currentUser.name ? state.currentUser.name : 'guest';
+    return `darNotifPrefs_v1_${u}`;
+  }
+
+  function getNotifPrefs() {
+    const def = { momQattat: true, social: true, games: true };
+    try {
+      const raw = localStorage.getItem(getNotifPrefsKey());
+      if (raw) return Object.assign(def, JSON.parse(raw) || {});
+    } catch (e) {}
+    return def;
+  }
+
+  function saveNotifPrefs(patch) {
+    const next = Object.assign(getNotifPrefs(), patch || {});
+    try { localStorage.setItem(getNotifPrefsKey(), JSON.stringify(next)); } catch (e) {}
+    return next;
+  }
+
+  function getReadNotifIdsKey() {
+    const u = state.currentUser && state.currentUser.name ? state.currentUser.name : 'guest';
+    return `darNotifReadIds_v1_${u}`;
+  }
+
+  function getReadNotifIds() {
+    try {
+      const raw = localStorage.getItem(getReadNotifIdsKey());
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr);
+      }
+    } catch (e) {}
+    return new Set();
+  }
+
+  function markNotifRead(id) {
+    if (!id) return;
+    const set = getReadNotifIds();
+    set.add(String(id));
+    const trimmed = Array.from(set).slice(-140);
+    try { localStorage.setItem(getReadNotifIdsKey(), JSON.stringify(trimmed)); } catch (e) {}
+  }
+
+  function isNotifEnabledForItem(item, prefsOverride = null) {
+    if (!item) return false;
+    const prefs = prefsOverride || getNotifPrefs();
+    if (item.category === 'mom_qatta') return Boolean(prefs.momQattat);
+    if (item.category === 'social') return Boolean(prefs.social);
+    if (item.category === 'games') return Boolean(prefs.games);
+    return true;
+  }
+
+  function isNotifUnread(item, seenAtOverride = null, readSetOverride = null) {
+    if (!item || item.quiet) return false;
+    const readSet = readSetOverride || getReadNotifIds();
+    if (readSet.has(String(item.id))) return false;
+    const seenAt = seenAtOverride !== null ? seenAtOverride : getNotifSeenAt();
+    if (!seenAt) {
+      return Boolean(item.personal || item.type === 'mom_new' || item.type === 'mom_reopen' || item.type === 'game_live' || (Date.now() - (item.ts || 0) < 86400000));
+    }
+    return (item.ts || 0) > seenAt;
+  }
+
   function buildActivityFeed() {
     const items = [];
     const user = state.currentUser;
     if (!user) return items;
+    const me = user.name;
+    const admin = isAdmin();
+    const mom = isMomAccount();
 
-    // 1) طلبات الوالدة (المفتوحة + المُعاد فتحها + المتكفّل بها)
+    // 1) طلبات الوالدة (المفتوحة + المُعاد فتحها + المتكفّل بها + التعليقات/الصور عليها)
     const momReqs = (state.data.momRequests || []).map(parseMomRequest);
     momReqs.forEach(r => {
       if (r.status === 'تم التنفيذ') return;
@@ -492,26 +559,28 @@ window.DarState = (function () {
         items.push({
           id: `mom_reopen_${r.id}_${r.reopenedCount}`,
           type: 'mom_reopen',
+          category: 'mom_qatta',
+          personal: true,
           icon: '⏰',
           tone: 'urgent',
           tag: 'أُعيد فتحه',
           text: `انفتح طلب الوالدة «${r.title}» من جديد لانتهاء المهلة — مين يبشّرها؟`,
           ts,
-          tab: 'dar',
-          subTab: 'mom'
+          tab: 'mom'
         });
       } else if (r.status === 'مفتوح') {
         const ts = new Date(r.createdAt || Date.now()).getTime();
         items.push({
           id: `mom_new_${r.id}`,
           type: 'mom_new',
+          category: 'mom_qatta',
+          personal: true,
           icon: r.kind === 'قطة' ? '💰' : '🛍️',
           tone: 'gold',
           tag: 'طلب للوالدة',
           text: `طلب جديد للوالدة: «${r.title}» (${r.kind === 'قطة' ? 'يحتاج قطة' : 'من سبق لبق'})`,
           ts,
-          tab: 'dar',
-          subTab: 'mom'
+          tab: 'mom'
         });
       } else if (r.claimedByName && !r.hasQatta) {
         const ts = new Date(r.claimedAt || r.createdAt || Date.now()).getTime();
@@ -519,61 +588,220 @@ window.DarState = (function () {
         items.push({
           id: `mom_claim_${r.id}_${r.claimedByName}`,
           type: 'mom_claim',
+          category: 'mom_qatta',
+          personal: r.claimedByName === me || admin || mom,
+          quiet: r.claimedByName === me,
           icon: '✋',
           tone: 'success',
           tag: 'قيد التوصيل',
           text: `تكفّل بها ${r.claimedByName}: «${r.title}»${rem ? ' • ' + rem : ''}`,
           ts,
-          tab: 'dar',
-          subTab: 'mom'
+          tab: 'mom'
         });
+      }
+
+      // تعليقات وصور جديدة على طلب الوالدة (للأدمن والوالدة والمتكفل بالطلب)
+      if (Array.isArray(r.comments) && r.comments.length) {
+        const latestC = r.comments[r.comments.length - 1];
+        if (latestC && latestC.author && latestC.author !== me && (admin || mom || r.claimedByName === me || r.createdByName === me)) {
+          const cTs = new Date(latestC.at || r.createdAt || Date.now()).getTime();
+          items.push({
+            id: `mom_cmt_${r.id}_${r.comments.length}`,
+            type: 'mom_comment',
+            category: 'mom_qatta',
+            personal: true,
+            icon: latestC.imageUrl ? '📸' : '💬',
+            tone: 'gold',
+            tag: 'تحديث طلب الوالدة',
+            text: `${latestC.author} ${latestC.imageUrl ? 'أرفق صورة' : 'علّق'} على طلب «${r.title}»${latestC.text ? `: «${String(latestC.text).slice(0, 42)}»` : ''}`,
+            ts: cTs,
+            tab: 'mom'
+          });
+        }
       }
     });
 
-    // 2) الأخبار والمناسبات والذكريات الجديدة
-    const memories = state.data.memories || [];
-    memories.slice(0, 6).forEach(m => {
-      const ts = new Date(m.createdAt || m.eventDate || Date.now()).getTime();
-      const iconMap = { 'مولود': '🍼', 'ذكرى زواج': '💍', 'تخرج': '🎓', 'ذكريات': '📸', 'خبر': '📰' };
-      items.push({
-        id: `mem_${m.id}`,
-        type: 'memory',
-        icon: iconMap[m.kind] || '✨',
-        tone: 'blue',
-        tag: m.kind === 'خبر' ? 'خبر جديد' : (m.kind || 'ذكرى جديدة'),
-        text: `${m.title} — بواسطة ${m.authorName}`,
-        ts,
-        tab: 'dar',
-        subTab: 'memories'
-      });
-    });
-
-    // 3) القطات المفتوحة المسموح للمستخدم رؤيتها فقط (حفاظاً على الخصوصية!)
-    const visibleOpenQattat = getVisibleQattat(isAdmin()).filter(q => q.status === 'مفتوحة');
-    visibleOpenQattat.slice(0, 4).forEach(q => {
+    // 2) القطات المفتوحة المسموح للمستخدم رؤيتها فقط + إيصالات السداد (اعتماد / مراجعة)
+    const visibleOpenQattat = getVisibleQattat(admin).filter(q => q.status === 'مفتوحة');
+    visibleOpenQattat.slice(0, 5).forEach(q => {
       const ts = new Date(q.date || Date.now()).getTime();
+      const mySt = getMemberPaymentStatus(q.code, me);
+      const isMineUnpaid = isParticipantInQatta(q, me) && mySt.status === 'لم يُسدد بعد';
       items.push({
         id: `qatta_${q.code}`,
         type: 'qatta',
+        category: 'mom_qatta',
+        personal: isParticipantInQatta(q, me) || admin,
+        quiet: !isMineUnpaid && !admin,
         icon: '💳',
         tone: 'navy',
-        tag: 'قطة مفتوحة',
-        text: `قطة «${q.title}» — سهمك ${formatMoney(getMemberShare(q, user.name))} ريال`,
+        tag: isMineUnpaid ? 'قطة بانتظارك' : 'قطة مفتوحة',
+        text: `قطة «${q.title}»${isParticipantInQatta(q, me) ? ` — سهمك ${formatMoney(getMemberShare(q, me))} ريال` : ''}`,
         ts,
         tab: 'qattat',
         qattaCode: q.code
       });
     });
 
-    // 4) الألعاب: آخر واحد لعب + أعلى سكور
+    const payments = state.data.payments || [];
+    if (admin) {
+      payments.filter(p => p.status === 'قيد المراجعة').slice(0, 5).forEach(p => {
+        const q = (state.data.qattat || []).find(x => x.code === p.qattaCode);
+        items.push({
+          id: `pay_pending_${p.id}`,
+          type: 'pay_pending',
+          category: 'mom_qatta',
+          personal: true,
+          icon: '🧾',
+          tone: 'urgent',
+          tag: 'إيصال للاعتماد',
+          text: `${p.memberName} رفع إيصال ${formatMoney(p.amount)} ريال${q ? ` لقطة «${q.title}»` : ''}`,
+          ts: new Date(p.paidAt || Date.now()).getTime(),
+          tab: 'qattat',
+          qattaCode: p.qattaCode
+        });
+      });
+    } else {
+      payments
+        .filter(p => p.memberName === me && (p.status === 'معتمد' || p.status === 'مرفوض'))
+        .slice(0, 3)
+        .forEach(p => {
+          const pTs = new Date(p.paidAt || 0).getTime();
+          if (Date.now() - pTs > 7 * 86400000) return;
+          const q = (state.data.qattat || []).find(x => x.code === p.qattaCode);
+          items.push({
+            id: `pay_rev_${p.id}_${p.status}`,
+            type: 'pay_reviewed',
+            category: 'mom_qatta',
+            personal: true,
+            icon: p.status === 'معتمد' ? '✅' : '⚠️',
+            tone: p.status === 'معتمد' ? 'success' : 'urgent',
+            tag: p.status === 'معتمد' ? 'تم اعتماد سدادك' : 'مراجعة إيصال',
+            text: `${p.status === 'معتمد' ? 'تم اعتماد سدادك' : 'يحتاج إيصالك مراجعة'} (${formatMoney(p.amount)} ر.س)${q ? ` — ${q.title}` : ''}`,
+            ts: pTs,
+            tab: 'qattat',
+            qattaCode: p.qattaCode
+          });
+        });
+    }
+
+    // 3) الأخبار والمناسبات + التعليقات الشخصية + المنشن (@اسمك) + تجميع التفاعلات على منشوراتك
+    const memories = state.data.memories || [];
+    const meMentionRe = new RegExp(`@${me.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$|[،.!؟])`);
+
+    memories.slice(0, 12).forEach((m, idx) => {
+      const mTs = new Date(m.createdAt || m.eventDate || Date.now()).getTime();
+      const iconMap = { 'مولود': '🍼', 'ذكرى زواج': '💍', 'تخرج': '🎓', 'ذكريات': '📸', 'خبر': '📰' };
+      if (idx < 6) {
+        items.push({
+          id: `mem_${m.id}`,
+          type: 'memory',
+          category: 'social',
+          personal: false,
+          quiet: m.authorName === me,
+          icon: iconMap[m.kind] || '✨',
+          tone: 'blue',
+          tag: m.kind === 'خبر' ? 'خبر جديد' : (m.kind || 'ذكرى جديدة'),
+          text: `${m.title} — بواسطة ${m.authorName}`,
+          ts: mTs,
+          tab: 'news'
+        });
+      }
+
+      // تعليقات ومنشنات تخصني فقط (بدون إزعاج تعليقات بقية الـ 80 عضو)
+      const comments = Array.isArray(m.comments) ? m.comments : [];
+      const iParticipated = m.authorName === me || comments.some(c => c && c.author === me);
+      comments.forEach((c, cIdx) => {
+        if (!c || !c.author || c.author === me) return;
+        const txt = String(c.text || '').trim();
+        const isMention = meMentionRe.test(txt);
+        if (!isMention && !iParticipated) return;
+        const cTs = new Date(c.at || m.createdAt || Date.now()).getTime();
+        items.push({
+          id: `mem_cmt_${m.id}_${cIdx}_${c.author}`,
+          type: isMention ? 'mention' : 'memory_comment',
+          category: 'social',
+          personal: true,
+          icon: isMention ? '📣' : '💬',
+          tone: isMention ? 'urgent' : 'blue',
+          tag: isMention ? 'منشن لك' : (m.authorName === me ? 'تعليق على منشورك' : 'رد في نقاشك'),
+          text: `${c.author} علّق على «${String(m.title || '').slice(0, 26)}»: «${txt.slice(0, 48)}»`,
+          ts: cTs,
+          tab: 'news'
+        });
+      });
+
+      // تجميع اللايكات والتفاعلات على منشوراتي بسطر واحد لطيف (بدون إزعاج)
+      if (m.authorName === me && m.reactions && typeof m.reactions === 'object') {
+        const reactorSet = new Set();
+        Object.values(m.reactions).forEach(arr => {
+          if (Array.isArray(arr)) arr.forEach(n => { if (n && n !== me) reactorSet.add(n); });
+        });
+        if (reactorSet.size > 0) {
+          const names = Array.from(reactorSet);
+          const preview = names.length <= 2
+            ? names.join(' و')
+            : `${names[0]} و${names.length - 1} آخرون`;
+          items.push({
+            id: `mem_react_${m.id}_${reactorSet.size}`,
+            type: 'memory_reactions',
+            category: 'social',
+            personal: true,
+            quiet: true,
+            icon: '❤️',
+            tone: 'blue',
+            tag: 'تفاعل مع منشورك',
+            text: `تفاعل ${preview} مع منشورك «${String(m.title || '').slice(0, 30)}»`,
+            ts: mTs + 1000,
+            tab: 'news'
+          });
+        }
+      }
+    });
+
+    // 4) الألعاب: تنبيه حماس لو أحد متقدم عليك هذا الأسبوع + غرفة جماعية حية + آخر جولة (صامتة)
     const games = (state.data.games || []).slice();
+    const wk = (window.DarAPI && window.DarAPI.getSaudiFridayWeekKey) ? window.DarAPI.getSaudiFridayWeekKey().weekKey : '';
+    if (wk) {
+      const dailyKeys = ['الكلمة اليومية', 'بازل اليوم', 'روابط الدار', 'تحدي 60 ثانية', 'ذاكرة اليوم'];
+      dailyKeys.forEach(gk => {
+        const dbKey = `${wk}::${gk}`;
+        const list = games
+          .filter(g => g.game === dbKey && num(g.score) > 0)
+          .sort((a, b) => num(b.score) - num(a.score));
+        const myIdx = list.findIndex(g => g.memberName === me);
+        if (myIdx > 0) {
+          const ahead = list[myIdx - 1];
+          const diff = num(ahead.score) - num(list[myIdx].score);
+          if (diff > 0) {
+            const aTs = new Date(ahead.date || Date.now()).getTime();
+            items.push({
+              id: `game_over_${gk}_${ahead.memberName}_${ahead.score}`,
+              type: 'game_overtaken',
+              category: 'games',
+              personal: true,
+              icon: '🔥',
+              tone: 'gold',
+              tag: 'تحدي الصدارة',
+              text: `${ahead.memberName} متقدم عليك في «${gk}» بفارق ${diff} نقطة — تقدر تسبقه!`,
+              ts: aTs,
+              tab: 'games'
+            });
+          }
+        }
+      });
+    }
+
     const recentPlayed = games
-      .filter(g => g.date)
+      .filter(g => g.date && !String(g.game || '').startsWith('w_'))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
     if (recentPlayed) {
       items.push({
         id: `game_last_${recentPlayed.game}_${recentPlayed.memberName}_${recentPlayed.score}`,
         type: 'game_last',
+        category: 'games',
+        personal: false,
+        quiet: true,
         icon: '🎮',
         tone: 'cyan',
         tag: 'آخر جولة',
@@ -589,6 +817,9 @@ window.DarState = (function () {
         items.push({
           id: `game_top_${gk}_${top.memberName}_${top.score}`,
           type: 'game_top',
+          category: 'games',
+          personal: false,
+          quiet: true,
           icon: '🏆',
           tone: 'gold',
           tag: 'أعلى سكور',
@@ -607,6 +838,8 @@ window.DarState = (function () {
       items.push({
         id: `room_live_${liveEntry[0]}`,
         type: 'game_live',
+        category: 'games',
+        personal: true,
         icon: '🟢',
         tone: 'success',
         tag: 'مباشر الآن',
@@ -621,11 +854,11 @@ window.DarState = (function () {
 
   function getUnreadNotifCount() {
     const seenAt = getNotifSeenAt();
-    const feed = buildActivityFeed().filter(i => i.type !== 'game_top');
-    if (!seenAt) {
-      return feed.filter(i => i.type === 'mom_new' || i.type === 'mom_reopen' || i.type === 'game_live' || (Date.now() - i.ts < 86400000)).length;
-    }
-    return feed.filter(i => i.ts > seenAt).length;
+    const readSet = getReadNotifIds();
+    const prefs = getNotifPrefs();
+    return buildActivityFeed()
+      .filter(i => isNotifEnabledForItem(i, prefs) && isNotifUnread(i, seenAt, readSet))
+      .length;
   }
 
   function isVideoUrl(url) {
@@ -674,6 +907,12 @@ window.DarState = (function () {
     buildActivityFeed,
     getNotifSeenAt,
     markNotifsSeen,
+    getNotifPrefs,
+    saveNotifPrefs,
+    getReadNotifIds,
+    markNotifRead,
+    isNotifEnabledForItem,
+    isNotifUnread,
     getUnreadNotifCount,
     saveSession,
     loadSession,

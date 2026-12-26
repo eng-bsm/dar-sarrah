@@ -129,6 +129,8 @@ window.DarApp = (function () {
       renderLoadingSkeletons();
     }
 
+    restoreSavedRoute();
+
     await refreshData(false);
     DarAPI.subscribeRealtime(
       (table, payload) => handleRealtimeEvent(table, payload),
@@ -347,8 +349,10 @@ window.DarApp = (function () {
       }
     }
 
+    const prefs = DarState.getNotifPrefs ? DarState.getNotifPrefs() : { momQattat: true, social: true, games: true };
+
     // Never pop banners for game_scores — those live quietly in the News Ticker & Bell!
-    if (table === 'mom_requests' && row) {
+    if (table === 'mom_requests' && row && prefs.momQattat) {
       if (ev === 'INSERT' && row.created_by_name !== me) {
         showLiveAlert({
           key: `mom_new_${row.id}`,
@@ -356,8 +360,7 @@ window.DarApp = (function () {
           title: 'طلب جديد للوالدة',
           text: row.title,
           urgent: row.priority === 'عاجل',
-          tab: 'dar',
-          subTab: 'mom'
+          tab: 'mom'
         });
       } else if (ev === 'UPDATE' && row.status === 'مفتوح' && !row.claimed_by_name && oldRow && oldRow.claimed_by_name) {
         showLiveAlert({
@@ -366,20 +369,58 @@ window.DarApp = (function () {
           title: 'أُعيد فتح طلب للوالدة',
           text: row.title,
           urgent: true,
-          tab: 'dar',
-          subTab: 'mom'
+          tab: 'mom'
         });
+      } else if (ev === 'UPDATE' && row.details) {
+        const parsedNew = DarState.parseMomRequest({ id: row.id, title: row.title, details: row.details, claimedByName: row.claimed_by_name, createdByName: row.created_by_name });
+        const prevLocal = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest).find(r => String(r.id) === String(row.id));
+        const prevLen = prevLocal && Array.isArray(prevLocal.comments) ? prevLocal.comments.length : 0;
+        if (Array.isArray(parsedNew.comments) && parsedNew.comments.length > prevLen) {
+          const lastC = parsedNew.comments[parsedNew.comments.length - 1];
+          if (lastC && lastC.author && lastC.author !== me && (DarState.isAdmin() || DarState.isMomAccount() || parsedNew.claimedByName === me || parsedNew.createdByName === me)) {
+            showLiveAlert({
+              key: `mom_cmt_${row.id}_${parsedNew.comments.length}`,
+              icon: lastC.imageUrl ? '📸' : '💬',
+              title: 'تحديث على طلب الوالدة',
+              text: `${lastC.author}: ${lastC.text || 'أرفق صورة للطلب'}`,
+              tab: 'mom'
+            });
+          }
+        }
       }
-    } else if (table === 'memories' && ev === 'INSERT' && row && row.author_name !== me) {
-      showLiveAlert({
-        key: `mem_${row.id}`,
-        icon: row.kind === 'مولود' ? '🍼' : row.kind === 'ذكرى زواج' ? '💍' : row.kind === 'خبر' ? '📰' : '✨',
-        title: row.kind === 'خبر' ? 'خبر جديد بالدار' : 'جديد في الذكريات',
-        text: row.title,
-        tab: 'dar',
-        subTab: 'memories'
-      });
-    } else if (table === 'qattat' && ev === 'INSERT' && row) {
+    } else if (table === 'memories' && row && prefs.social) {
+      if (ev === 'INSERT' && row.author_name !== me) {
+        showLiveAlert({
+          key: `mem_${row.id}`,
+          icon: row.kind === 'مولود' ? '🍼' : row.kind === 'ذكرى زواج' ? '💍' : row.kind === 'خبر' ? '📰' : '✨',
+          title: row.kind === 'خبر' ? 'خبر جديد بالدار' : 'جديد في الذكريات',
+          text: row.title,
+          tab: 'news'
+        });
+      } else if (ev === 'UPDATE' && Array.isArray(row.comments)) {
+        const prevMem = (DarState.state.data.memories || []).find(m => String(m.id) === String(row.id));
+        const prevLen = prevMem && Array.isArray(prevMem.comments) ? prevMem.comments.length : 0;
+        if (row.comments.length > prevLen) {
+          const lastC = row.comments[row.comments.length - 1];
+          if (lastC && lastC.author && lastC.author !== me) {
+            const txt = String(lastC.text || '').trim();
+            const meMentionRe = new RegExp(`@${me.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$|[،.!؟])`);
+            const isMention = meMentionRe.test(txt);
+            const iParticipated = row.author_name === me || row.comments.slice(0, -1).some(c => c && c.author === me);
+            if (isMention || iParticipated) {
+              showLiveAlert({
+                key: `mem_cmt_${row.id}_${row.comments.length}`,
+                icon: isMention ? '📣' : '💬',
+                title: isMention ? `${lastC.author} منشنك في تعليق` : `تعليق جديد من ${lastC.author}`,
+                text: `«${txt.slice(0, 52)}»`,
+                urgent: isMention,
+                tab: 'news'
+              });
+            }
+          }
+        }
+      }
+    } else if (table === 'qattat' && ev === 'INSERT' && row && prefs.momQattat) {
       const parts = Array.isArray(row.participants) ? row.participants : [];
       if ((DarState.isAdmin() || parts.includes(me)) && row.created_by_name !== me) {
         showLiveAlert({
@@ -392,7 +433,28 @@ window.DarApp = (function () {
           qattaCode: row.code
         });
       }
-    } else if (table === 'game_rooms' && row) {
+    } else if (table === 'payments' && row && prefs.momQattat) {
+      if (ev === 'INSERT' && DarState.isAdmin() && row.member_name !== me) {
+        showLiveAlert({
+          key: `pay_new_${row.id}`,
+          icon: '🧾',
+          title: 'إيصال سداد جديد',
+          text: `${row.member_name} رفع إيصال ${DarState.formatMoney(row.amount)} ريال`,
+          urgent: true,
+          tab: 'qattat',
+          qattaCode: row.qatta_code
+        });
+      } else if (ev === 'UPDATE' && row.member_name === me && oldRow && oldRow.status !== row.status && (row.status === 'معتمد' || row.status === 'مرفوض')) {
+        showLiveAlert({
+          key: `pay_rev_${row.id}_${row.status}`,
+          icon: row.status === 'معتمد' ? '✅' : '⚠️',
+          title: row.status === 'معتمد' ? 'تم اعتماد سدادك' : 'مراجعة إيصال سداد',
+          text: `مبلغ ${DarState.formatMoney(row.amount)} ريال`,
+          tab: 'qattat',
+          qattaCode: row.qatta_code
+        });
+      }
+    } else if (table === 'game_rooms' && row && prefs.games) {
       const gameNames = { tahadi: 'تحدي الدار المباشر 🏆', salfa: 'برا السالفة 🕵️', insan: 'إنسان حيوان نبات ✍️' };
       const gLabel = gameNames[row.room_key];
       const wasIdle = !oldRow || !oldRow.status || oldRow.status === 'idle' || oldRow.status === 'finished';
@@ -457,7 +519,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v34');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v35');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -715,11 +777,6 @@ window.DarApp = (function () {
     }
   }
 
-  function testAppNotification() {
-    sendBrowserNotification('تجربة إشعار دار سَرَّة 🔔', 'هكذا توصلك إشعارات القطات وطلبات الوالدة الجديدة فوراً!', { tab: 'home' });
-    DarUI.toast('تم إرسال إشعار تجريبي لجوالك ✓');
-  }
-
   function navigateToActivity({ tab, subTab, qattaCode }) {
     if (tab) switchTab(tab, subTab || undefined);
     if (qattaCode && DarViews.Qattat && DarViews.Qattat.openDetailSheet) {
@@ -727,49 +784,130 @@ window.DarApp = (function () {
     }
   }
 
+  let activeNotifTab = 'mine'; // 'mine' | 'all' | 'mom_qatta'
+  let showNotifPrefsPanel = false;
+
+  function setNotifTab(tab) {
+    activeNotifTab = ['mine', 'all', 'mom_qatta'].includes(tab) ? tab : 'mine';
+    openNotificationsSheet();
+  }
+
+  function toggleNotifPrefsPanel() {
+    showNotifPrefsPanel = !showNotifPrefsPanel;
+    openNotificationsSheet();
+  }
+
+  function toggleNotifPref(key) {
+    const cur = DarState.getNotifPrefs();
+    DarState.saveNotifPrefs({ [key]: !cur[key] });
+    updateNavBadges();
+    openNotificationsSheet();
+  }
+
+  function markAllNotificationsRead() {
+    DarState.markNotifsSeen();
+    updateNavBadges();
+    DarUI.toast('تم تحديد جميع التنبيهات كمقروءة ✓');
+    openNotificationsSheet();
+  }
+
+  function onNotificationClick(id, tab, subTab, qattaCode) {
+    if (id) DarState.markNotifRead(id);
+    updateNavBadges();
+    DarUI.closeSheet();
+    navigateToActivity({ tab, subTab, qattaCode });
+  }
+
   function openNotificationsSheet() {
-    const feed = DarState.buildActivityFeed();
+    const prefs = DarState.getNotifPrefs();
     const seenAt = DarState.getNotifSeenAt();
+    const readSet = DarState.getReadNotifIds();
+    const allFeed = DarState.buildActivityFeed().filter(i => DarState.isNotifEnabledForItem(i, prefs));
+    const unreadCount = allFeed.filter(i => DarState.isNotifUnread(i, seenAt, readSet)).length;
+
+    const filtered = allFeed.filter(item => {
+      if (activeNotifTab === 'mine') return Boolean(item.personal);
+      if (activeNotifTab === 'mom_qatta') return item.category === 'mom_qatta';
+      return true;
+    });
+
     const supportsNotif = 'Notification' in window;
     const canAskNotif = supportsNotif && Notification.permission === 'default';
     const notifGranted = supportsNotif && Notification.permission === 'granted';
 
     DarUI.openSheet({
-      title: 'مركز التنبيهات والمستجدات',
-      subtitle: 'طلبات الوالدة، القطات الجديدة، الأخبار، والألعاب الجماعية',
+      title: 'مركز التنبيهات',
+      subtitle: unreadCount > 0 ? `لديك ${unreadCount} تنبيه غير مقروء` : 'كل تنبيهاتك مقروءة ✓',
       html: `
-        <div class="stack-md">
+        <div id="notifSheetLiveMarker" class="stack-md">
           ${canAskNotif ? `
-            <button class="btn btn-gold btn-block btn-sm" onclick="DarApp.enableBrowserNotifications()">
+            <button type="button" class="btn btn-gold btn-block btn-sm" onclick="DarApp.enableBrowserNotifications()">
               ${DarIcons.get('bell', 15)}
-              <span>تفعيل إشعارات الجوال الفورية (مثل التطبيقات)</span>
+              <span>تفعيل إشعارات الجوال الفورية</span>
             </button>
           ` : notifGranted ? `
-            <div class="hosp-row text-xs" style="background:var(--success-100);border-color:#A7F3D0;color:var(--success-700);">
+            <div class="hosp-row text-xs" style="background:var(--success-100);border-color:#A7F3D0;color:var(--success-700);padding:8px 12px;">
               <span class="font-bold">🔔 إشعارات الجوال الفورية مفعّلة ✓</span>
-              <button class="btn btn-soft btn-xs" onclick="DarApp.testAppNotification()">تجربة</button>
+              <button type="button" class="btn btn-soft btn-xs" onclick="DarApp.toggleNotifPrefsPanel()">⚙️ التحكم</button>
             </div>
           ` : `
-            <div class="card card-compact text-xs" style="background:#EFF6FF;border-color:#BFDBFE;color:var(--se-navy-900);line-height:1.6;">
-              📱 <strong>لإشعارات مثل التطبيقات على الآيفون:</strong> اضغط زر المشاركة (⬆️) في سفاري ثم <strong>«إضافة إلى الشاشة الرئيسية»</strong> وافتح دار سَرَّة منها.
+            <div class="hosp-row text-xs" style="background:#EFF6FF;border-color:#BFDBFE;color:var(--se-navy-900);padding:8px 12px;">
+              <span style="line-height:1.45;">📱 ثبّت التطبيق على الشاشة الرئيسية لتفعيل إشعارات الجوال</span>
+              <button type="button" class="btn btn-soft btn-xs" onclick="DarApp.toggleNotifPrefsPanel()">⚙️ التحكم</button>
             </div>
           `}
 
-          ${feed.length === 0
-            ? '<div class="card card-compact text-xs text-muted" style="text-align:center;">لا توجد مستجدات حالياً</div>'
+          ${showNotifPrefsPanel ? `
+            <div class="notif-prefs-box">
+              <div class="text-xs font-extrabold" style="color:var(--se-navy-900);">🎛️ اختر ما يصلك من تنبيهات (بدون إزعاج):</div>
+              <div class="notif-pref-row">
+                <span>💛 طلبات الوالدة والقطات والإيصالات</span>
+                <button type="button" class="notif-switch ${prefs.momQattat ? 'on' : 'off'}" onclick="DarApp.toggleNotifPref('momQattat')">${prefs.momQattat ? 'مفعّل ✓' : 'صامت'}</button>
+              </div>
+              <div class="notif-pref-row">
+                <span>💬 التعليقات والمنشن والأخبار</span>
+                <button type="button" class="notif-switch ${prefs.social ? 'on' : 'off'}" onclick="DarApp.toggleNotifPref('social')">${prefs.social ? 'مفعّل ✓' : 'صامت'}</button>
+              </div>
+              <div class="notif-pref-row">
+                <span>🏆 تحديات الصدارة والألعاب الجماعية</span>
+                <button type="button" class="notif-switch ${prefs.games ? 'on' : 'off'}" onclick="DarApp.toggleNotifPref('games')">${prefs.games ? 'مفعّل ✓' : 'صامت'}</button>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="notif-filter-tabs">
+            <button type="button" class="notif-filter-tab ${activeNotifTab === 'mine' ? 'active' : ''}" onclick="DarApp.setNotifTab('mine')">⭐ تخصّني</button>
+            <button type="button" class="notif-filter-tab ${activeNotifTab === 'mom_qatta' ? 'active' : ''}" onclick="DarApp.setNotifTab('mom_qatta')">💛 الوالدة والقطات</button>
+            <button type="button" class="notif-filter-tab ${activeNotifTab === 'all' ? 'active' : ''}" onclick="DarApp.setNotifTab('all')">الكل</button>
+          </div>
+
+          ${unreadCount > 0 ? `
+            <div class="row-between" style="margin-top:-4px;">
+              <span class="text-xs text-muted">${filtered.length} تنبيه</span>
+              <button type="button" class="btn btn-soft btn-xs" onclick="DarApp.markAllNotificationsRead()">✓ تحديد الكل كمقروء</button>
+            </div>
+          ` : ''}
+
+          ${filtered.length === 0
+            ? `<div class="card card-compact text-xs text-muted" style="text-align:center;padding:18px;">لا توجد تنبيهات في هذا القسم حالياً 🌿</div>`
             : `<div class="stack-sm">
-                 ${feed.slice(0, 18).map(item => {
-                   const isUnread = item.type !== 'game_top' && (!seenAt || item.ts > seenAt);
+                 ${filtered.slice(0, 22).map(item => {
+                   const isUnread = DarState.isNotifUnread(item, seenAt, readSet);
+                   const safeId = DarState.esc(item.id).replace(/'/g, '');
+                   const safeTab = DarState.esc(item.tab || 'home').replace(/'/g, '');
+                   const safeSub = DarState.esc(item.subTab || '').replace(/'/g, '');
+                   const safeQ = DarState.esc(item.qattaCode || '').replace(/'/g, '');
                    return `
-                     <button class="notif-item ${isUnread ? 'unread' : ''}" onclick="DarUI.closeSheet();DarApp.navigateToActivity({tab:'${DarState.esc(item.tab)}',subTab:'${DarState.esc(item.subTab || '')}',qattaCode:'${DarState.esc(item.qattaCode || '')}'})">
+                     <button type="button" class="notif-item ${isUnread ? 'unread' : ''}" onclick="DarApp.onNotificationClick('${safeId}','${safeTab}','${safeSub}','${safeQ}')">
                        <div class="notif-item-ico">${item.icon}</div>
                        <div style="flex:1;min-width:0;">
-                         <div class="row-between" style="margin-bottom:3px;">
-                           <span class="badge ${item.tone === 'urgent' ? 'badge-danger' : item.tone === 'success' ? 'badge-success' : 'badge-navy'}" style="font-size:10px;padding:2px 8px;">${DarState.esc(item.tag)}</span>
-                           <span class="text-xs text-muted">${DarState.formatRelativeAr(item.ts)}</span>
+                         <div class="row-between" style="margin-bottom:3px;gap:6px;">
+                           <span class="badge ${item.tone === 'urgent' ? 'badge-danger' : item.tone === 'success' ? 'badge-success' : item.tone === 'gold' ? 'badge-gold' : 'badge-navy'}" style="font-size:10px;padding:2px 8px;">${DarState.esc(item.tag)}</span>
+                           <span class="text-xs text-muted" style="white-space:nowrap;">${DarState.formatRelativeAr(item.ts)}</span>
                          </div>
-                         <div class="text-sm font-bold" style="color:var(--se-navy-900);line-height:1.45;">${DarState.esc(item.text)}</div>
+                         <div class="text-sm font-bold" style="color:var(--se-navy-900);line-height:1.45;overflow-wrap:anywhere;">${DarState.esc(item.text)}</div>
                        </div>
+                       ${isUnread ? '<span class="notif-unread-dot" aria-label="غير مقروء"></span>' : ''}
                      </button>
                    `;
                  }).join('')}
@@ -777,9 +915,6 @@ window.DarApp = (function () {
         </div>
       `
     });
-
-    DarState.markNotifsSeen();
-    updateNavBadges();
   }
 
   function renderLoadingSkeletons() {
@@ -854,6 +989,10 @@ window.DarApp = (function () {
       DarViews.Games.refreshVisiblePodium();
     }
     DarViews.Admin.render();
+    const sheet = document.getElementById('bottomSheetBackdrop');
+    if (sheet && sheet.classList.contains('open') && document.getElementById('notifSheetLiveMarker')) {
+      openNotificationsSheet();
+    }
   }
 
   function detectAndNotifyNewItems() {
@@ -949,11 +1088,68 @@ window.DarApp = (function () {
     realtimeDebounce = setTimeout(() => { refreshData(false); }, 200);
   }
 
-  function switchTab(tabName, darSubTab) {
+  const ROUTE_KEY = 'darLastRoute_v1';
+  const VALID_TABS = new Set(['home', 'mom', 'qattat', 'news', 'games', 'more']);
+
+  function syncRoute(tab, game = '', pushHistory = false) {
+    const cleanTab = VALID_TABS.has(tab) ? tab : 'home';
+    const cleanGame = cleanTab === 'games' ? String(game || 'hub') : '';
+    try {
+      sessionStorage.setItem(ROUTE_KEY, JSON.stringify({ tab: cleanTab, game: cleanGame }));
+    } catch (e) {}
+    const nextHash = cleanTab === 'games' && cleanGame && cleanGame !== 'hub'
+      ? `#games/${cleanGame}`
+      : `#${cleanTab}`;
+    try {
+      if (typeof history !== 'undefined' && history.pushState) {
+        if (pushHistory && window.location.hash !== nextHash) {
+          history.pushState({ tab: cleanTab, game: cleanGame }, '', nextHash);
+        } else {
+          history.replaceState({ tab: cleanTab, game: cleanGame }, '', nextHash);
+        }
+      }
+    } catch (e) {}
+  }
+
+  function restoreSavedRoute() {
+    let tab = 'home';
+    let game = 'hub';
+    try {
+      const h = String(window.location.hash || '').replace(/^#/, '');
+      if (h) {
+        const [ht, hg] = h.split('/');
+        if (VALID_TABS.has(ht)) {
+          tab = ht;
+          if (ht === 'games' && hg) game = hg;
+        }
+      } else {
+        const raw = sessionStorage.getItem(ROUTE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && VALID_TABS.has(parsed.tab)) {
+            tab = parsed.tab;
+            if (tab === 'games' && parsed.game) game = parsed.game;
+          }
+        }
+      }
+    } catch (e) {}
+
+    if (tab !== 'home') {
+      switchTab(tab, undefined, { skipHistory: true, noScroll: true });
+    } else {
+      syncRoute('home', '', false);
+    }
+    if (tab === 'games' && game && game !== 'hub' && DarViews.Games && DarViews.Games.openGame) {
+      DarViews.Games.openGame(game, { skipHistory: true, noScroll: true });
+    }
+  }
+
+  function switchTab(tabName, darSubTab, opts = {}) {
     let resolved = tabName;
     if (tabName === 'dar') {
       resolved = darSubTab === 'memories' ? 'news' : 'mom';
     }
+    if (!VALID_TABS.has(resolved)) resolved = 'home';
     const prevTab = DarState.state.activeTab;
     const alreadyOnGames = prevTab === 'games' && resolved === 'games';
     if (prevTab === 'games' && resolved !== 'games' && DarViews.Games && DarViews.Games.clearTimers) {
@@ -968,15 +1164,50 @@ window.DarApp = (function () {
       btn.classList.toggle('active', btn.getAttribute('data-tab') === resolved);
     });
     if (alreadyOnGames && DarViews.Games && DarViews.Games.getActiveGame && DarViews.Games.getActiveGame() !== 'hub') {
-      DarViews.Games.openGame('hub');
+      DarViews.Games.openGame('hub', { skipHistory: Boolean(opts.skipHistory) });
     } else if (resolved === 'games' && prevTab !== 'games' && DarViews.Games) {
       DarViews.Games.render();
     }
+    const curGame = resolved === 'games' && DarViews.Games && DarViews.Games.getActiveGame ? DarViews.Games.getActiveGame() : '';
+    syncRoute(resolved, curGame, !opts.skipHistory && prevTab !== resolved);
     DarAPI.updatePresenceTab(resolved);
     if (window.DarAssist && DarAssist.broadcastMomState) DarAssist.broadcastMomState();
     checkAppUpdate(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!opts.noScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  // Native mobile Back button / swipe-back support (closes sheet or steps back inside app instead of exiting!)
+  window.addEventListener('popstate', ev => {
+    if (!DarState.state.currentUser) return;
+    const sheet = document.getElementById('bottomSheetBackdrop');
+    if (sheet && sheet.classList.contains('open')) {
+      DarUI.closeSheet();
+      return;
+    }
+    const st = ev && ev.state ? ev.state : null;
+    if (st && VALID_TABS.has(st.tab)) {
+      if (st.tab === 'games') {
+        if (DarState.state.activeTab !== 'games') switchTab('games', undefined, { skipHistory: true });
+        if (DarViews.Games && DarViews.Games.openGame) {
+          DarViews.Games.openGame(st.game || 'hub', { skipHistory: true });
+        }
+      } else {
+        switchTab(st.tab, undefined, { skipHistory: true });
+      }
+      return;
+    }
+    // Fallback smart step-back if state wasn't populated
+    if (DarState.state.activeTab === 'games' && DarViews.Games && DarViews.Games.getBackTarget) {
+      const parent = DarViews.Games.getBackTarget();
+      if (parent) {
+        DarViews.Games.openGame(parent, { skipHistory: true });
+        return;
+      }
+    }
+    if (DarState.state.activeTab !== 'home') {
+      switchTab('home', undefined, { skipHistory: true });
+    }
+  });
 
   function logout() {
     flushEngagement(0);
@@ -987,6 +1218,7 @@ window.DarApp = (function () {
     if (updateCheckInterval) { clearInterval(updateCheckInterval); updateCheckInterval = null; }
     DarAPI.unsubscribeRealtime();
     DarState.saveSession(null);
+    try { sessionStorage.removeItem(ROUTE_KEY); } catch (e) {}
     document.body.classList.remove('mom-mode', 'mom-xl');
     document.getElementById('appView').classList.add('hidden');
     document.getElementById('authView').classList.remove('hidden');
@@ -1066,10 +1298,16 @@ window.DarApp = (function () {
     togglePinVisibility,
     handleAuthSubmit,
     switchTab,
+    syncRoute,
     refreshData,
     debouncedRealtimeRefresh,
     renderAll,
     openNotificationsSheet,
+    setNotifTab,
+    toggleNotifPrefsPanel,
+    toggleNotifPref,
+    markAllNotificationsRead,
+    onNotificationClick,
     openOnlineSheet,
     toggleMomFontScale,
     getTabLabelAr,
@@ -1083,7 +1321,6 @@ window.DarApp = (function () {
     checkAppUpdate,
     applyAppUpdate,
     onSheetClosed,
-    testAppNotification,
     navigateToActivity,
     showLiveAlert,
     logout

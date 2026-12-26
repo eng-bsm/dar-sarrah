@@ -1719,15 +1719,15 @@
 .online-header-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 36px;
-  padding: 0 11px;
+  gap: 4px;
+  height: 34px;
+  padding: 0 9px;
   border-radius: 999px;
   border: 1.5px solid #86EFAC;
   background: #ECFDF5;
   color: #065F46;
-  font-weight: 700;
-  font-size: 12.5px;
+  font-weight: 800;
+  font-size: 12px;
   cursor: pointer;
   flex-shrink: 0;
   transition: transform 140ms ease, background 140ms ease;
@@ -2254,19 +2254,26 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
 .bsm-header-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 36px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: none;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 255, 134, 0.45);
   background: linear-gradient(135deg, var(--se-navy-900), var(--se-blue-600));
   color: #FFFFFF;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
   box-shadow: 0 6px 14px -8px rgba(0, 31, 94, 0.55);
   transition: transform 140ms ease;
+}
+
+.header-compact-btn {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 11px !important;
 }
 
 .bsm-header-pill:active {
@@ -3581,3 +3588,165 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   white-space: nowrap;
   line-height: 1.35;
 }
+
+/* ================= Sticky Prominent Back Bar (Games & Subviews — v35) ================= */
+.games-sticky-backbar {
+  position: sticky;
+  top: calc(var(--header-h) + 6px);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1.5px solid #CBD5E1;
+  box-shadow: 0 8px 20px -14px rgba(0, 31, 94, 0.42);
+}
+
+.games-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 11px;
+  background: var(--se-navy-900);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 800;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px -6px rgba(0, 31, 94, 0.55);
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.games-back-btn:active {
+  transform: scale(0.96);
+}
+
+/* ================= Smart Notifications Center (v35) ================= */
+.notif-filter-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  background: var(--bg-subtle);
+  padding: 4px;
+  border-radius: 13px;
+  border: 1px solid var(--border-subtle);
+}
+
+.notif-filter-tab {
+  padding: 7px 6px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-500);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.notif-filter-tab.active {
+  background: var(--se-navy-900);
+  color: #FFFFFF;
+  box-shadow: 0 4px 10px -6px rgba(0, 31, 94, 0.5);
+}
+
+.notif-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--se-blue-500);
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+
+.notif-prefs-box {
+  background: #F8FAFC;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notif-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--se-navy-900);
+  font-weight: 600;
+}
+
+.notif-switch {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.notif-switch.on {
+  background: var(--success-100);
+  border-color: #6EE7B7;
+  color: var(--success-700);
+}
+
+.notif-switch.off {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+  color: #64748B;
+}
+
+/* ================= Mobile Clarity & Anti-Overflow Polish (v35) ================= */
+.calm-focus-head {
+  flex-wrap: wrap;
+}
+
+.card h2, .card h3, .card h4, .card p {
+  overflow-wrap: anywhere;
+}
+
+.conn-word {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+@media (max-width: 400px) {
+  .app-main {
+    padding: 13px 12px 22px;
+  }
+  .hero-compact-amount {
+    font-size: 20px;
+  }
+  .game-cover {
+    padding: 13px 11px;
+  }
+  .game-cover h3 {
+    font-size: 14.5px !important;
+  }
+  .portal-title {
+    font-size: 17px;
+  }
+  .games-back-btn {
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+  .section-title {
+    font-size: 15px;
+  }
+}
+
