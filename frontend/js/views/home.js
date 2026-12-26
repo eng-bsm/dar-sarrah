@@ -59,7 +59,7 @@ window.DarViews.Home = (function () {
           ${list.map(u => `
             <button class="online-chip mom-big-chip ${u.isMom ? 'is-mom' : ''}" onclick="DarApp.openOnlineSheet()">
               <span class="online-dot sm"></span>
-              <span>${u.isMom ? '👑 ' : ''}${DarState.esc(u.name)}</span>
+              <span>${u.isMom ? '👑 ' : ''}${DarState.esc(DarState.displayName(u.name))}</span>
             </button>
           `).join('')}
         </div>
@@ -79,7 +79,7 @@ window.DarViews.Home = (function () {
         ${list.map(u => `
           <button class="online-chip ${u.isMom ? 'is-mom' : ''}" onclick="DarApp.openOnlineSheet()">
             <span class="online-dot sm"></span>
-            <span>${u.isMom ? '👑 ' : ''}${DarState.esc(u.name)}${u.name === me ? ' (أنت)' : ''}</span>
+            <span>${u.isMom ? '👑 ' : ''}${DarState.esc(DarState.displayName(u.name))}${u.name === me ? ' (أنت)' : ''}</span>
           </button>
         `).join('')}
       </div>
@@ -390,14 +390,14 @@ window.DarViews.Home = (function () {
                       </div>
                       <div class="text-xs text-muted" style="margin-top:2px;">
                         ${r.claimedByName && !r.hasQatta
-                          ? `${rem ? '⏱ ' + rem + ' • ' : ''}بواسطة ${DarState.esc(r.createdByName)}${r.comments && r.comments.length ? ` • 💬 ${r.comments.length}` : ''}`
-                          : `بواسطة ${DarState.esc(r.createdByName)} • المهلة ${DarState.formatDurationLabelAr(r.durationHours)}`}
+                          ? `${rem ? '⏱ ' + rem + ' • ' : ''}بواسطة ${DarState.esc(DarState.displayName(r.createdByName))}${r.comments && r.comments.length ? ` • 💬 ${r.comments.length}` : ''}`
+                          : `بواسطة ${DarState.esc(DarState.displayName(r.createdByName))} • المهلة ${DarState.formatDurationLabelAr(r.durationHours)}`}
                       </div>
                     </div>
                     ${r.hasQatta
                       ? `<span class="badge badge-gold" style="flex-shrink:0;">تم فتح قطة ✓</span>`
                       : r.claimedByName
-                        ? `<span class="badge badge-success" style="flex-shrink:0;">تكفّل بها ${DarState.esc(r.claimedByName)}</span>`
+                        ? `<span class="badge badge-success" style="flex-shrink:0;">تكفّل بها ${DarState.esc(DarState.displayName(r.claimedByName))}</span>`
                         : `<span class="badge badge-navy" style="flex-shrink:0;">من سبق لبق</span>`}
                   </div>
 
@@ -450,7 +450,7 @@ window.DarViews.Home = (function () {
         <button class="calm-news-strip" onclick="DarApp.switchTab('news')">
           <span style="font-size:18px;flex-shrink:0;">${latestNews.kind === 'مولود' ? '🍼' : latestNews.kind === 'ذكرى زواج' ? '💍' : latestNews.kind === 'تخرج' ? '🎓' : '📰'}</span>
           <div style="flex:1;min-width:0;text-align:right;">
-            <div class="text-xs text-muted">آخر خبر في الدار • ${DarState.esc(latestNews.authorName)}</div>
+            <div class="text-xs text-muted">آخر خبر في الدار • ${DarState.esc(DarState.displayName(latestNews.authorName))}</div>
             <div class="text-sm font-bold" style="color:var(--se-navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(latestNews.title)}</div>
           </div>
           <span class="text-xs font-bold" style="color:var(--se-blue-600);flex-shrink:0;">الأخبار ←</span>

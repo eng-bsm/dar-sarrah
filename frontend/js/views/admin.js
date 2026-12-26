@@ -62,21 +62,42 @@ window.DarViews.Admin = (function () {
     const badges = DarState.getMemberBadges(user.name);
     const myPays = (DarState.state.data.payments || []).filter(p => p.memberName === user.name && p.status === 'معتمد');
     const myTotal = myPays.reduce((s, p) => s + DarState.num(p.amount), 0);
+    const myProfile = DarState.getMemberProfile(user.name);
+    const myShownName = DarState.displayName(user.name);
 
     const profileCard = `
       <section class="card stack-md">
         <div class="row-between">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <div style="width:52px;height:52px;border-radius:18px;background:var(--navy-900);color:var(--gold-400);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;">
-              ${DarState.esc(user.name.slice(0, 1))}
+          <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+            <div style="width:52px;height:52px;border-radius:18px;background:var(--navy-900);color:var(--gold-400);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;flex-shrink:0;">
+              ${DarState.esc(myShownName.slice(0, 1))}
             </div>
-            <div>
-              <h2 style="margin:0;font-size:17px;font-weight:800;">${DarState.esc(user.name)}</h2>
-              <p class="text-xs text-muted" style="margin:2px 0 0;">${DarState.esc(user.role)} • ${DarState.esc(user.category || 'أساسي')}</p>
+            <div style="min-width:0;flex:1;">
+              <h2 style="margin:0;font-size:17px;font-weight:800;">${DarState.esc(myShownName)}</h2>
+              <p class="text-xs text-muted" style="margin:2px 0 0;">
+                ${DarState.esc(user.role)} • ${DarState.esc(user.category || 'أساسي')}
+                ${myProfile.displayName && myProfile.displayName !== user.name ? ` • الدخول: ${DarState.esc(user.name)}` : ''}
+              </p>
+              <div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                <span class="badge ${myProfile.gender === 'female' ? 'badge-royal' : myProfile.gender === 'male' ? 'badge-navy' : 'badge-warning'}" style="font-size:10.5px;padding:2px 8px;">
+                  ${DarState.esc(DarState.getMajlisLabel(myProfile.gender))}
+                </span>
+                ${!myProfile.gender ? `<button type="button" class="btn btn-gold btn-xs" onclick="DarApp.maybePromptProfileCompletion()">اختر مجلسك الآن</button>` : ''}
+              </div>
             </div>
           </div>
-          <button class="btn btn-danger-soft btn-xs" onclick="DarApp.logout()">${DarIcons.get('logout', 14)} خروج</button>
+          <button class="btn btn-danger-soft btn-xs" style="flex-shrink:0;" onclick="DarApp.logout()">${DarIcons.get('logout', 14)} خروج</button>
         </div>
+
+        ${myProfile.pendingName ? `
+          <div class="card card-compact text-xs" style="background:#FFFBEB;border-color:#F59E0B;color:#92400E;line-height:1.55;">
+            ⏳ <strong>طلب تعديل اسمك قيد المراجعة:</strong> طلبت تغييره إلى «<strong>${DarState.esc(myProfile.pendingName)}</strong>» — سيتفعل فور اعتماد بسّام ✓
+          </div>
+        ` : `
+          <button type="button" class="btn btn-soft btn-sm btn-block" onclick="DarViews.Admin.openRequestNameChangeSheet()">
+            ✏️ طلب تعديل الاسم الظاهر للعائلة
+          </button>
+        `}
 
         ${badges.length ? `
           <div class="avatar-chip-grid">
@@ -94,7 +115,7 @@ window.DarViews.Admin = (function () {
         </div>
         <p class="text-xs text-muted" style="margin:0;">إجمالي مشاركاتك المعتمدة في 2026: <strong style="color:var(--navy-900);">${DarState.formatMoney(myTotal)} ريال</strong> (${myPays.length} دفعة)</p>
         <div class="row-between" style="padding-top:8px;border-top:1px solid var(--border-subtle);gap:6px;flex-wrap:wrap;">
-          <span class="text-xs text-muted">الإصدار: <strong>${DarState.esc((window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION_LABEL) || 'v20')}</strong></span>
+          <span class="text-xs text-muted">الإصدار: <strong>${DarState.esc((window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION_LABEL) || 'v36')}</strong></span>
           <div style="display:flex;gap:6px;">
             <button class="btn btn-soft btn-xs" onclick="DarApp.checkAppUpdate(true)">🔄 تحقق من التحديث</button>
             <button class="btn btn-soft btn-xs" onclick="DarApp.openIosNotifGuideSheet()">📲 تثبيت التطبيق</button>
@@ -109,6 +130,7 @@ window.DarViews.Admin = (function () {
     }
 
     const pending = (DarState.state.data.payments || []).filter(p => p.status === 'قيد المراجعة');
+    const pendingNameReqs = DarState.getPendingNameRequests();
     const members = DarState.state.data.members || [];
     const coord = DarState.getCoordinatorName();
     const supaCfg = DarState.getSupabaseConfig();
@@ -124,8 +146,39 @@ window.DarViews.Admin = (function () {
     const engWebOnlyCount = engRows.length - engAppCount;
     const platIcon = p => p === 'ios' ? '🍎' : p === 'android' ? '🤖' : '💻';
 
+    const maleCount = members.filter(m => DarState.getMemberGender(m.name) === 'male').length;
+    const femaleCount = members.filter(m => DarState.getMemberGender(m.name) === 'female').length;
+    const unsetGenderCount = members.length - maleCount - femaleCount;
+
     el.innerHTML = `
       ${profileCard}
+
+      ${pendingNameReqs.length ? `
+        <!-- 0.2 طلبات تعديل أسماء الأعضاء (بانتظار اعتماد الأدمن) -->
+        <section class="card stack-sm" style="background:linear-gradient(135deg,#FFFBEB 0%,#FFFFFF 100%);border:1.5px solid #F59E0B;">
+          <div class="row-between">
+            <h3 class="section-title">🪪 طلبات تعديل الأسماء</h3>
+            <span class="badge badge-danger">${pendingNameReqs.length} بانتظارك</span>
+          </div>
+          <div class="stack-sm">
+            ${pendingNameReqs.map(req => {
+              const safeRaw = DarState.esc(req.rawName).replace(/'/g, "\\'");
+              return `
+                <div class="hosp-row" style="flex-wrap:wrap;gap:8px;background:#FFFFFF;">
+                  <div style="min-width:0;flex:1;">
+                    <div class="text-xs text-muted">الاسم الحالي: <strong>${DarState.esc(req.currentDisplay)}</strong></div>
+                    <div class="text-sm font-extrabold" style="color:var(--se-navy-900);margin-top:2px;">الاسم المطلوب: «${DarState.esc(req.pendingName)}»</div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0;">
+                    <button type="button" class="btn btn-success btn-xs" onclick="DarViews.Admin.reviewNameRequest('${safeRaw}', true)">✓ اعتماد</button>
+                    <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.Admin.reviewNameRequest('${safeRaw}', false)">✕ رفض</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      ` : ''}
 
       <!-- 0.5 مساعدة الوالدة الحية (مؤشر حي + صوت مباشر داخل المنصة) -->
       <section class="card stack-sm" style="background:linear-gradient(135deg,#ECFDF5 0%,#FFFFFF 100%);border-color:#6EE7B7;">
@@ -152,7 +205,7 @@ window.DarViews.Admin = (function () {
           : pending.map(p => `
               <div class="hosp-row" style="flex-wrap:wrap;">
                 <div>
-                  <div class="font-bold text-sm">${DarState.esc(p.memberName)} • ${DarState.formatMoney(p.amount)} ر.س</div>
+                  <div class="font-bold text-sm">${DarState.esc(DarState.displayName(p.memberName))} • ${DarState.formatMoney(p.amount)} ر.س</div>
                   <div class="text-xs text-muted">قطة: ${DarState.esc(p.qattaCode)} • ${DarState.esc(p.channel)}</div>
                   ${p.receiptUrl ? `<a href="${DarState.esc(p.receiptUrl)}" target="_blank" rel="noopener" class="text-xs font-bold" style="color:var(--gold-600);text-decoration:underline;">عرض صورة الإيصال</a>` : ''}
                 </div>
@@ -339,20 +392,37 @@ window.DarViews.Admin = (function () {
         <button class="btn btn-primary btn-block" onclick="DarViews.Admin.saveSettings()">حفظ جميع الإعدادات ✓</button>
       </section>
 
-      <!-- 3. إدارة الأعضاء -->
+      <!-- 3. إدارة الأعضاء والأسماء والمجالس -->
       <section class="card stack-sm">
-        <h3 class="section-title">${DarIcons.get('users', 18)} أعضاء دار سَرَّة (${members.length})</h3>
+        <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+          <h3 class="section-title">${DarIcons.get('users', 18)} أعضاء دار سَرَّة (${members.length})</h3>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <span class="badge badge-navy" style="font-size:10.5px;">👨 ${maleCount}</span>
+            <span class="badge badge-royal" style="font-size:10.5px;">👩 ${femaleCount}</span>
+            ${unsetGenderCount > 0 ? `<span class="badge badge-warning" style="font-size:10.5px;">⏳ ${unsetGenderCount}</span>` : ''}
+          </div>
+        </div>
         <div class="stack-sm">
           ${members.map(m => {
             const isMomRow = DarState.isMomAccount(m);
+            const prof = DarState.getMemberProfile(m.name);
+            const shown = DarState.displayName(m.name);
+            const hasCustomName = Boolean(prof.displayName && prof.displayName !== m.name);
             return `
-              <div class="hosp-row" ${isMomRow ? 'style="background:#FFFBEB;border-color:#F59E0B;"' : ''}>
-                <div>
-                  <div class="font-bold text-sm">${DarState.esc(m.name)} <span class="badge ${isMomRow ? 'badge-royal' : m.category === 'أساسي' ? 'badge-gold' : 'badge-navy'}" style="font-size:10px;">${isMomRow ? '👑 سيدة الدار' : DarState.esc(m.category)}</span></div>
-                  <div class="text-xs text-muted">${isMomRow ? 'صاحبة الدار • الآمر والناهي' : DarState.esc(m.role)}${m.phone ? ' • ' + DarState.esc(m.phone) : ''}</div>
+              <div class="hosp-row" style="gap:8px;${isMomRow ? 'background:#FFFBEB;border-color:#F59E0B;' : ''}">
+                <div style="min-width:0;flex:1;">
+                  <div class="font-bold text-sm" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                    <span>${DarState.esc(shown)}</span>
+                    <span class="badge ${isMomRow ? 'badge-royal' : m.category === 'أساسي' ? 'badge-gold' : 'badge-navy'}" style="font-size:10px;padding:2px 7px;">${isMomRow ? '👑 سيدة الدار' : DarState.esc(m.category)}</span>
+                    <span class="badge ${prof.gender === 'female' ? 'badge-royal' : prof.gender === 'male' ? 'badge-navy' : 'badge-warning'}" style="font-size:10px;padding:2px 7px;">${DarState.esc(DarState.getMajlisLabel(prof.gender, true))}</span>
+                  </div>
+                  <div class="text-xs text-muted" style="margin-top:2px;">
+                    ${isMomRow ? 'صاحبة الدار • الآمر والناهي' : DarState.esc(m.role)}${hasCustomName ? ` • الأصلي: ${DarState.esc(m.name)}` : ''}${m.phone ? ' • ' + DarState.esc(m.phone) : ''}
+                    ${prof.pendingName ? ` • <strong style="color:#B45309;">طلب اسم: ${DarState.esc(prof.pendingName)}</strong>` : ''}
+                  </div>
                 </div>
                 ${DarAPI.isSupabase()
-                  ? `<button class="btn btn-soft btn-xs" onclick="DarViews.Admin.openEditMemberSheet(${m.id})">تعديل</button>`
+                  ? `<button class="btn btn-soft btn-xs" style="flex-shrink:0;" onclick="DarViews.Admin.openEditMemberSheet(${m.id})">تعديل</button>`
                   : `<span class="text-xs text-muted">${DarState.esc(m.category)}</span>`}
               </div>
             `;
@@ -383,6 +453,59 @@ window.DarViews.Admin = (function () {
         </div>
       </section>
     `;
+  }
+
+  function openRequestNameChangeSheet() {
+    const user = DarState.state.currentUser;
+    if (!user) return;
+    const curShown = DarState.displayName(user.name);
+    DarUI.openSheet({
+      title: '✏️ طلب تعديل الاسم الظاهر',
+      subtitle: 'يُرسل طلبك لبسّام للاعتماد بدون ما تضيع نقاطك أو قطاتك',
+      html: `
+        <form onsubmit="DarViews.Admin.submitNameChangeRequest(event)" class="stack-md">
+          <div class="card card-compact text-xs" style="background:var(--bg-subtle);line-height:1.6;">
+            اسمك الظاهر حالياً: <strong>${DarState.esc(curShown)}</strong><br/>
+            اكتب اسمك الحقيقي الواضح بحروف عربية أو إنجليزية بدون رموز أو إيموجي.
+          </div>
+          <div class="field">
+            <label class="field-label" for="reqNewNameInput">الاسم الجديد المقترح</label>
+            <input id="reqNewNameInput" class="input" required maxlength="24" placeholder="مثال: ود أو أبو خالد" />
+          </div>
+          <button type="submit" id="reqNewNameBtn" class="btn btn-primary btn-block">إرسال الطلب للاعتماد ✓</button>
+        </form>
+      `
+    });
+  }
+
+  async function submitNameChangeRequest(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const val = (document.getElementById('reqNewNameInput')?.value || '').trim();
+    const btn = document.getElementById('reqNewNameBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await DarAPI.requestNameChange(val);
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast(`تم إرسال طلب تغيير اسمك إلى «${res.pendingName}» لبسّام للاعتماد ✓`);
+      render();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر إرسال الطلب');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function reviewNameRequest(rawName, approve) {
+    if (!DarState.isAdmin()) return;
+    try {
+      const res = await DarAPI.adminReviewNameRequest(rawName, approve);
+      DarUI.playSound(approve ? 'correct' : 'point');
+      DarUI.toast(approve ? `تم اعتماد الاسم الجديد «${res.approvedName}» بنجاح ✓` : 'تم رفض طلب تغيير الاسم');
+      DarApp.renderAll();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر تنفيذ الإجراء');
+    }
   }
 
   async function uploadBsmAvatar(e) {
@@ -430,39 +553,63 @@ window.DarViews.Admin = (function () {
   function openEditMemberSheet(memberId) {
     const m = (DarState.state.data.members || []).find(x => String(x.id) === String(memberId));
     if (!m) return;
+    const prof = DarState.getMemberProfile(m.name);
     DarUI.openSheet({
-      title: `تعديل بيانات ${m.name}`,
+      title: `تعديل ملف ${DarState.displayName(m.name)}`,
+      subtitle: `اسم الدخول الأصلي: ${m.name}`,
       html: `
         <div class="stack-md">
           <div class="field">
-            <label class="field-label">الفئة</label>
-            <select id="em_cat" class="select">
-              <option value="أساسي" ${m.category === 'أساسي' ? 'selected' : ''}>أساسي</option>
-              <option value="مشارك" ${m.category === 'مشارك' ? 'selected' : ''}>مشارك</option>
-            </select>
+            <label class="field-label">الاسم الظاهر في دار سَرَّة (اعتماد مباشر)</label>
+            <input id="em_display" class="input" maxlength="24" value="${DarState.esc(prof.displayName || m.name)}" placeholder="اسم واضح بدون رموز" />
+            <span class="text-xs text-muted">يظهر في كل المنصة ويمكنه الدخول به بدون ما تضيع نقاطه.</span>
           </div>
           <div class="field">
-            <label class="field-label">رقم الجوال</label>
-            <input id="em_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(m.phone || '')}" placeholder="05xxxxxxxx" />
+            <label class="field-label">المجلس (الجنس)</label>
+            <select id="em_gender" class="select">
+              <option value="" ${!prof.gender ? 'selected' : ''}>⏳ غير محدد بعد (سيُسأل العضو)</option>
+              <option value="male" ${prof.gender === 'male' ? 'selected' : ''}>👨 مجلس الرجال (ذكر)</option>
+              <option value="female" ${prof.gender === 'female' ? 'selected' : ''}>👩 مجلس البنات والسيدات (أنثى)</option>
+            </select>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label">الفئة</label>
+              <select id="em_cat" class="select">
+                <option value="أساسي" ${m.category === 'أساسي' ? 'selected' : ''}>أساسي</option>
+                <option value="مشارك" ${m.category === 'مشارك' ? 'selected' : ''}>مشارك</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label">رقم الجوال</label>
+              <input id="em_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(m.phone || '')}" placeholder="05xxxxxxxx" />
+            </div>
           </div>
           <div class="field">
             <label class="field-label">تغيير الرمز السري (اختياري — 4 أرقام)</label>
             <input id="em_pin" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="اتركه فارغاً للإبقاء على الحالي" />
           </div>
-          <button class="btn btn-primary btn-block" onclick="DarViews.Admin.saveMemberEdit(${m.id})">حفظ التعديلات</button>
+          <button class="btn btn-primary btn-block" onclick="DarViews.Admin.saveMemberEdit(${m.id})">حفظ التعديلات ✓</button>
         </div>
       `
     });
   }
 
   async function saveMemberEdit(memberId) {
+    const m = (DarState.state.data.members || []).find(x => String(x.id) === String(memberId));
+    const displayName = (document.getElementById('em_display')?.value || '').trim();
+    const gender = document.getElementById('em_gender')?.value || '';
     const category = document.getElementById('em_cat').value;
     const phone = document.getElementById('em_phone').value.trim();
     const newPin = document.getElementById('em_pin').value.trim();
     try {
+      if (m) {
+        await DarAPI.adminUpdateMemberProfile(m.name, { displayName, gender });
+      }
       await DarAPI.updateMember(memberId, { category, phone });
       if (newPin) await DarAPI.resetMemberPin(memberId, newPin);
       DarUI.closeSheet();
+      DarUI.playSound('correct');
       DarUI.toast('تم تحديث بيانات العضو ✓');
       await DarApp.refreshData(false);
     } catch (err) {
@@ -696,6 +843,9 @@ window.DarViews.Admin = (function () {
     saveSettings,
     openEditMemberSheet,
     saveMemberEdit,
+    openRequestNameChangeSheet,
+    submitNameChangeRequest,
+    reviewNameRequest,
     connectSupabase,
     exportCsv,
     openWrappedSheet,

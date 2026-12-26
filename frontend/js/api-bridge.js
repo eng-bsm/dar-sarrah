@@ -131,7 +131,26 @@ window.DarAPI = (function () {
   async function login(name, pin) {
     initEngine();
     if (isSupabase()) {
-      const { data, error } = await sbClient.rpc('dar_login', { p_name: name, p_pin: pin });
+      let loginName = String(name || '').trim();
+      // Allow signing in with either original name OR approved display name!
+      try {
+        const { data: profRow } = await sbClient
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'ملفات_الأعضاء')
+          .maybeSingle();
+        if (profRow && profRow.value) {
+          const map = JSON.parse(profRow.value) || {};
+          const lower = loginName.toLowerCase();
+          const matchedRaw = Object.keys(map).find(raw => {
+            const dn = map[raw] && map[raw].displayName ? String(map[raw].displayName).trim() : '';
+            return dn && dn.toLowerCase() === lower;
+          });
+          if (matchedRaw) loginName = matchedRaw;
+        }
+      } catch (e) {}
+
+      const { data, error } = await sbClient.rpc('dar_login', { p_name: loginName, p_pin: pin });
       if (error) throw new Error(error.message);
       if (!data || !data.ok) throw new Error((data && data.error) || 'الاسم أو الرمز السري غير صحيح');
       return { member: data.member, token: '' };
@@ -1548,6 +1567,159 @@ window.DarAPI = (function () {
     throw new Error('إعادة تعيين الرمز السري تتفعل فور ربط Supabase');
   }
 
+  // ================= Member Profiles (Approved Display Names + Locked Gender/Majlis) =================
+  async function mutateMemberProfiles(mutatorFn) {
+    let map = DarState.getMemberProfilesMap();
+    if (isSupabase()) {
+      try {
+        const { data } = await sbClient
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'ملفات_الأعضاء')
+          .maybeSingle();
+        if (data && data.value) {
+          const remote = JSON.parse(data.value);
+          if (remote && typeof remote === 'object' && !Array.isArray(remote)) map = remote;
+        }
+      } catch (e) {}
+    }
+    const nextMap = mutatorFn(Object.assign({}, map));
+    if (!nextMap) return map;
+    const serialized = JSON.stringify(nextMap);
+    DarState.state.data.settings['ملفات_الأعضاء'] = serialized;
+    if (isSupabase()) {
+      const { error } = await sbClient
+        .from('app_settings')
+        .upsert({ key: 'ملفات_الأعضاء', value: serialized }, { onConflict: 'key' });
+      if (error) throw new Error(error.message);
+    } else {
+      await saveSettings({ 'ملفات_الأعضاء': serialized });
+    }
+    try { DarState.saveCache(); } catch (e) {}
+    return nextMap;
+  }
+
+  function isNameTakenByAnother(cleanName, myRawName, profilesMap) {
+    const lower = cleanName.toLowerCase();
+    const members = DarState.state.data.members || [];
+    for (const m of members) {
+      if (m.name === myRawName) continue;
+      if (String(m.name || '').trim().toLowerCase() === lower) return true;
+      const p = profilesMap[m.name];
+      if (p && p.displayName && String(p.displayName).trim().toLowerCase() === lower) return true;
+    }
+    return false;
+  }
+
+  async function saveMyGenderOnce(gender, optionalSuggestedName = '', targetRawName = '') {
+    const rawName = String(targetRawName || (DarState.state.currentUser && DarState.state.currentUser.name) || '').trim();
+    if (!rawName) throw new Error('يرجى تسجيل الدخول أولاً');
+    if (gender !== 'male' && gender !== 'female') throw new Error('يرجى اختيار مجلسك أولاً');
+
+    const cleanNewName = String(optionalSuggestedName || '').trim().replace(/\s+/g, ' ');
+    if (cleanNewName && !DarState.isCleanMemberName(cleanNewName)) {
+      throw new Error('اكتب اسمك الحقيقي بحروف واضحة بدون رموز أو إيموجي (من حرفين إلى 24 حرفاً)');
+    }
+
+    await mutateMemberProfiles(map => {
+      const prev = Object.assign({}, map[rawName] || {});
+      // Once locked, only Admin can change gender!
+      const finalGender = prev.gender || gender;
+      const next = Object.assign({}, prev, { gender: finalGender });
+      if (cleanNewName && cleanNewName !== (prev.displayName || rawName)) {
+        if (isNameTakenByAnother(cleanNewName, rawName, map)) {
+          throw new Error('هذا الاسم مستخدم بالفعل لعضو آخر — أضف اسم الأب أو اللقب للتمييز');
+        }
+        next.pendingName = cleanNewName;
+        next.pendingAt = new Date().toISOString();
+      }
+      map[rawName] = next;
+      return map;
+    });
+    return { ok: true, pendingName: cleanNewName };
+  }
+
+  async function requestNameChange(newName) {
+    const rawName = String((DarState.state.currentUser && DarState.state.currentUser.name) || '').trim();
+    if (!rawName) throw new Error('يرجى تسجيل الدخول أولاً');
+    const clean = String(newName || '').trim().replace(/\s+/g, ' ');
+    if (!DarState.isCleanMemberName(clean)) {
+      throw new Error('اكتب اسمك الحقيقي بحروف واضحة بدون رموز أو إيموجي (من حرفين إلى 24 حرفاً)');
+    }
+
+    await mutateMemberProfiles(map => {
+      const prev = Object.assign({}, map[rawName] || {});
+      if (clean === (prev.displayName || rawName)) {
+        throw new Error('هذا هو اسمك الظاهر حالياً بالفعل');
+      }
+      if (isNameTakenByAnother(clean, rawName, map)) {
+        throw new Error('هذا الاسم مستخدم بالفعل لعضو آخر — أضف اسم الأب أو اللقب للتمييز');
+      }
+      map[rawName] = Object.assign({}, prev, {
+        pendingName: clean,
+        pendingAt: new Date().toISOString()
+      });
+      return map;
+    });
+    return { ok: true, pendingName: clean };
+  }
+
+  async function adminReviewNameRequest(rawName, approve, customDisplayName = '') {
+    if (!DarState.isAdmin()) throw new Error('اعتماد الأسماء مخصص للأدمن فقط');
+    const key = String(rawName || '').trim();
+    if (!key) throw new Error('اسم العضو غير محدد');
+
+    let approvedName = '';
+    await mutateMemberProfiles(map => {
+      const prev = Object.assign({}, map[key] || {});
+      const targetName = String(customDisplayName || prev.pendingName || '').trim().replace(/\s+/g, ' ');
+      if (approve) {
+        if (!DarState.isCleanMemberName(targetName)) {
+          throw new Error('الاسم المقترح يجب أن يكون بحروف واضحة بدون رموز');
+        }
+        if (isNameTakenByAnother(targetName, key, map)) {
+          throw new Error('هذا الاسم مستخدم بالفعل لعضو آخر');
+        }
+        approvedName = targetName;
+        prev.displayName = targetName === key ? '' : targetName;
+        prev.approvedAt = new Date().toISOString();
+      }
+      prev.pendingName = '';
+      prev.pendingAt = '';
+      map[key] = prev;
+      return map;
+    });
+    return { ok: true, approvedName };
+  }
+
+  async function adminUpdateMemberProfile(rawName, { displayName, gender }) {
+    if (!DarState.isAdmin()) throw new Error('تعديل ملفات الأعضاء مخصص للأدمن فقط');
+    const key = String(rawName || '').trim();
+    if (!key) throw new Error('اسم العضو غير محدد');
+    const cleanDn = displayName !== undefined ? String(displayName || '').trim().replace(/\s+/g, ' ') : undefined;
+    if (cleanDn && !DarState.isCleanMemberName(cleanDn)) {
+      throw new Error('الاسم الظاهر يجب أن يكون بحروف واضحة بدون رموز');
+    }
+
+    await mutateMemberProfiles(map => {
+      const prev = Object.assign({}, map[key] || {});
+      if (cleanDn !== undefined) {
+        if (cleanDn && cleanDn !== key && isNameTakenByAnother(cleanDn, key, map)) {
+          throw new Error('هذا الاسم مستخدم بالفعل لعضو آخر');
+        }
+        prev.displayName = cleanDn === key ? '' : cleanDn;
+        prev.pendingName = '';
+        prev.pendingAt = '';
+      }
+      if (gender === 'male' || gender === 'female' || gender === '') {
+        prev.gender = gender;
+      }
+      map[key] = prev;
+      return map;
+    });
+    return { ok: true };
+  }
+
   // ================= BSM Ai (Live Gemini smartChat Grounded in Supabase -> Smart Local Fallback) =================
   function buildLiveSmartPrompt({ prompt, chatHistory, activeGameGuide }) {
     const user = DarState.state.currentUser;
@@ -1920,6 +2092,10 @@ window.DarAPI = (function () {
     getDailyEngagementReport,
     updateMember,
     resetMemberPin,
+    saveMyGenderOnce,
+    requestNameChange,
+    adminReviewNameRequest,
+    adminUpdateMemberProfile,
     askBsmAi
   };
 })();

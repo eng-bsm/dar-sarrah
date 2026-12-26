@@ -37,9 +37,13 @@ window.DarUI = (function () {
     document.body.style.overflow = 'hidden';
   }
 
-  function closeSheet() {
+  function closeSheet(force = false) {
     const backdrop = document.getElementById('bottomSheetBackdrop');
     if (!backdrop) return;
+    if (!force && document.getElementById('mandatoryMajlisMarker')) {
+      toast('اختر مجلسك أولاً في ثانيتين للمتابعة 🌿');
+      return;
+    }
     backdrop.classList.remove('open');
     document.body.style.overflow = '';
     if (window.DarViews && DarViews.DarHub && DarViews.DarHub.stopInlineRecorder) {
@@ -50,7 +54,7 @@ window.DarUI = (function () {
 
   function onBackdropClick(e) {
     if (e.target && e.target.id === 'bottomSheetBackdrop') {
-      closeSheet();
+      closeSheet(false);
     }
   }
 

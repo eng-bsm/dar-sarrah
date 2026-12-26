@@ -44,11 +44,23 @@ window.DarApp = (function () {
     if (btn) btn.innerHTML = DarIcons.get(pinVisible ? 'eyeOff' : 'eye', 18);
   }
 
+  let selectedAuthGender = '';
+
+  function selectAuthGender(g) {
+    selectedAuthGender = (g === 'male' || g === 'female') ? g : '';
+    const mBtn = document.getElementById('authGenderMale');
+    const fBtn = document.getElementById('authGenderFemale');
+    if (mBtn) mBtn.classList.toggle('selected', selectedAuthGender === 'male');
+    if (fBtn) fBtn.classList.toggle('selected-female', selectedAuthGender === 'female');
+  }
+
   function switchAuthTab(mode) {
     authMode = mode;
     document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
     document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
     document.getElementById('phoneFieldWrap').classList.toggle('hidden', mode !== 'register');
+    const gWrap = document.getElementById('genderFieldWrap');
+    if (gWrap) gWrap.classList.toggle('hidden', mode !== 'register');
     document.getElementById('authBtnLabel').textContent = mode === 'login' ? 'دخول إلى الدار' : 'إنشاء حساب جديد';
   }
 
@@ -60,6 +72,16 @@ window.DarApp = (function () {
 
     if (!name) { DarUI.toast('يرجى إدخال الاسم'); return; }
     if (!/^\d{4}$/.test(pin)) { DarUI.toast('يرجى إدخال رمز سري من 4 أرقام'); return; }
+    if (authMode === 'register') {
+      if (!DarState.isCleanMemberName(name)) {
+        DarUI.toast('يرجى كتابة اسمك الحقيقي بحروف واضحة بدون رموز أو إيموجي');
+        return;
+      }
+      if (!selectedAuthGender) {
+        DarUI.toast('يرجى اختيار مجلسك في دار سَرَّة (الرجال أو البنات والسيدات)');
+        return;
+      }
+    }
 
     const btn = document.getElementById('authSubmitBtn');
     btn.disabled = true;
@@ -67,6 +89,9 @@ window.DarApp = (function () {
     try {
       const res = authMode === 'login' ? await DarAPI.login(name, pin) : await DarAPI.register(name, pin, phone);
       DarState.saveSession(res.member);
+      if (authMode === 'register' && selectedAuthGender && DarAPI.saveMyGenderOnce) {
+        try { await DarAPI.saveMyGenderOnce(selectedAuthGender, '', res.member.name); } catch (e) {}
+      }
       DarUI.playSound('correct');
       await enterApp();
     } catch (err) {
@@ -82,7 +107,7 @@ window.DarApp = (function () {
 
     document.getElementById('authView').classList.add('hidden');
     document.getElementById('appView').classList.remove('hidden');
-    document.getElementById('headerUserName').textContent = user.name;
+    document.getElementById('headerUserName').textContent = DarState.displayName(user.name);
     const roleBadge = document.getElementById('headerRoleBadge');
     if (roleBadge) {
       if (DarState.isMomAccount(user)) {
@@ -139,7 +164,9 @@ window.DarApp = (function () {
     if (window.DarAssist && DarAssist.init) DarAssist.init();
     startExpiryWatcher();
     startEngagementTracker();
-    maybeShowWelcomeInstallSheet();
+    if (!maybePromptProfileCompletion()) {
+      maybeShowWelcomeInstallSheet();
+    }
   }
 
   function getTabLabelAr(tab) {
@@ -194,15 +221,17 @@ window.DarApp = (function () {
             </div>
             ${online.length === 0
               ? '<div class="card card-compact text-xs text-muted" style="text-align:center;">جاري مزامنة المتصلين...</div>'
-              : online.map(u => `
+              : online.map(u => {
+                  const shown = DarState.displayName(u.name);
+                  return `
                   <div class="online-sheet-row">
                     <div class="online-avatar ${u.isMom ? 'mom' : ''}">
-                      <span>${u.isMom ? '👑' : DarState.esc((u.name || '?').slice(0, 1))}</span>
+                      <span>${u.isMom ? '👑' : DarState.esc((shown || '?').slice(0, 1))}</span>
                       <span class="online-avatar-dot"></span>
                     </div>
                     <div style="flex:1;min-width:0;">
                       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                        <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(u.name)}${u.name === me ? ' (أنت)' : ''}</strong>
+                        <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(shown)}${u.name === me ? ' (أنت)' : ''}</strong>
                         ${u.isMom ? '<span class="badge badge-royal" style="font-size:10px;padding:2px 7px;">سيدة الدار</span>' : u.isAdmin ? '<span class="badge badge-gold" style="font-size:10px;padding:2px 7px;">أدمن</span>' : ''}
                         ${isAdmin ? (u.clientMode === 'app'
                           ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">📲 تطبيق ${platIcon(u.platform)}</span>`
@@ -212,14 +241,14 @@ window.DarApp = (function () {
                     </div>
                     <span class="badge badge-success" style="font-size:10.5px;">أونلاين</span>
                   </div>
-                `).join('')}
+                `; }).join('')}
           </div>
 
           ${offline.length ? `
             <div class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border-subtle);">
               <strong class="text-xs text-muted">⚪ غير متصلين حالياً (${offline.length})</strong>
               <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                ${offline.map(m => `<span class="offline-member-chip">${DarState.isMomAccount(m) ? '👑 ' : ''}${DarState.esc(m.name)}</span>`).join('')}
+                ${offline.map(m => `<span class="offline-member-chip">${DarState.isMomAccount(m) ? '👑 ' : ''}${DarState.esc(DarState.displayName(m.name))}</span>`).join('')}
               </div>
             </div>
           ` : ''}
@@ -328,6 +357,36 @@ window.DarApp = (function () {
       if (window.DarAssist && DarAssist.onSessionSettingUpdate) {
         DarAssist.onSessionSettingUpdate(row.value);
       }
+      return;
+    }
+
+    // Live member profiles update (name change requests & Admin approvals)
+    if (table === 'app_settings' && row && row.key === 'ملفات_الأعضاء') {
+      const prevMap = DarState.getMemberProfilesMap();
+      DarState.state.data.settings[row.key] = row.value;
+      const nextMap = DarState.getMemberProfilesMap();
+      if (DarState.isAdmin()) {
+        Object.entries(nextMap).forEach(([raw, p]) => {
+          const prevPending = prevMap[raw] && prevMap[raw].pendingName ? prevMap[raw].pendingName : '';
+          if (p && p.pendingName && p.pendingName !== prevPending && raw !== me) {
+            showLiveAlert({
+              key: `name_req_${raw}_${p.pendingName}`,
+              icon: '🪪',
+              title: 'طلب تعديل اسم جديد',
+              text: `${(p.displayName || raw)} يطلب تغيير اسمه إلى «${p.pendingName}»`,
+              urgent: true,
+              tab: 'more'
+            });
+          }
+        });
+      }
+      if (me && prevMap[me] && prevMap[me].pendingName && nextMap[me] && !nextMap[me].pendingName) {
+        if (nextMap[me].displayName && nextMap[me].displayName !== prevMap[me].displayName) {
+          DarUI.playSound('correct');
+          DarUI.toast(`✨ تم اعتماد اسمك الجديد في دار سَرَّة: ${nextMap[me].displayName} ✓`);
+        }
+      }
+      renderAll();
       return;
     }
 
@@ -519,7 +578,7 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v35');
+      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v36');
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -928,6 +987,97 @@ window.DarApp = (function () {
     }
   }
 
+  let promptMajlisChoice = '';
+
+  function selectPromptMajlis(g) {
+    promptMajlisChoice = (g === 'male' || g === 'female') ? g : '';
+    const mBtn = document.getElementById('promptGenderMale');
+    const fBtn = document.getElementById('promptGenderFemale');
+    if (mBtn) mBtn.classList.toggle('selected', promptMajlisChoice === 'male');
+    if (fBtn) fBtn.classList.toggle('selected-female', promptMajlisChoice === 'female');
+  }
+
+  async function submitProfileCompletion(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!promptMajlisChoice) {
+      DarUI.toast('اختر مجلسك أولاً (الرجال أو البنات والسيدات) 🌿');
+      return;
+    }
+    const nameInp = document.getElementById('promptSuggestedName');
+    const suggested = nameInp ? nameInp.value.trim() : '';
+    const btn = document.getElementById('promptMajlisSaveBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await DarAPI.saveMyGenderOnce(promptMajlisChoice, suggested);
+      DarUI.closeSheet(true);
+      DarUI.playSound('correct');
+      DarUI.toast(
+        res && res.pendingName
+          ? `تم حفظ مجلسك وإرسال طلب تغيير اسمك إلى «${res.pendingName}» لبسّام للاعتماد ✓`
+          : 'تم حفظ مجلسك بنجاح — حياك الله في دار سَرَّة 🌿'
+      );
+      renderAll();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر الحفظ — تأكد من البيانات');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function maybePromptProfileCompletion() {
+    const user = DarState.state.currentUser;
+    if (!user || !user.name) return false;
+    if (DarState.isMomAccount(user)) return false;
+    if (DarState.getMemberGender(user.name)) return false;
+    if (isActivelyPlayingGame()) return false;
+    const sheet = document.getElementById('bottomSheetBackdrop');
+    if (sheet && sheet.classList.contains('open')) return false;
+
+    promptMajlisChoice = '';
+    const hasSymbols = DarState.hasWeirdSymbolsInName(user.name);
+    const curDisplay = DarState.displayName(user.name);
+
+    DarUI.openSheet({
+      title: '🌿 أهلاً بك في دار سَرَّة',
+      subtitle: 'استكمال سريع لملفك (لمرة واحدة فقط — ثانيتين!)',
+      html: `
+        <form id="mandatoryMajlisMarker" onsubmit="DarApp.submitProfileCompletion(event)" class="stack-md">
+          <div class="field">
+            <label class="field-label" style="font-size:13.5px;color:var(--se-navy-900);">اختر مجلسك في دار سَرَّة:</label>
+            <div class="majlis-choice-grid">
+              <button type="button" id="promptGenderMale" class="majlis-choice-card" onclick="DarApp.selectPromptMajlis('male')">
+                <span class="majlis-choice-ico">👨</span>
+                <strong>مجلس الرجال</strong>
+                <small>أبناء وأحفاد الدار</small>
+              </button>
+              <button type="button" id="promptGenderFemale" class="majlis-choice-card" onclick="DarApp.selectPromptMajlis('female')">
+                <span class="majlis-choice-ico">👩</span>
+                <strong>مجلس البنات والسيدات</strong>
+                <small>بنات وحفيدات الدار</small>
+              </button>
+            </div>
+            <p class="text-xs text-muted" style="margin:4px 0 0;line-height:1.5;">
+              لتهيئة خصوصية المجالس العائلية القادمة — يُحفظ اختيارك مرة واحدة فقط.
+            </p>
+          </div>
+
+          <div class="field" style="${hasSymbols ? 'background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:14px;padding:10px 12px;' : ''}">
+            <label class="field-label" for="promptSuggestedName">
+              ${hasSymbols ? '✏️ اسمك الحقيقي للعائلة (مُفضّل لأن اسمك الحالي فيه رموز)' : '✏️ اسمك الظاهر للعائلة (اختياري — لو حاب توضّحه)'}
+            </label>
+            <input id="promptSuggestedName" class="input" maxlength="24" placeholder="اسمك الحالي: ${DarState.esc(curDisplay)}" />
+            <span class="text-xs text-muted" style="margin-top:3px;">اكتبه بحروف واضحة بدون رموز (يُرسل لبسّام للاعتماد بدون ما تضيع نقاطك).</span>
+          </div>
+
+          <button type="submit" id="promptMajlisSaveBtn" class="btn btn-primary btn-block" style="padding:13px;font-size:14.5px;">
+            حفظ والمتابعة ✓
+          </button>
+        </form>
+      `
+    });
+    return true;
+  }
+
   function applyBranding() {
     const title = DarState.getSetting('عنوان_المنصة', 'دار سَرَّة');
     const sub = DarState.getSetting('الوصف_الفرعي');
@@ -938,6 +1088,9 @@ window.DarApp = (function () {
     setTxt('headerTitle', title);
     setTxt('authMainSub', sub);
     setTxt('authBlessing', blessing);
+    if (DarState.state.currentUser && DarState.state.currentUser.name) {
+      setTxt('headerUserName', DarState.displayName(DarState.state.currentUser.name));
+    }
 
     const authImg = document.getElementById('authLogoImg');
     if (authImg) authImg.src = '../assets/dar-sarrah-logo-light.png';
@@ -956,7 +1109,9 @@ window.DarApp = (function () {
       return st.status === 'لم يُسدد بعد';
     }).length;
     const openMom = (DarState.state.data.momRequests || []).filter(r => r.status === 'مفتوح').length;
-    const pendingAdmin = DarState.isAdmin() ? (DarState.state.data.payments || []).filter(p => p.status === 'قيد المراجعة').length : 0;
+    const pendingPay = DarState.isAdmin() ? (DarState.state.data.payments || []).filter(p => p.status === 'قيد المراجعة').length : 0;
+    const pendingNames = DarState.isAdmin() ? DarState.getPendingNameRequests().length : 0;
+    const pendingAdmin = pendingPay + pendingNames;
     const liveGames = Object.values(DarState.state.data.gameRooms || {}).some(r => r && r.status && r.status !== 'idle' && r.status !== 'finished');
     const unreadNotifs = DarState.getUnreadNotifCount();
 
@@ -1174,6 +1329,9 @@ window.DarApp = (function () {
     if (window.DarAssist && DarAssist.broadcastMomState) DarAssist.broadcastMomState();
     checkAppUpdate(false);
     if (!opts.noScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (resolved !== 'games') {
+      setTimeout(() => maybePromptProfileCompletion(), 220);
+    }
   }
 
   // Native mobile Back button / swipe-back support (closes sheet or steps back inside app instead of exiting!)
@@ -1295,6 +1453,10 @@ window.DarApp = (function () {
 
   return {
     switchAuthTab,
+    selectAuthGender,
+    selectPromptMajlis,
+    submitProfileCompletion,
+    maybePromptProfileCompletion,
     togglePinVisibility,
     handleAuthSubmit,
     switchTab,

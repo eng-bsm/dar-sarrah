@@ -849,7 +849,97 @@ window.DarState = (function () {
       });
     }
 
+    // 6) طلبات تغيير الأسماء بانتظار اعتماد الأدمن
+    if (admin) {
+      getPendingNameRequests().forEach(req => {
+        items.push({
+          id: `name_req_${req.rawName}_${req.pendingName}`,
+          type: 'name_req',
+          category: 'mom_qatta',
+          personal: true,
+          icon: '🪪',
+          tone: 'urgent',
+          tag: 'طلب تعديل اسم',
+          text: `${req.currentDisplay} يطلب تغيير اسمه إلى «${req.pendingName}» — بانتظار اعتمادك`,
+          ts: new Date(req.pendingAt || Date.now()).getTime(),
+          tab: 'more'
+        });
+      });
+    }
+
     return items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  }
+
+  // ================= Member Profiles: Approved Display Names & Majlis (Gender) =================
+  function getMemberProfilesMap() {
+    try {
+      const raw = state.data && state.data.settings && state.data.settings['ملفات_الأعضاء'];
+      if (!raw) return {};
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function getMemberProfile(rawName) {
+    const key = String(rawName || '').trim();
+    if (!key) return { displayName: '', gender: '', pendingName: '', pendingAt: '' };
+    const map = getMemberProfilesMap();
+    const p = map[key];
+    return {
+      displayName: p && p.displayName ? String(p.displayName).trim() : '',
+      gender: p && (p.gender === 'male' || p.gender === 'female') ? p.gender : '',
+      pendingName: p && p.pendingName ? String(p.pendingName).trim() : '',
+      pendingAt: p && p.pendingAt ? String(p.pendingAt) : ''
+    };
+  }
+
+  function displayName(rawName) {
+    const clean = String(rawName || '').trim();
+    if (!clean) return '';
+    const p = getMemberProfile(clean);
+    return p.displayName || clean;
+  }
+
+  function getMemberGender(rawName) {
+    return getMemberProfile(rawName).gender;
+  }
+
+  function getMajlisLabel(gender, short = false) {
+    if (gender === 'male') return short ? '👨 الرجال' : '👨 مجلس الرجال';
+    if (gender === 'female') return short ? '👩 البنات والسيدات' : '👩 مجلس البنات والسيدات';
+    return short ? 'غير محدد' : '⏳ لم يحدد المجلس بعد';
+  }
+
+  function isCleanMemberName(name) {
+    const s = String(name || '').trim().replace(/\s+/g, ' ');
+    if (s.length < 2 || s.length > 24) return false;
+    // Allow Arabic letters, Latin letters, digits, spaces, and Arabic diacritics — block decorative symbols & emojis
+    return /^[\u0621-\u064A\u064B-\u065F\u0670a-zA-Z0-9\s]+$/.test(s) && /[\u0621-\u064Aa-zA-Z]/.test(s);
+  }
+
+  function hasWeirdSymbolsInName(name) {
+    const s = String(name || '').trim();
+    if (!s) return false;
+    return !isCleanMemberName(s);
+  }
+
+  function getPendingNameRequests() {
+    const map = getMemberProfilesMap();
+    const out = [];
+    Object.entries(map).forEach(([rawName, p]) => {
+      if (p && p.pendingName && String(p.pendingName).trim()) {
+        out.push({
+          rawName,
+          currentDisplay: (p.displayName && String(p.displayName).trim()) || rawName,
+          pendingName: String(p.pendingName).trim(),
+          pendingAt: p.pendingAt || '',
+          gender: p.gender || ''
+        });
+      }
+    });
+    return out.sort((a, b) => new Date(b.pendingAt || 0).getTime() - new Date(a.pendingAt || 0).getTime());
   }
 
   function getUnreadNotifCount() {
@@ -914,6 +1004,14 @@ window.DarState = (function () {
     isNotifEnabledForItem,
     isNotifUnread,
     getUnreadNotifCount,
+    getMemberProfilesMap,
+    getMemberProfile,
+    displayName,
+    getMemberGender,
+    getMajlisLabel,
+    isCleanMemberName,
+    hasWeirdSymbolsInName,
+    getPendingNameRequests,
     saveSession,
     loadSession,
     saveCache,

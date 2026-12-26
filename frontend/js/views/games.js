@@ -399,7 +399,7 @@ window.DarViews.Games = (function () {
           const meta = parseScoreMeta(e.details);
           return `
             <div class="game-top3-line">
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${medals[i]} ${DarState.esc(e.memberName)}</span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${medals[i]} ${DarState.esc(DarState.displayName(e.memberName))}</span>
               <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;white-space:nowrap;">
                 <strong>${DarState.num(e.score)}</strong>
                 ${meta.playsShort ? `<span style="opacity:0.84;font-size:9.5px;font-weight:700;">(${DarState.esc(meta.playsShort)})</span>` : ''}
@@ -427,7 +427,7 @@ window.DarViews.Games = (function () {
                  return `
                    <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
                      <div style="min-width:0;">
-                       <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</div>
+                       <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(DarState.displayName(e.memberName))}</div>
                        ${meta.cleanDetail ? `<div class="text-xs text-muted" style="font-size:10.5px;margin-top:1px;">${DarState.esc(meta.cleanDetail)}</div>` : ''}
                      </div>
                      <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
@@ -2124,7 +2124,7 @@ window.DarViews.Games = (function () {
                 const pLabel = (window.DarAPI && DarAPI.formatPlaysAr) ? DarAPI.formatPlaysAr(pCount, false) : '';
                 return `
                   <div class="row-between" style="background:rgba(255,255,255,0.12);padding:7px 11px;border-radius:11px;gap:6px;">
-                    <strong style="font-size:13.5px;">${medals[i]} ${DarState.esc(name)}</strong>
+                    <strong style="font-size:13.5px;">${medals[i]} ${DarState.esc(DarState.displayName(name))}</strong>
                     <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
                       <span style="font-weight:800;color:#00FF86;font-size:13px;">${DarState.formatMoney(pts)} نقطة</span>
                       ${pLabel ? `<span class="score-plays-pill-light">${DarState.esc(pLabel)}</span>` : ''}
@@ -2149,7 +2149,7 @@ window.DarViews.Games = (function () {
               <h4 style="margin:0;font-size:15px;font-weight:700;color:var(--se-navy-900);">${DarState.esc(gk)}</h4>
               <span class="text-xs text-muted">(${mode})</span>
             </div>
-            <span class="badge badge-royal">🥇 ${DarState.esc(entries[0].memberName)}</span>
+            <span class="badge badge-royal">🥇 ${DarState.esc(DarState.displayName(entries[0].memberName))}</span>
           </div>
           <div class="game-podium-list">
             ${entries.slice(0, 5).map((e, i) => {
@@ -2157,7 +2157,7 @@ window.DarViews.Games = (function () {
               return `
                 <div class="game-podium-row ${i === 0 ? 'rank-1' : ''}">
                   <div style="min-width:0;">
-                    <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(e.memberName)}</div>
+                    <div style="font-weight:700;color:var(--se-navy-900);">${medals[i] || (i + 1)} ${DarState.esc(DarState.displayName(e.memberName))}</div>
                     ${meta.cleanDetail ? `<div class="text-xs text-muted" style="font-size:10.5px;margin-top:1px;">آخر جولة: ${DarState.esc(meta.cleanDetail)}</div>` : ''}
                   </div>
                   <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">

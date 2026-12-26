@@ -820,9 +820,9 @@ window.DarViews.DarHub = (function () {
 
         <div class="feed-card-head">
           <div class="feed-author">
-            <div class="feed-avatar">${DarState.esc(String(m.authorName || 'د').slice(0, 1))}</div>
+            <div class="feed-avatar">${DarState.esc(String(DarState.displayName(m.authorName) || 'د').slice(0, 1))}</div>
             <div style="min-width:0;">
-              <div class="font-bold text-sm" style="color:var(--se-navy-900);">${DarState.esc(m.authorName)}</div>
+              <div class="font-bold text-sm" style="color:var(--se-navy-900);">${DarState.esc(DarState.displayName(m.authorName))}</div>
               <div class="text-xs text-muted">${DarState.esc(whenText)}${m.eventDate ? ' • ' + DarState.formatDateAr(m.eventDate) : ''}</div>
             </div>
           </div>
@@ -881,7 +881,7 @@ window.DarViews.DarHub = (function () {
         if (!byPerson.get(clean).includes(em)) byPerson.get(clean).push(em);
       });
     });
-    const names = Array.from(byPerson.keys());
+    const names = Array.from(byPerson.keys()).map(n => DarState.displayName(n));
     if (names.length === 0) return '';
 
     const summary = names.length <= 3
@@ -946,15 +946,17 @@ window.DarViews.DarHub = (function () {
           ${rows.length === 0
             ? '<p class="text-xs text-muted" style="text-align:center;margin:8px 0;">لا يوجد متفاعلون هنا بعد</p>'
             : `<div class="stack-sm">
-                 ${rows.map(r => `
+                 ${rows.map(r => {
+                   const shown = DarState.displayName(r.name);
+                   return `
                    <div class="hosp-row" style="gap:10px;">
                      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-                       <div class="feed-avatar" style="width:34px;height:34px;font-size:13px;">${DarState.esc(String(r.name).slice(0, 1))}</div>
-                       <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(r.name)}</strong>
+                       <div class="feed-avatar" style="width:34px;height:34px;font-size:13px;">${DarState.esc(String(shown).slice(0, 1))}</div>
+                       <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(shown)}</strong>
                      </div>
                      <span style="font-size:16px;letter-spacing:2px;flex-shrink:0;">${r.emojis.join(' ')}</span>
                    </div>
-                 `).join('')}
+                 `; }).join('')}
                </div>`}
         </div>
       `
@@ -977,7 +979,7 @@ window.DarViews.DarHub = (function () {
                  ${comments.map(c => `
                    <div class="card card-compact" style="background:var(--bg-subtle);padding:10px 12px;">
                      <div class="row-between" style="margin-bottom:3px;">
-                       <strong class="text-xs" style="color:var(--se-navy-900);">${DarState.esc(c.author)}</strong>
+                       <strong class="text-xs" style="color:var(--se-navy-900);">${DarState.esc(DarState.displayName(c.author))}</strong>
                        <span class="text-xs text-muted">${DarState.formatRelativeAr(c.at)}</span>
                      </div>
                      <div class="text-sm" style="line-height:1.5;">${DarState.esc(c.text)}</div>
