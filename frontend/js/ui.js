@@ -18,12 +18,18 @@ window.DarUI = (function () {
     toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
   }
 
-  function openSheet({ title, subtitle = '', html = '' }) {
+  function openSheet({ title, subtitle = '', html = '', locked = false, force = false }) {
     const backdrop = document.getElementById('bottomSheetBackdrop');
     const titleEl = document.getElementById('sheetTitle');
     const subEl = document.getElementById('sheetSubtitle');
     const bodyEl = document.getElementById('sheetBody');
+    const closeBtn = document.getElementById('sheetCloseBtn');
     if (!backdrop) return;
+
+    if (!force && !locked && backdrop.classList.contains('open') && document.getElementById('mandatoryMajlisMarker')) {
+      toast('اختر مجلسك أولاً في ثانيتين للمتابعة 🌿');
+      return;
+    }
 
     titleEl.textContent = title || '';
     if (subtitle) {
@@ -32,6 +38,7 @@ window.DarUI = (function () {
     } else {
       subEl.classList.add('hidden');
     }
+    if (closeBtn) closeBtn.classList.toggle('hidden', Boolean(locked));
     bodyEl.innerHTML = html;
     backdrop.classList.add('open');
     document.body.style.overflow = 'hidden';
@@ -44,6 +51,8 @@ window.DarUI = (function () {
       toast('اختر مجلسك أولاً في ثانيتين للمتابعة 🌿');
       return;
     }
+    const closeBtn = document.getElementById('sheetCloseBtn');
+    if (closeBtn) closeBtn.classList.remove('hidden');
     backdrop.classList.remove('open');
     document.body.style.overflow = '';
     if (window.DarViews && DarViews.DarHub && DarViews.DarHub.stopInlineRecorder) {

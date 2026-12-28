@@ -176,6 +176,7 @@ window.DarState = (function () {
     const metaObj = { majlis, pinned };
     if (meta.audioUrl) metaObj.audioUrl = String(meta.audioUrl);
     if (meta.audioDuration) metaObj.audioDuration = Number(meta.audioDuration) || 0;
+    if (meta.editedAt) metaObj.editedAt = String(meta.editedAt);
     const payload = JSON.stringify(metaObj);
     return clean ? `${clean}${MEM_META_MARKER}${payload}` : `${MEM_META_MARKER}${payload}`;
   }
@@ -203,8 +204,15 @@ window.DarState = (function () {
       majlis,
       pinned,
       audioUrl: meta.audioUrl || raw.audioUrl || '',
-      audioDuration: Number(meta.audioDuration || raw.audioDuration || 0)
+      audioDuration: Number(meta.audioDuration || raw.audioDuration || 0),
+      editedAt: meta.editedAt || raw.editedAt || ''
     });
+  }
+
+  function canEditMemory(mem, user = state.currentUser) {
+    if (!user || !mem) return false;
+    if (isAdmin(user)) return true;
+    return String(mem.authorName || '').trim() === String(user.name || '').trim();
   }
 
   function getVisibleMemories(majlisFilter = '', user = state.currentUser) {
@@ -781,6 +789,58 @@ window.DarState = (function () {
     try { localStorage.setItem(getReadNotifIdsKey(), JSON.stringify(trimmed)); } catch (e) {}
   }
 
+  // ================= Unread News / Memory Highlight Tracking (v51) =================
+  function getReadMemoriesKey() {
+    const u = state.currentUser && state.currentUser.name ? state.currentUser.name : 'guest';
+    return `darReadMemories_v1_${u}`;
+  }
+
+  function getReadMemoryIds() {
+    try {
+      const raw = localStorage.getItem(getReadMemoriesKey());
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr.map(String));
+      }
+    } catch (e) {}
+    return new Set();
+  }
+
+  function markMemoryRead(memoryId) {
+    if (memoryId === undefined || memoryId === null || memoryId === '') return;
+    const set = getReadMemoryIds();
+    set.add(String(memoryId));
+    const trimmed = Array.from(set).slice(-200);
+    try { localStorage.setItem(getReadMemoriesKey(), JSON.stringify(trimmed)); } catch (e) {}
+  }
+
+  function markAllVisibleMemoriesRead(majlisFilter = '') {
+    const list = getVisibleMemories(majlisFilter, state.currentUser);
+    if (!list.length) return;
+    const set = getReadMemoryIds();
+    list.forEach(m => { if (m && m.id !== undefined) set.add(String(m.id)); });
+    const trimmed = Array.from(set).slice(-200);
+    try { localStorage.setItem(getReadMemoriesKey(), JSON.stringify(trimmed)); } catch (e) {}
+  }
+
+  function isMemoryUnread(mem, readSetOverride = null) {
+    if (!mem || !state.currentUser) return false;
+    const me = String(state.currentUser.name || '').trim();
+    if (String(mem.authorName || '').trim() === me) return false;
+    const readSet = readSetOverride || getReadMemoryIds();
+    if (readSet.has(String(mem.id))) return false;
+    // Highlight posts published within the last 7 days as unread until opened
+    const ts = new Date(mem.createdAt || mem.eventDate || 0).getTime();
+    if (!ts) return false;
+    return (Date.now() - ts) < (7 * 86400000);
+  }
+
+  function getUnreadMemoriesCount(majlisFilter = '') {
+    const list = getVisibleMemories(majlisFilter, state.currentUser);
+    const readSet = getReadMemoryIds();
+    return list.filter(m => isMemoryUnread(m, readSet)).length;
+  }
+
   function isNotifEnabledForItem(item, prefsOverride = null) {
     if (!item) return false;
     const prefs = prefsOverride || getNotifPrefs();
@@ -989,6 +1049,26 @@ window.DarState = (function () {
           tag: isMention ? 'منشن لك' : (m.authorName === me ? 'تعليق على منشورك' : 'رد في نقاشك'),
           text: `${displayName(c.author)} علّق على «${String(m.title || '').slice(0, 26)}»: «${txt.slice(0, 48)}»`,
           ts: cTs,
+          tab: 'news'
+        });
+      });
+
+      // لايكات على تعليقاتي
+      comments.forEach((c, cIdx) => {
+        if (!c || c.author !== me || !Array.isArray(c.likes)) return;
+        const likers = c.likes.filter(n => n && n !== me).map(n => displayName(n));
+        if (!likers.length) return;
+        const preview = likers.length <= 2 ? likers.join(' و') : `${likers[0]} و${likers.length - 1} آخرون`;
+        items.push({
+          id: `mem_cmt_like_${m.id}_${cIdx}_${likers.length}`,
+          type: 'comment_like',
+          category: 'social',
+          personal: true,
+          icon: '❤️',
+          tone: 'gold',
+          tag: 'إعجاب بتعليقك',
+          text: `${preview} أعجب بتعليقك على «${String(m.title || '').slice(0, 24)}»`,
+          ts: new Date(c.likedAt || c.at || m.createdAt || Date.now()).getTime(),
           tab: 'news'
         });
       });
@@ -1411,7 +1491,7 @@ window.DarState = (function () {
       return `<div class="feed-audio-wrap"><audio class="feed-audio" src="${esc(u)}" controls playsinline preload="metadata"></audio></div>`;
     }
     if (isVideoUrl(u)) {
-      return `<video class="feed-video" src="${esc(u)}" controls playsinline preload="metadata"${extraStyle ? ` style="${extraStyle}"` : ''}></video>`;
+      return `<video class="feed-video" src="${esc(u)}" controls playsinline preload="none"${extraStyle ? ` style="${extraStyle}"` : ''}></video>`;
     }
     return `<img src="${esc(u)}" alt="${esc(alt)}" class="${imgClass}"${extraStyle ? ` style="${extraStyle}"` : ''} loading="lazy" decoding="async" />`;
   }
@@ -1440,6 +1520,7 @@ window.DarState = (function () {
     parseMomRequest,
     encodeMemoryBody,
     parseMemory,
+    canEditMemory,
     getVisibleMemories,
     PRESET_BLESSINGS,
     DEFAULT_CELEBRATION,
@@ -1473,6 +1554,11 @@ window.DarState = (function () {
     saveNotifPrefs,
     getReadNotifIds,
     markNotifRead,
+    getReadMemoryIds,
+    markMemoryRead,
+    markAllVisibleMemoriesRead,
+    isMemoryUnread,
+    getUnreadMemoriesCount,
     isNotifEnabledForItem,
     isNotifUnread,
     getUnreadNotifCount,

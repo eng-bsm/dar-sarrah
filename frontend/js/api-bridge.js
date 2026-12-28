@@ -1127,6 +1127,114 @@ window.DarAPI = (function () {
     return { ok: true };
   }
 
+  async function updateMemory(memoryId, { title, body, kind, eventDate, isAnnual, imageUrl }) {
+    const mem = (DarState.state.data.memories || []).map(DarState.parseMemory).find(m => String(m.id) === String(memoryId));
+    if (!mem) throw new Error('المنشور غير موجود');
+    if (!DarState.canEditMemory(mem)) throw new Error('تعديل المنشور متاح للناشر أو الأدمن فقط');
+
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) throw new Error('يرجى كتابة عنوان المنشور');
+
+    const encodedBody = DarState.encodeMemoryBody(body !== undefined ? body : (mem.body || ''), {
+      majlis: mem.majlis || 'all',
+      pinned: Boolean(mem.pinned),
+      audioUrl: mem.audioUrl || '',
+      audioDuration: Number(mem.audioDuration || 0),
+      editedAt: new Date().toISOString()
+    });
+    const nextKind = kind || mem.kind || 'ذكريات';
+    const nextDate = eventDate || mem.eventDate || new Date().toISOString().slice(0, 10);
+    const nextAnnual = isAnnual !== undefined ? Boolean(isAnnual) : Boolean(mem.isAnnual);
+    const nextImage = imageUrl !== undefined ? String(imageUrl || '') : String(mem.imageUrl || '');
+
+    if (isSupabase()) {
+      const { error } = await sbClient.from('memories').update({
+        title: cleanTitle,
+        body: encodedBody,
+        kind: nextKind,
+        event_date: nextDate,
+        is_annual: nextAnnual,
+        image_url: nextImage
+      }).eq('id', memoryId);
+      if (error) throw new Error(error.message);
+    }
+
+    const applyPatch = m => String(m.id) === String(memoryId)
+      ? DarState.parseMemory(Object.assign({}, m, {
+        title: cleanTitle,
+        body: encodedBody,
+        kind: nextKind,
+        eventDate: nextDate,
+        isAnnual: nextAnnual,
+        imageUrl: nextImage
+      }))
+      : m;
+    DarState.state.data.memories = (DarState.state.data.memories || []).map(applyPatch);
+    if (!isSupabase()) {
+      const extra = DarState.loadExtraLocal();
+      extra.memories = (extra.memories || []).map(applyPatch);
+      DarState.saveExtraLocal(extra);
+    }
+    return { ok: true };
+  }
+
+  async function toggleCommentLike(memoryId, commentIdx) {
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    if (!me) throw new Error('يرجى تسجيل الدخول أولاً');
+    const mem = (DarState.state.data.memories || []).find(m => String(m.id) === String(memoryId));
+    if (!mem) throw new Error('المنشور غير موجود');
+    const idx = Number(commentIdx);
+    const baseComments = Array.isArray(mem.comments) ? mem.comments.slice() : [];
+    if (!Number.isInteger(idx) || idx < 0 || idx >= baseComments.length) {
+      throw new Error('التعليق غير موجود');
+    }
+    const target = Object.assign({}, baseComments[idx]);
+    const likes = Array.isArray(target.likes) ? target.likes.slice() : [];
+    const pos = likes.indexOf(me);
+    let liked = false;
+    if (pos >= 0) {
+      likes.splice(pos, 1);
+    } else {
+      likes.push(me);
+      liked = true;
+      target.likedAt = new Date().toISOString();
+    }
+    target.likes = likes;
+    baseComments[idx] = target;
+    mem.comments = baseComments;
+
+    if (isSupabase()) {
+      const { error } = await sbClient.from('memories').update({ comments: baseComments }).eq('id', memoryId);
+      if (error) throw new Error(error.message);
+      return { ok: true, liked, count: likes.length };
+    }
+    const extra = DarState.loadExtraLocal();
+    extra.memories = (extra.memories || []).map(m => String(m.id) === String(memoryId) ? Object.assign({}, m, { comments: baseComments }) : m);
+    DarState.saveExtraLocal(extra);
+    return { ok: true, liked, count: likes.length };
+  }
+
+  async function savePushSubscription(sub) {
+    if (!isSupabase() || !sub || !DarState.state.currentUser) return { ok: false };
+    try {
+      const json = typeof sub.toJSON === 'function' ? sub.toJSON() : sub;
+      const endpoint = String(json.endpoint || '');
+      if (!endpoint) return { ok: false };
+      const { error } = await sbClient.from('push_subscriptions').upsert({
+        member_name: DarState.state.currentUser.name,
+        endpoint,
+        p256dh: (json.keys && json.keys.p256dh) || '',
+        auth: (json.keys && json.keys.auth) || '',
+        user_agent: navigator.userAgent.slice(0, 180),
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'endpoint' });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true };
+    } catch (e) {
+      return { ok: false };
+    }
+  }
+
   // ================= v40/v41 Preview Mode & Multi-Celebrations Countdown (مناسبات الدار) =================
   async function readFreshCelebrationsFromCloud() {
     if (isSupabase()) {
@@ -2418,8 +2526,11 @@ window.DarAPI = (function () {
     addMemory,
     toggleMemoryReaction,
     addMemoryComment,
+    toggleCommentLike,
+    updateMemory,
     updateMemoryMeta,
     deleteMemory,
+    savePushSubscription,
     setNewsV40Mode,
     saveCelebrationConfig,
     deleteCelebrationItem,

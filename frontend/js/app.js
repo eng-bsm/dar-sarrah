@@ -810,17 +810,52 @@ window.DarApp = (function () {
     window.location.replace(`./index.html?v=${v}&upd=${Date.now()}`);
   }
 
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+    return outputArray;
+  }
+
+  async function subscribeWebPush() {
+    try {
+      const vapidKey = (DarState.getSetting && DarState.getSetting('VAPID_PUBLIC_KEY', '')) || (window.DAR_CONFIG && window.DAR_CONFIG.VAPID_PUBLIC_KEY) || '';
+      if (!vapidKey || !('serviceWorker' in navigator) || !('PushManager' in window)) return { ok: false, reason: 'not_configured' };
+      if (!('Notification' in window) || Notification.permission !== 'granted') return { ok: false, reason: 'no_permission' };
+      const reg = swReg || await navigator.serviceWorker.ready;
+      if (!reg || !reg.pushManager) return { ok: false, reason: 'no_push_manager' };
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidKey.trim())
+        });
+      }
+      if (sub && window.DarAPI && DarAPI.savePushSubscription) {
+        await DarAPI.savePushSubscription(sub);
+      }
+      return { ok: true, sub };
+    } catch (e) {
+      return { ok: false, error: e && e.message };
+    }
+  }
+
   function sendBrowserNotification(title, body, data = {}) {
     try {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      const absIcon = new URL('../assets/dar-sarrah-icon-192.png', window.location.href).href;
+      const absBadge = new URL('../assets/dar-sarrah-notif-badge.png', window.location.href).href;
+      const uniqTag = data.key || `${data.qattaCode || data.tab || 'dar'}_${Date.now()}`;
       const opts = {
         body,
-        icon: '../assets/dar-sarrah-icon-192.png',
-        badge: '../assets/dar-sarrah-notif-badge.png',
+        icon: absIcon,
+        badge: absBadge,
         vibrate: [140, 60, 140],
         dir: 'rtl',
         lang: 'ar',
-        tag: data.qattaCode || data.tab || 'dar-sarrah-alert',
+        tag: uniqTag,
         renotify: true,
         data: Object.assign({ url: './index.html' }, data)
       };
@@ -830,6 +865,7 @@ window.DarApp = (function () {
         });
       } else if ('serviceWorker' in navigator && navigator.serviceWorker.ready) {
         navigator.serviceWorker.ready.then(reg => {
+          swReg = reg;
           if (reg && reg.showNotification) return reg.showNotification(title, opts);
           new Notification(title, opts);
         }).catch(() => {
@@ -839,6 +875,24 @@ window.DarApp = (function () {
         new Notification(title, opts);
       }
     } catch (e) {}
+  }
+
+  async function sendTestNotification() {
+    if (!('Notification' in window)) {
+      DarUI.toast('📱 لتفعيل إشعارات الآيفون: ثبّت دار سَرَّة على الشاشة الرئيسية من Safari أولاً');
+      return;
+    }
+    if (Notification.permission !== 'granted') {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        DarUI.toast('لم يتم السماح بالإشعارات — فعّلها من إعدادات المتصفح أو الجوال');
+        return;
+      }
+    }
+    subscribeWebPush();
+    sendBrowserNotification('🔔 إشعار تجريبي من دار سَرَّة', 'ممتاز! إشعاراتك تعمل بنجاح الآن ✓', { tab: 'home', key: `test_${Date.now()}` });
+    DarUI.playSound('correct');
+    DarUI.toast('تم إرسال إشعار تجريبي الآن ✓');
   }
 
   let deferredInstallPrompt = null;
@@ -1027,26 +1081,26 @@ window.DarApp = (function () {
 
   function setNotifTab(tab) {
     activeNotifTab = ['mine', 'all', 'mom_qatta'].includes(tab) ? tab : 'mine';
-    openNotificationsSheet();
+    openNotificationsSheet(true);
   }
 
   function toggleNotifPrefsPanel() {
     showNotifPrefsPanel = !showNotifPrefsPanel;
-    openNotificationsSheet();
+    openNotificationsSheet(true);
   }
 
   function toggleNotifPref(key) {
     const cur = DarState.getNotifPrefs();
     DarState.saveNotifPrefs({ [key]: !cur[key] });
     updateNavBadges();
-    openNotificationsSheet();
+    openNotificationsSheet(true);
   }
 
   function markAllNotificationsRead() {
     DarState.markNotifsSeen();
     updateNavBadges();
     DarUI.toast('تم تحديد جميع التنبيهات كمقروءة ✓');
-    openNotificationsSheet();
+    openNotificationsSheet(true);
   }
 
   function onNotificationClick(id, tab, subTab, qattaCode) {
@@ -1056,18 +1110,29 @@ window.DarApp = (function () {
     navigateToActivity({ tab, subTab, qattaCode });
   }
 
-  function openNotificationsSheet() {
+  function openNotificationsSheet(fromTabClick = false) {
     const prefs = DarState.getNotifPrefs();
     const seenAt = DarState.getNotifSeenAt();
     const readSet = DarState.getReadNotifIds();
     const allFeed = DarState.buildActivityFeed().filter(i => DarState.isNotifEnabledForItem(i, prefs));
-    const unreadCount = allFeed.filter(i => DarState.isNotifUnread(i, seenAt, readSet)).length;
+    const mineFeed = allFeed.filter(item => Boolean(item.personal));
+    const momQattaFeed = allFeed.filter(item => item.category === 'mom_qatta');
 
-    const filtered = allFeed.filter(item => {
-      if (activeNotifTab === 'mine') return Boolean(item.personal);
-      if (activeNotifTab === 'mom_qatta') return item.category === 'mom_qatta';
-      return true;
-    });
+    const unreadAll = allFeed.filter(i => DarState.isNotifUnread(i, seenAt, readSet)).length;
+    const unreadMine = mineFeed.filter(i => DarState.isNotifUnread(i, seenAt, readSet)).length;
+    const unreadMomQatta = momQattaFeed.filter(i => DarState.isNotifUnread(i, seenAt, readSet)).length;
+
+    // Smart auto-tab: never open an empty "تخصّني" tab while unread items exist in other tabs!
+    if (!fromTabClick) {
+      if (activeNotifTab === 'mine' && unreadMine === 0 && (mineFeed.length === 0 || unreadAll > 0)) {
+        activeNotifTab = unreadMomQatta > 0 ? 'mom_qatta' : 'all';
+      } else if (activeNotifTab === 'mom_qatta' && unreadMomQatta === 0 && unreadAll > 0) {
+        activeNotifTab = unreadMine > 0 ? 'mine' : 'all';
+      }
+    }
+
+    const unreadCount = unreadAll;
+    const filtered = activeNotifTab === 'mine' ? mineFeed : activeNotifTab === 'mom_qatta' ? momQattaFeed : allFeed;
 
     const supportsNotif = 'Notification' in window;
     const canAskNotif = supportsNotif && Notification.permission === 'default';
@@ -1084,12 +1149,15 @@ window.DarApp = (function () {
               <span>تفعيل إشعارات الجوال الفورية</span>
             </button>
           ` : notifGranted ? `
-            <div class="hosp-row text-xs" style="background:var(--success-100);border-color:#A7F3D0;color:var(--success-700);padding:8px 12px;">
-              <span class="font-bold">🔔 إشعارات الجوال الفورية مفعّلة ✓</span>
-              <button type="button" class="btn btn-soft btn-xs" onclick="DarApp.toggleNotifPrefsPanel()">⚙️ التحكم</button>
+            <div class="hosp-row text-xs" style="background:var(--success-100);border-color:#A7F3D0;color:var(--success-700);padding:8px 12px;gap:6px;">
+              <span class="font-bold">🔔 إشعارات الجوال مفعّلة ✓</span>
+              <div style="display:flex;gap:5px;">
+                <button type="button" class="btn btn-soft btn-xs" onclick="DarApp.sendTestNotification()">تجربة</button>
+                <button type="button" class="btn btn-soft btn-xs" onclick="DarApp.toggleNotifPrefsPanel()">⚙️ التحكم</button>
+              </div>
             </div>
           ` : `
-            <div class="hosp-row text-xs" style="background:#EFF6FF;border-color:#BFDBFE;color:var(--se-navy-900);padding:8px 12px;">
+            <div class="hosp-row text-xs" style="background:#EFF6FF;border-color:#BFDBFE;color:var(--se-navy-900);padding:8px 12px;gap:6px;">
               <span style="line-height:1.45;">📱 ثبّت التطبيق على الشاشة الرئيسية لتفعيل إشعارات الجوال</span>
               <button type="button" class="btn btn-soft btn-xs" onclick="DarApp.toggleNotifPrefsPanel()">⚙️ التحكم</button>
             </div>
@@ -1114,9 +1182,9 @@ window.DarApp = (function () {
           ` : ''}
 
           <div class="notif-filter-tabs">
-            <button type="button" class="notif-filter-tab ${activeNotifTab === 'mine' ? 'active' : ''}" onclick="DarApp.setNotifTab('mine')">⭐ تخصّني</button>
-            <button type="button" class="notif-filter-tab ${activeNotifTab === 'mom_qatta' ? 'active' : ''}" onclick="DarApp.setNotifTab('mom_qatta')">💛 الوالدة والقطات</button>
-            <button type="button" class="notif-filter-tab ${activeNotifTab === 'all' ? 'active' : ''}" onclick="DarApp.setNotifTab('all')">الكل</button>
+            <button type="button" class="notif-filter-tab ${activeNotifTab === 'mine' ? 'active' : ''}" onclick="DarApp.setNotifTab('mine')">⭐ تخصّني${unreadMine ? ` (${unreadMine})` : ''}</button>
+            <button type="button" class="notif-filter-tab ${activeNotifTab === 'mom_qatta' ? 'active' : ''}" onclick="DarApp.setNotifTab('mom_qatta')">💛 الوالدة والقطات${unreadMomQatta ? ` (${unreadMomQatta})` : ''}</button>
+            <button type="button" class="notif-filter-tab ${activeNotifTab === 'all' ? 'active' : ''}" onclick="DarApp.setNotifTab('all')">الكل${unreadAll ? ` (${unreadAll})` : ''}</button>
           </div>
 
           ${unreadCount > 0 ? `
@@ -1219,6 +1287,8 @@ window.DarApp = (function () {
     DarUI.openSheet({
       title: '🌿 أهلاً بك في دار سَرَّة',
       subtitle: 'استكمال سريع لملفك (لمرة واحدة فقط — ثانيتين!)',
+      locked: true,
+      force: true,
       html: `
         <form id="mandatoryMajlisMarker" onsubmit="DarApp.submitProfileCompletion(event)" class="stack-md">
           <div class="field">
@@ -1250,6 +1320,9 @@ window.DarApp = (function () {
 
           <button type="submit" id="promptMajlisSaveBtn" class="btn btn-primary btn-block" style="padding:13px;font-size:14.5px;">
             حفظ والمتابعة ✓
+          </button>
+          <button type="button" class="btn btn-soft btn-block btn-sm" onclick="DarUI.closeSheet(true);DarApp.logout();">
+            تسجيل الخروج وتبديل الحساب
           </button>
         </form>
       `
@@ -1312,6 +1385,7 @@ window.DarApp = (function () {
     const pendingAdmin = pendingPay + pendingNames;
     const liveGames = Object.values(DarState.state.data.gameRooms || {}).some(r => r && r.status && r.status !== 'idle' && r.status !== 'finished');
     const unreadNotifs = DarState.getUnreadNotifCount();
+    const unreadNews = DarState.getUnreadMemoriesCount ? DarState.getUnreadMemoriesCount() : 0;
 
     const setBadge = (id, count) => {
       const el = document.getElementById(id);
@@ -1321,6 +1395,7 @@ window.DarApp = (function () {
     };
     setBadge('navBadgeQattat', openMine);
     setBadge('navBadgeDar', openMom);
+    setBadge('navBadgeNews', unreadNews);
     setBadge('navBadgeAdmin', pendingAdmin);
     setBadge('notifBellBadge', unreadNotifs);
     const gBadge = document.getElementById('navBadgeGames');
@@ -1520,6 +1595,10 @@ window.DarApp = (function () {
       DarViews.Games.openGame('hub', { skipHistory: Boolean(opts.skipHistory) });
     } else if (resolved === 'games' && prevTab !== 'games' && DarViews.Games) {
       DarViews.Games.render();
+    } else if (resolved === 'news' && DarState.markAllVisibleMemoriesRead) {
+      DarState.markAllVisibleMemoriesRead();
+      updateNavBadges();
+      if (DarViews.Home && DarViews.Home.render) DarViews.Home.render();
     }
     const curGame = resolved === 'games' && DarViews.Games && DarViews.Games.getActiveGame ? DarViews.Games.getActiveGame() : '';
     syncRoute(resolved, curGame, !opts.skipHistory && prevTab !== resolved);
@@ -1665,6 +1744,7 @@ window.DarApp = (function () {
     refreshData,
     debouncedRealtimeRefresh,
     renderAll,
+    updateNavBadges,
     openNotificationsSheet,
     setNotifTab,
     toggleNotifPrefsPanel,
@@ -1678,6 +1758,8 @@ window.DarApp = (function () {
     getIosBrowserKind,
     getTabLabelAr,
     enableBrowserNotifications,
+    sendTestNotification,
+    subscribeWebPush,
     dismissNotifPrompt,
     openIosNotifGuideSheet,
     canNativeInstall,

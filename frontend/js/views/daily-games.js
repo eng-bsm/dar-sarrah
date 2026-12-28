@@ -1608,7 +1608,7 @@ window.DarDailyGames = (function () {
             <h3 style="margin:0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);">🃏 ذاكرة اليوم (12 بطاقة)</h3>
             <p class="text-xs text-muted" style="margin:2px 0 0;">نفس الترتيب لكل العائلة اليوم — اكشف الأزواج بأقل قلبات!</p>
           </div>
-          <span class="badge badge-gold">${getTodayKey()}</span>
+          <span class="badge badge-gold" style="white-space:nowrap;flex-shrink:0;">${getTodayKey()}</span>
         </div>
 
         ${isPhotoMode ? `
@@ -1798,6 +1798,164 @@ window.DarDailyGames = (function () {
             ${getTop3('ذاكرة اليوم')}
           </button>
         </div>
+
+        ${renderFamilyStreaksCard('daily_streaks')}
+      </div>
+    `;
+  }
+
+  // ================= Family Streaks Board (v51 — Active, Pending Today & Broken!) =================
+  const expandedStreakCards = {};
+
+  function daysBetweenDateKeys(d1, d2) {
+    if (!d1 || !d2) return 999;
+    const p1 = String(d1).split('-').map(Number);
+    const p2 = String(d2).split('-').map(Number);
+    if (p1.length !== 3 || p2.length !== 3) return 999;
+    const t1 = Date.UTC(p1[0], p1[1] - 1, p1[2]);
+    const t2 = Date.UTC(p2[0], p2[1] - 1, p2[2]);
+    return Math.round((t2 - t1) / 86400000);
+  }
+
+  function getAllMembersStreaks() {
+    const settings = (DarState.state.data && DarState.state.data.settings) || {};
+    const today = getTodayKey();
+    const yest = getYesterdayKey();
+    const rows = [];
+
+    Object.entries(settings).forEach(([k, val]) => {
+      if (!k.startsWith('streak_') || !val) return;
+      const memberName = k.slice('streak_'.length).trim();
+      if (!memberName) return;
+      if (DarState.isHiddenTestAccount && DarState.isHiddenTestAccount(memberName) && !DarState.isAdmin()) return;
+      try {
+        const parsed = typeof val === 'string' ? JSON.parse(val) : val;
+        if (!parsed || typeof parsed !== 'object') return;
+        const lastDate = String(parsed.lastDate || '');
+        const rawStreak = Number(parsed.streak || 0);
+        const best = Math.max(Number(parsed.best || 0), rawStreak);
+        if (!lastDate && best <= 0) return;
+
+        let status = 'broken'; // 'active_today' | 'pending_today' | 'broken'
+        let current = 0;
+        let missedDays = 0;
+        if (lastDate === today) {
+          status = 'active_today';
+          current = Math.max(1, rawStreak);
+        } else if (lastDate === yest) {
+          status = 'pending_today';
+          current = Math.max(1, rawStreak);
+        } else {
+          status = 'broken';
+          current = 0;
+          missedDays = Math.max(1, daysBetweenDateKeys(lastDate, today) - 1);
+        }
+
+        // Count how many daily games completed today
+        const gamesMap = (parsed.games && typeof parsed.games === 'object') ? parsed.games : {};
+        const doneTodayCount = DAILY_GAME_IDS.filter(gid => gamesMap[gid] && gamesMap[gid].lastDate === today).length;
+
+        rows.push({
+          memberName,
+          displayName: DarState.displayName(memberName),
+          status,
+          current,
+          best,
+          lastDate,
+          missedDays,
+          doneTodayCount
+        });
+      } catch (e) {}
+    });
+
+    const rankOrder = { active_today: 0, pending_today: 1, broken: 2 };
+    rows.sort((a, b) => {
+      if (rankOrder[a.status] !== rankOrder[b.status]) return rankOrder[a.status] - rankOrder[b.status];
+      if (b.current !== a.current) return b.current - a.current;
+      if (a.status === 'broken' && a.missedDays !== b.missedDays) return a.missedDays - b.missedDays;
+      return b.best - a.best;
+    });
+    return rows;
+  }
+
+  function toggleStreaksExpand(sectionId = 'daily_streaks') {
+    expandedStreakCards[sectionId] = !expandedStreakCards[sectionId];
+    if (window.DarViews && DarViews.Games && DarViews.Games.render) {
+      DarViews.Games.render();
+    }
+  }
+
+  function renderFamilyStreaksCard(sectionId = 'daily_streaks') {
+    const rows = getAllMembersStreaks();
+    if (!rows.length) return '';
+
+    const activeCount = rows.filter(r => r.status === 'active_today').length;
+    const pendingCount = rows.filter(r => r.status === 'pending_today').length;
+    const brokenCount = rows.filter(r => r.status === 'broken').length;
+    const isExpanded = Boolean(expandedStreakCards[sectionId]);
+    const visible = isExpanded ? rows : rows.slice(0, 3);
+    const remaining = rows.length - visible.length;
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const myIdx = rows.findIndex(r => r.memberName === me);
+    const showPinnedMe = !isExpanded && myIdx >= 3;
+
+    const renderRow = (r, idx) => {
+      const isMe = r.memberName === me;
+      let statusBadge = '';
+      let subText = '';
+      if (r.status === 'active_today') {
+        statusBadge = `<span class="streak-pill-active">🔥 ${r.current} ${r.current === 1 ? 'يوم' : r.current === 2 ? 'يومان' : 'أيام'}</span>`;
+        subText = `لعب اليوم (${r.doneTodayCount}/5 تحديات) • أعلى ستريك: ${r.best}`;
+      } else if (r.status === 'pending_today') {
+        statusBadge = `<span class="streak-pill-pending">⏳ ${r.current} ${r.current === 1 ? 'يوم' : 'أيام'} (باقي اليوم)</span>`;
+        subText = `لعب أمس ولم يلعب اليوم بعد — قبل ينقطع! • الأعلى: ${r.best}`;
+      } else {
+        const missLbl = r.missedDays === 1 ? 'قطع يوم واحد' : r.missedDays === 2 ? 'قطع يومين' : `قطع ${r.missedDays} أيام`;
+        statusBadge = `<span class="streak-pill-broken">💔 انقطع (${missLbl})</span>`;
+        subText = `آخر لعب: ${DarState.formatDateAr(r.lastDate)} • أعلى ستريك: ${r.best}`;
+      }
+      return `
+        <div class="game-podium-row ${r.status === 'active_today' && idx === 0 ? 'rank-1' : ''} ${isMe ? 'is-me-row' : ''}">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;color:var(--se-navy-900);display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <span class="rank-num-chip">${idx + 1}</span>
+              <span>${DarState.esc(r.displayName)}</span>
+              ${isMe ? '<span class="badge badge-info" style="font-size:9.5px;padding:1px 6px;">أنت</span>' : ''}
+            </div>
+            <div class="text-xs text-muted" style="font-size:10.5px;margin-top:2px;">${subText}</div>
+          </div>
+          <div style="flex-shrink:0;">${statusBadge}</div>
+        </div>
+      `;
+    };
+
+    return `
+      <div class="card card-compact stack-sm" style="border:1.5px solid #FDE68A;background:linear-gradient(180deg,#FFFDF7 0%,#FFFFFF 100%);">
+        <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+          <div>
+            <h4 style="margin:0;font-size:15px;font-weight:800;color:var(--se-navy-900);">🔥 ستريك العائلة اليومي</h4>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">تابع المستمرين، المنتظرين اليوم، ومن قطع يوم</p>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <span class="streak-mini-stat active">🔥 ${activeCount}</span>
+            ${pendingCount ? `<span class="streak-mini-stat pending">⏳ ${pendingCount}</span>` : ''}
+            ${brokenCount ? `<span class="streak-mini-stat broken">💔 ${brokenCount}</span>` : ''}
+          </div>
+        </div>
+
+        <div class="game-podium-list">
+          ${visible.map((r, i) => renderRow(r, i)).join('')}
+          ${showPinnedMe ? `
+            <div class="podium-me-divider">ترتيبك الحالي</div>
+            ${renderRow(rows[myIdx], myIdx)}
+          ` : ''}
+        </div>
+
+        ${rows.length > 3 ? `
+          <button type="button" class="board-expand-btn" onclick="DarDailyGames.toggleStreaksExpand('${sectionId}')">
+            <span>${isExpanded ? 'إخفاء القائمة ▴' : `عرض باقي الأعضاء (+${remaining}) ▾`}</span>
+          </button>
+        ` : ''}
       </div>
     `;
   }
@@ -1807,6 +1965,9 @@ window.DarDailyGames = (function () {
     canAccessDaily,
     getStreakInfo,
     getGameStreak,
+    getAllMembersStreaks,
+    renderFamilyStreaksCard,
+    toggleStreaksExpand,
     markDailyDone,
     clearDailyTimers,
     resetTodayForAdminTest,

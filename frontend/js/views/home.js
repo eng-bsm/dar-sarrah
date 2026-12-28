@@ -245,7 +245,11 @@ window.DarViews.Home = (function () {
       .reduce((s, p) => s + DarState.num(p.amount), 0);
 
     const unclaimedMomCount = openMomReqs.filter(r => !r.hasQatta && !r.claimedByName && r.kind !== 'قطة').length;
-    const latestNews = DarState.getVisibleMemories()[0] || null;
+    const allVisNews = DarState.getVisibleMemories().slice().sort((a, b) => new Date(b.createdAt || b.eventDate || 0).getTime() - new Date(a.createdAt || a.eventDate || 0).getTime());
+    const unreadNewsList = allVisNews.filter(m => DarState.isMemoryUnread(m));
+    const latestNews = unreadNewsList[0] || allVisNews[0] || null;
+    const isLatestNewsUnread = Boolean(latestNews && DarState.isMemoryUnread(latestNews));
+    const unreadNewsCount = unreadNewsList.length;
 
     const compactHeroHtml = `
       <section class="hero-compact-strip">
@@ -452,15 +456,18 @@ window.DarViews.Home = (function () {
           : `<div class="calm-empty-line">✅ لا توجد قطات مفتوحة حالياً — جميع الالتزامات مسددة</div>`}
       </section>
 
-      <!-- 4. بوابة هادئة لآخر خبر متاح لك حسب مجلسك -->
+      <!-- 4. بوابة آخر خبر متاح لك حسب مجلسك (تتلوّن بوضوح عند وجود خبر جديد غير مقروء) -->
       ${latestNews ? `
-        <button class="calm-news-strip" onclick="DarViews.DarHub.setMajlisTab('${DarState.esc(latestNews.majlis || 'all')}');DarApp.switchTab('news');">
-          <span style="font-size:18px;flex-shrink:0;">${latestNews.kind === 'مولود' ? '🍼' : latestNews.kind === 'ذكرى زواج' ? '💍' : latestNews.kind === 'تخرج' ? '🎓' : latestNews.majlis === 'female' ? '🌸' : latestNews.majlis === 'male' ? '☕' : '🌿'}</span>
+        <button class="calm-news-strip ${isLatestNewsUnread ? 'is-unread' : ''}" onclick="DarState.markMemoryRead('${DarState.esc(latestNews.id)}');DarApp.updateNavBadges();DarViews.DarHub.setMajlisTab('${DarState.esc(latestNews.majlis || 'all')}');DarApp.switchTab('news');">
+          <span class="calm-news-ico" style="font-size:19px;flex-shrink:0;">${latestNews.kind === 'مولود' ? '🍼' : latestNews.kind === 'ذكرى زواج' ? '💍' : latestNews.kind === 'تخرج' ? '🎓' : latestNews.majlis === 'female' ? '🌸' : latestNews.majlis === 'male' ? '☕' : '🌿'}</span>
           <div style="flex:1;min-width:0;text-align:right;">
-            <div class="text-xs text-muted">${latestNews.majlis === 'male' ? 'مجلس الرجال' : latestNews.majlis === 'female' ? 'مجلس البنات' : 'ساحة الدار'} • ${DarState.esc(DarState.displayName(latestNews.authorName))}</div>
-            <div class="text-sm font-bold" style="color:var(--se-navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(latestNews.title)}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
+              ${isLatestNewsUnread ? `<span class="news-unread-pill">✨ خبر جديد${unreadNewsCount > 1 ? ` (+${unreadNewsCount - 1})` : ''}</span>` : ''}
+              <span class="text-xs ${isLatestNewsUnread ? 'news-unread-meta' : 'text-muted'}">${latestNews.majlis === 'male' ? 'مجلس الرجال' : latestNews.majlis === 'female' ? 'مجلس البنات' : 'ساحة الدار'} • ${DarState.esc(DarState.displayName(latestNews.authorName))}</span>
+            </div>
+            <div class="text-sm font-bold ${isLatestNewsUnread ? 'news-unread-title' : ''}" style="color:${isLatestNewsUnread ? '#78350F' : 'var(--se-navy-900)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(latestNews.title)}</div>
           </div>
-          <span class="text-xs font-bold" style="color:var(--se-blue-600);flex-shrink:0;">المجالس ←</span>
+          <span class="text-xs font-bold" style="color:${isLatestNewsUnread ? '#B45309' : 'var(--se-blue-600)'};flex-shrink:0;">${isLatestNewsUnread ? 'اقرأ الآن ←' : 'المجالس ←'}</span>
         </button>
       ` : ''}
     `;

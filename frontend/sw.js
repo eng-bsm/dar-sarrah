@@ -19,6 +19,38 @@ self.addEventListener('fetch', event => {
   }
 });
 
+self.addEventListener('push', event => {
+  let payload = { title: 'دار سَرَّة 🌿', body: 'لديك مستجد جديد في الدار', data: { tab: 'home', url: './index.html' } };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        payload = Object.assign(payload, parsed);
+      }
+    }
+  } catch (e) {
+    try {
+      const txt = event.data && event.data.text();
+      if (txt) payload.body = txt;
+    } catch (_) {}
+  }
+  const iconUrl = new URL('../assets/dar-sarrah-icon-192.png', self.location.href).href;
+  const badgeUrl = new URL('../assets/dar-sarrah-notif-badge.png', self.location.href).href;
+  event.waitUntil(
+    self.registration.showNotification(payload.title || 'دار سَرَّة', {
+      body: payload.body || '',
+      icon: iconUrl,
+      badge: badgeUrl,
+      dir: 'rtl',
+      lang: 'ar',
+      vibrate: [140, 60, 140],
+      tag: (payload.data && payload.data.key) || `dar_push_${Date.now()}`,
+      renotify: true,
+      data: Object.assign({ url: './index.html' }, payload.data || {})
+    })
+  );
+});
+
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || './index.html';

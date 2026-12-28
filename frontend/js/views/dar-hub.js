@@ -336,33 +336,48 @@ window.DarViews.DarHub = (function () {
           <div class="text-xs text-muted" style="text-align:center;padding:10px 6px;background:#FFFFFF;border-radius:12px;border:1px dashed var(--border-strong);">
             بانتظار أول مبادرة — سارع بالضغط على «أبشر.. عليّ» وتصدّر قائمة فرسان البرّ 💛
           </div>
-        ` : `
-          <div class="stack-sm">
-            ${ranked.slice(0, 5).map((item, idx) => {
-              const pct = Math.max(14, Math.round(((item.done * 2 + item.active) / maxScore) * 100));
-              const badgeTxt = item.done > 0
-                ? `${item.done} ${item.done === 1 ? 'طلب مُنجز' : item.done === 2 ? 'طلبان مُنجزان' : 'طلبات مُنجزة'}`
-                : `${item.active} قيد التوصيل`;
-              return `
-                <div class="birr-row ${idx === 0 ? 'top1' : ''}">
-                  <div class="birr-medal">${medals[idx] || (idx + 1)}</div>
-                  <div style="flex:1;min-width:0;">
-                    <div class="row-between">
-                      <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(item.name)}</strong>
-                      <div style="display:flex;gap:5px;align-items:center;">
-                        <span class="badge ${idx === 0 ? 'badge-royal' : 'badge-navy'}" style="font-size:10.5px;">${badgeTxt}</span>
-                        ${item.done > 0 && item.active > 0 ? `<span class="badge badge-info" style="font-size:10px;">+${item.active} جاري</span>` : ''}
+        ` : (() => {
+          const birrVisible = birrExpanded ? ranked : ranked.slice(0, 3);
+          const birrRem = ranked.length - birrVisible.length;
+          return `
+            <div class="stack-sm">
+              ${birrVisible.map((item, idx) => {
+                const pct = Math.max(14, Math.round(((item.done * 2 + item.active) / maxScore) * 100));
+                const badgeTxt = item.done > 0
+                  ? `${item.done} ${item.done === 1 ? 'طلب مُنجز' : item.done === 2 ? 'طلبان مُنجزان' : 'طلبات مُنجزة'}`
+                  : `${item.active} قيد التوصيل`;
+                return `
+                  <div class="birr-row ${idx === 0 ? 'top1' : ''}">
+                    <div class="birr-medal">${medals[idx] || (idx + 1)}</div>
+                    <div style="flex:1;min-width:0;">
+                      <div class="row-between">
+                        <strong class="text-sm" style="color:var(--se-navy-900);">${DarState.esc(DarState.displayName(item.name))}</strong>
+                        <div style="display:flex;gap:5px;align-items:center;">
+                          <span class="badge ${idx === 0 ? 'badge-royal' : 'badge-navy'}" style="font-size:10.5px;">${badgeTxt}</span>
+                          ${item.done > 0 && item.active > 0 ? `<span class="badge badge-info" style="font-size:10px;">+${item.active} جاري</span>` : ''}
+                        </div>
                       </div>
+                      <div class="birr-bar-bg"><div class="birr-bar-fill" style="width:${pct}%;"></div></div>
                     </div>
-                    <div class="birr-bar-bg"><div class="birr-bar-fill" style="width:${pct}%;"></div></div>
                   </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `}
+                `;
+              }).join('')}
+            </div>
+            ${ranked.length > 3 ? `
+              <button type="button" class="board-expand-btn" onclick="DarViews.DarHub.toggleBirrExpand()">
+                <span>${birrExpanded ? 'إخفاء القائمة ▴' : `عرض باقي الترتيب (+${birrRem}) ▾`}</span>
+              </button>
+            ` : ''}
+          `;
+        })()}
       </section>
     `;
+  }
+
+  let birrExpanded = false;
+  function toggleBirrExpand() {
+    birrExpanded = !birrExpanded;
+    renderMomRequests();
   }
 
   function renderMomRequests() {
@@ -2354,6 +2369,7 @@ window.DarViews.DarHub = (function () {
     const isV40 = DarState.isNewsV40EnabledForUser ? DarState.isNewsV40EnabledForUser() : false;
     const isStaff = DarState.isStaff();
     const canDel = DarState.canDeleteMemory(m);
+    const canEdit = DarState.canEditMemory ? DarState.canEditMemory(m) : false;
     const blessInfo = (!canComment && isV40) ? getMemoryBlessingsSummary(m) : { total: 0, active: [] };
     const isMomVoicePost = m.kind === 'صوت الوالدة' || (DarState.isMomAccount({ name: m.authorName }) && DarState.isAudioUrl(m.imageUrl));
     const voiceComments = comments.filter(c => c && (c.audioUrl || c.isMom));
@@ -2377,7 +2393,7 @@ window.DarViews.DarHub = (function () {
             <div class="feed-avatar">${DarState.esc(String(DarState.displayName(m.authorName) || 'د').slice(0, 1))}</div>
             <div style="min-width:0;">
               <div class="font-bold text-sm" style="color:var(--se-navy-900);">${DarState.esc(DarState.displayName(m.authorName))}</div>
-              <div class="text-xs text-muted">${DarState.esc(whenText)}${m.eventDate ? ' • ' + DarState.formatDateAr(m.eventDate) : ''}</div>
+              <div class="text-xs text-muted">${DarState.esc(whenText)}${m.eventDate ? ' • ' + DarState.formatDateAr(m.eventDate) : ''}${m.editedAt ? ' <span class="edited-tag">• معدّل</span>' : ''}</div>
             </div>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
@@ -2459,8 +2475,13 @@ window.DarViews.DarHub = (function () {
         ` : ''}
 
         ${buildReactionWhoBarHtml(m, emojis)}
-        ${(isStaff || canDel) ? `
+        ${(isStaff || canDel || canEdit) ? `
           <div class="feed-mod-bar">
+            ${canEdit ? `
+              <button type="button" class="btn btn-soft btn-xs" onclick="DarViews.DarHub.openEditMemorySheet('${m.id}')">
+                ✏️ تعديل
+              </button>
+            ` : ''}
             ${isStaff ? `
               <button type="button" class="btn btn-soft btn-xs" onclick="DarViews.DarHub.togglePinMemory('${m.id}', ${!m.pinned})">
                 ${m.pinned ? '📌 إلغاء التثبيت' : '📌 تثبيت'}
@@ -2618,7 +2639,12 @@ window.DarViews.DarHub = (function () {
       DarUI.toast('🌿 ساحة الدار للتفاعلات والتهاني السريعة فقط — التعليقات المفتوحة داخل كل مجلس لحاله');
       return;
     }
+    if (DarState.markMemoryRead) {
+      DarState.markMemoryRead(m.id);
+      if (window.DarApp && DarApp.updateNavBadges) DarApp.updateNavBadges();
+    }
     const comments = m.comments || [];
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
 
     DarUI.openSheet({
       title: m.majlis === 'female' ? 'تعليقات مجلس البنات والسيدات' : 'تعليقات مجلس الرجال',
@@ -2628,8 +2654,25 @@ window.DarViews.DarHub = (function () {
           ${comments.length === 0
             ? '<div class="card card-compact text-xs text-muted" style="text-align:center;">كن أول من يكتب تهنئة أو تعليقاً جميلاً ✨</div>'
             : `<div class="stack-sm">
-                 ${comments.map(c => {
-                   if (c.audioUrl || c.isMom) return renderMomVoiceCommentBubbleHtml(c, false);
+                 ${comments.map((c, cIdx) => {
+                   const likes = Array.isArray(c.likes) ? c.likes : [];
+                   const iLiked = likes.includes(me);
+                   const likerNames = likes.map(n => DarState.displayName(n));
+                   const likerSummary = likerNames.length <= 3
+                     ? likerNames.join('، ')
+                     : `${likerNames.slice(0, 2).join('، ')} و${likerNames.length - 2} آخرين`;
+                   const likeBtnHtml = `
+                     <div class="cmt-actions-row">
+                       <button type="button" class="cmt-like-btn ${iLiked ? 'active' : ''}" onclick="DarViews.DarHub.toggleCommentLike('${m.id}', ${cIdx})">
+                         <span>${iLiked ? '❤️' : '🤍'}</span>
+                         <span>${likes.length ? likes.length : 'إعجاب'}</span>
+                       </button>
+                       ${likerNames.length ? `<span class="cmt-likers-line">أعجب به: ${DarState.esc(likerSummary)}</span>` : ''}
+                     </div>
+                   `;
+                   if (c.audioUrl || c.isMom) {
+                     return `<div class="stack-xs">${renderMomVoiceCommentBubbleHtml(c, false)}${likeBtnHtml}</div>`;
+                   }
                    return `
                    <div class="card card-compact" style="background:var(--bg-subtle);padding:10px 12px;">
                      <div class="row-between" style="margin-bottom:3px;">
@@ -2637,6 +2680,7 @@ window.DarViews.DarHub = (function () {
                        <span class="text-xs text-muted">${DarState.formatRelativeAr(c.at)}</span>
                      </div>
                      <div class="text-sm" style="line-height:1.5;">${DarState.esc(c.text)}</div>
+                     ${likeBtnHtml}
                    </div>
                  `; }).join('')}
                </div>`}
@@ -2648,6 +2692,128 @@ window.DarViews.DarHub = (function () {
         </div>
       `
     });
+  }
+
+  async function toggleCommentLike(memoryId, commentIdx) {
+    try {
+      const res = await DarAPI.toggleCommentLike(memoryId, commentIdx);
+      DarUI.playSound(res && res.liked ? 'point' : 'tap');
+      openCommentsSheet(memoryId);
+      render();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر تحديث الإعجاب');
+    }
+  }
+
+  let editMemMediaState = { mode: 'keep', url: '' };
+
+  function openEditMemorySheet(memoryId) {
+    const m = (DarState.state.data.memories || []).map(DarState.parseMemory).find(x => String(x.id) === String(memoryId));
+    if (!m) { DarUI.toast('المنشور غير موجود'); return; }
+    if (!DarState.canEditMemory || !DarState.canEditMemory(m)) {
+      DarUI.toast('تعديل المنشور متاح للناشر أو الأدمن فقط');
+      return;
+    }
+    editMemMediaState = { mode: 'keep', url: m.imageUrl || '' };
+    const kinds = ['خبر', 'ذكريات', 'مولود', 'ذكرى زواج', 'تخرج'];
+    DarUI.openSheet({
+      title: '✏️ تعديل المنشور',
+      subtitle: `نُشر في ${m.majlis === 'male' ? 'مجلس الرجال' : m.majlis === 'female' ? 'مجلس البنات والسيدات' : 'ساحة الدار'}`,
+      html: `
+        <form onsubmit="DarViews.DarHub.submitEditMemory(event, '${m.id}')" class="stack-md">
+          <div class="field">
+            <label class="field-label" for="editMemKind">التصنيف</label>
+            <select id="editMemKind" class="select">
+              ${kinds.map(k => `<option value="${k}" ${m.kind === k ? 'selected' : ''}>${k}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="editMemTitle">العنوان</label>
+            <input id="editMemTitle" class="input" required maxlength="120" value="${DarState.esc(m.title || '')}" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="editMemBody">التفاصيل</label>
+            <textarea id="editMemBody" class="textarea" rows="3" placeholder="أضف تفاصيل أو نص المنشور...">${DarState.esc(m.body || '')}</textarea>
+          </div>
+          <div class="field">
+            <label class="field-label" for="editMemDate">تاريخ المناسبة</label>
+            <input id="editMemDate" class="input" type="date" value="${DarState.esc(String(m.eventDate || '').slice(0, 10))}" />
+          </div>
+          <div class="field">
+            <label class="field-label">الصورة المرفقة (اختياري)</label>
+            <div id="editMemImgPreview" style="margin-bottom:6px;">
+              ${m.imageUrl && !DarState.isVideoUrl(m.imageUrl) && !DarState.isAudioUrl(m.imageUrl) ? `
+                <div style="display:flex;align-items:center;gap:10px;background:var(--bg-subtle);padding:8px 10px;border-radius:12px;">
+                  <img src="${DarState.esc(m.imageUrl)}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;" alt="" />
+                  <span class="text-xs text-muted" style="flex:1;">الصورة الحالية محفوظة</span>
+                  <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearEditMemoryImg()">🗑️ إزالة</button>
+                </div>
+              ` : m.imageUrl ? `<div class="text-xs text-muted">مرفق وسائط حالي محفوظ</div>` : ''}
+            </div>
+            <input id="editMemImgInput" type="file" accept="image/*" class="input" onchange="DarViews.DarHub.onPickEditMemoryImg(this)" />
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="submit" id="editMemSaveBtn" class="btn btn-primary" style="flex:1;">حفظ التعديلات ✓</button>
+            <button type="button" class="btn btn-soft" onclick="DarUI.closeSheet()">إلغاء</button>
+          </div>
+        </form>
+      `
+    });
+  }
+
+  async function onPickEditMemoryImg(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await DarState.compressImage(file, 1200, 0.82);
+      editMemMediaState = { mode: 'replace', url: dataUrl };
+      const prev = document.getElementById('editMemImgPreview');
+      if (prev) {
+        prev.innerHTML = `
+          <div style="display:flex;align-items:center;gap:10px;background:#ECFDF5;padding:8px 10px;border-radius:12px;border:1px solid #A7F3D0;">
+            <img src="${dataUrl}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;" alt="" />
+            <span class="text-xs font-bold" style="color:#065F46;flex:1;">تم تجهيز الصورة الجديدة ✓</span>
+            <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearEditMemoryImg()">🗑️ إزالة</button>
+          </div>
+        `;
+      }
+    } catch (e) {
+      DarUI.toast('تعذر قراءة الصورة');
+    }
+  }
+
+  function clearEditMemoryImg() {
+    editMemMediaState = { mode: 'remove', url: '' };
+    const prev = document.getElementById('editMemImgPreview');
+    if (prev) prev.innerHTML = '<div class="text-xs text-muted">سيتم إزالة المرفق عند الحفظ</div>';
+    const inp = document.getElementById('editMemImgInput');
+    if (inp) inp.value = '';
+  }
+
+  async function submitEditMemory(e, memoryId) {
+    e.preventDefault();
+    const btn = document.getElementById('editMemSaveBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'جاري الحفظ...'; }
+    try {
+      const title = document.getElementById('editMemTitle')?.value.trim() || '';
+      const body = document.getElementById('editMemBody')?.value.trim() || '';
+      const kind = document.getElementById('editMemKind')?.value || 'ذكريات';
+      const eventDate = document.getElementById('editMemDate')?.value || '';
+      let imageUrl;
+      if (editMemMediaState.mode === 'remove') {
+        imageUrl = '';
+      } else if (editMemMediaState.mode === 'replace' && editMemMediaState.url) {
+        imageUrl = await DarAPI.uploadMedia(editMemMediaState.url, 'memories');
+      }
+      await DarAPI.updateMemory(memoryId, { title, body, kind, eventDate, imageUrl });
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast('تم حفظ تعديل المنشور ✓');
+      await DarApp.refreshData(false);
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر حفظ التعديلات');
+      if (btn) { btn.disabled = false; btn.textContent = 'حفظ التعديلات ✓'; }
+    }
   }
 
   function onChangeMemMajlis() {
@@ -3406,7 +3572,12 @@ window.DarViews.DarHub = (function () {
     togglePinMemory,
     openMoveMemorySheet,
     submitMoveMemory,
+    openEditMemorySheet,
+    onPickEditMemoryImg,
+    clearEditMemoryImg,
+    submitEditMemory,
     confirmDeleteMemory,
+    toggleBirrExpand,
     openInlineRecorder,
     flipInlineCamera,
     toggleInlineRecording,
@@ -3417,6 +3588,7 @@ window.DarViews.DarHub = (function () {
     submitMemory,
     react,
     comment,
+    toggleCommentLike,
     openNewGatheringSheet,
     submitGathering
   };
