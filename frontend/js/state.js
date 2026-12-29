@@ -1036,7 +1036,8 @@ window.DarState = (function () {
       comments.forEach((c, cIdx) => {
         if (!c || !c.author || c.author === me) return;
         const txt = String(c.text || '').trim();
-        const isMention = meMentionRe.test(txt);
+        const isDirectReply = Boolean(c.replyTo && (c.replyTo.author === me || (myShown && c.replyTo.displayName === myShown)));
+        const isMention = isDirectReply || meMentionRe.test(txt);
         if (!isMention && !iParticipated) return;
         const cTs = new Date(c.at || m.createdAt || Date.now()).getTime();
         items.push({
@@ -1046,8 +1047,8 @@ window.DarState = (function () {
           personal: true,
           icon: isMention ? '📣' : '💬',
           tone: isMention ? 'urgent' : 'blue',
-          tag: isMention ? 'منشن لك' : (m.authorName === me ? 'تعليق على منشورك' : 'رد في نقاشك'),
-          text: `${displayName(c.author)} علّق على «${String(m.title || '').slice(0, 26)}»: «${txt.slice(0, 48)}»`,
+          tag: isDirectReply ? 'رد على تعليقك' : (isMention ? 'منشن لك' : (m.authorName === me ? 'تعليق على منشورك' : 'رد في نقاشك')),
+          text: `${displayName(c.author)} ${isDirectReply ? 'رد عليك' : 'علّق'} على «${String(m.title || '').slice(0, 26)}»: «${txt.slice(0, 48)}»`,
           ts: cTs,
           tab: 'news'
         });

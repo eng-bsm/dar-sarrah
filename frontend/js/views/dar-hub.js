@@ -2643,6 +2643,9 @@ window.DarViews.DarHub = (function () {
       DarState.markMemoryRead(m.id);
       if (window.DarApp && DarApp.updateNavBadges) DarApp.updateNavBadges();
     }
+    if (activeCommentReply && String(activeCommentReply.memoryId) !== String(m.id)) {
+      activeCommentReply = null;
+    }
     const comments = m.comments || [];
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
 
@@ -2661,37 +2664,215 @@ window.DarViews.DarHub = (function () {
                    const likerSummary = likerNames.length <= 3
                      ? likerNames.join('، ')
                      : `${likerNames.slice(0, 2).join('، ')} و${likerNames.length - 2} آخرين`;
-                   const likeBtnHtml = `
+                   const replyQuoteHtml = (c.replyTo && c.replyTo.author) ? `
+                     <div class="cmt-reply-quote">
+                       <span class="cmt-reply-quote-author">↩️ رد على ${DarState.esc(c.replyTo.displayName || DarState.displayName(c.replyTo.author))}</span>
+                       ${c.replyTo.snippet ? `<span class="cmt-reply-quote-snip">«${DarState.esc(c.replyTo.snippet)}»</span>` : ''}
+                     </div>
+                   ` : '';
+                   const actionsRowHtml = `
                      <div class="cmt-actions-row">
                        <button type="button" class="cmt-like-btn ${iLiked ? 'active' : ''}" onclick="DarViews.DarHub.toggleCommentLike('${m.id}', ${cIdx})">
                          <span>${iLiked ? '❤️' : '🤍'}</span>
                          <span>${likes.length ? likes.length : 'إعجاب'}</span>
                        </button>
+                       <button type="button" class="cmt-reply-btn" onclick="DarViews.DarHub.replyToComment('${m.id}', ${cIdx})">
+                         <span>↩️</span>
+                         <span>رد</span>
+                       </button>
                        ${likerNames.length ? `<span class="cmt-likers-line">أعجب به: ${DarState.esc(likerSummary)}</span>` : ''}
                      </div>
                    `;
                    if (c.audioUrl || c.isMom) {
-                     return `<div class="stack-xs">${renderMomVoiceCommentBubbleHtml(c, false)}${likeBtnHtml}</div>`;
+                     return `<div class="stack-xs">${replyQuoteHtml}${renderMomVoiceCommentBubbleHtml(c, false)}${actionsRowHtml}</div>`;
                    }
                    return `
                    <div class="card card-compact" style="background:var(--bg-subtle);padding:10px 12px;">
+                     ${replyQuoteHtml}
                      <div class="row-between" style="margin-bottom:3px;">
                        <strong class="text-xs" style="color:var(--se-navy-900);">${DarState.esc(DarState.displayName(c.author))}</strong>
                        <span class="text-xs text-muted">${DarState.formatRelativeAr(c.at)}</span>
                      </div>
-                     <div class="text-sm" style="line-height:1.5;">${DarState.esc(c.text)}</div>
-                     ${likeBtnHtml}
+                     <div class="text-sm" style="line-height:1.6;">${formatCommentTextHtml(c.text)}</div>
+                     ${actionsRowHtml}
                    </div>
                  `; }).join('')}
                </div>`}
 
-          <form onsubmit="DarViews.DarHub.comment(event, '${m.id}')" style="display:flex;gap:8px;">
-            <input id="memSheetCmtInput" class="input" required placeholder="اكتب تعليقك أو تهنئتك..." />
-            <button type="submit" class="btn btn-primary btn-sm">إرسال</button>
-          </form>
+          <div class="stack-xs">
+            <div id="memReplyBanner" class="cmt-reply-banner ${activeCommentReply ? '' : 'hidden'}">
+              ${activeCommentReply ? renderReplyBannerInnerHtml(activeCommentReply) : ''}
+            </div>
+            <div id="memMentionSuggest" class="cmt-mention-suggest hidden"></div>
+            <form onsubmit="DarViews.DarHub.comment(event, '${m.id}')" style="display:flex;gap:8px;">
+              <input id="memSheetCmtInput" class="input" required autocomplete="off" placeholder="اكتب تعليقك أو استخدم @ للمنشن..." oninput="DarViews.DarHub.onCommentInput(this, '${m.id}')" />
+              <button type="submit" class="btn btn-primary btn-sm">إرسال</button>
+            </form>
+          </div>
         </div>
       `
     });
+  }
+
+  let activeCommentReply = null;
+
+  function renderReplyBannerInnerHtml(rep) {
+    if (!rep) return '';
+    return `
+      <div style="flex:1;min-width:0;">
+        <div class="text-xs font-extrabold" style="color:var(--se-blue-600);">↩️ الرد على @${DarState.esc(rep.displayName)}</div>
+        ${rep.snippet ? `<div class="text-xs text-muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">«${DarState.esc(rep.snippet)}»</div>` : ''}
+      </div>
+      <button type="button" class="cmt-reply-cancel" onclick="DarViews.DarHub.cancelCommentReply()" aria-label="إلغاء الرد">✕</button>
+    `;
+  }
+
+  function formatCommentTextHtml(rawText) {
+    const escaped = DarState.esc(String(rawText || ''));
+    // Gather known display names & raw names sorted longest-first so multi-word mentions highlight cleanly
+    const namesSet = new Set();
+    (DarState.state.data.members || []).forEach(mem => {
+      if (!mem || !mem.name) return;
+      const dn = DarState.displayName(mem.name);
+      if (dn) namesSet.add(DarState.esc(dn));
+      namesSet.add(DarState.esc(mem.name));
+    });
+    const known = Array.from(namesSet).filter(Boolean).sort((a, b) => b.length - a.length);
+    const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const knownPattern = known.length ? known.map(escRe).join('|') + '|' : '';
+    const re = new RegExp(`@(?:${knownPattern}[\\u0600-\\u06FF\\w_]+)`, 'g');
+    return escaped.replace(re, match => `<span class="cmt-mention-chip">${match}</span>`);
+  }
+
+  function getMentionCandidates(memoryId) {
+    const m = (DarState.state.data.memories || []).map(DarState.parseMemory).find(x => String(x.id) === String(memoryId));
+    const majlis = m ? (m.majlis || 'all') : 'all';
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const map = new Map();
+
+    // Prioritize people who already commented on or authored this post
+    const priority = [];
+    if (m && m.authorName && m.authorName !== me) priority.push(m.authorName);
+    (m && Array.isArray(m.comments) ? m.comments : []).forEach(c => {
+      if (c && c.author && c.author !== me) priority.push(c.author);
+    });
+    priority.forEach(rawName => {
+      if (!map.has(rawName)) map.set(rawName, DarState.displayName(rawName));
+    });
+
+    // Add accessible family members in the same majlis (respecting privacy)
+    (DarState.state.data.members || []).forEach(mem => {
+      if (!mem || !mem.name || mem.name === me) return;
+      if (DarState.isHiddenTestAccount && DarState.isHiddenTestAccount(mem.name) && !DarState.isAdmin()) return;
+      if (majlis === 'male' || majlis === 'female') {
+        const g = DarState.getMemberGender ? DarState.getMemberGender(mem.name) : '';
+        const isMom = DarState.isMomAccount({ name: mem.name });
+        const isAdm = DarState.isAdmin(mem);
+        if (g && g !== majlis && !isMom && !isAdm) return;
+      }
+      if (!map.has(mem.name)) map.set(mem.name, DarState.displayName(mem.name));
+    });
+
+    return Array.from(map.entries()).map(([rawName, displayName]) => ({ rawName, displayName }));
+  }
+
+  function replyToComment(memoryId, commentIdx) {
+    const m = (DarState.state.data.memories || []).map(DarState.parseMemory).find(x => String(x.id) === String(memoryId));
+    if (!m) return;
+    const c = (m.comments || [])[Number(commentIdx)];
+    if (!c || !c.author) return;
+    const disp = DarState.displayName(c.author);
+    const snippet = c.text ? String(c.text).trim().slice(0, 56) : (c.audioUrl ? '🎙️ رسالة صوتية' : '');
+    activeCommentReply = { memoryId: String(memoryId), author: c.author, displayName: disp, snippet };
+
+    const banner = document.getElementById('memReplyBanner');
+    if (banner) {
+      banner.innerHTML = renderReplyBannerInnerHtml(activeCommentReply);
+      banner.classList.remove('hidden');
+    }
+    const inp = document.getElementById('memSheetCmtInput');
+    if (inp) {
+      const mentionPrefix = `@${disp} `;
+      const cur = inp.value || '';
+      if (!cur.includes(`@${disp}`)) {
+        // Strip any previous leading @mention from a previous reply click
+        const cleaned = cur.replace(/^@[^\s]+\s+/, '');
+        inp.value = mentionPrefix + cleaned;
+      }
+      inp.focus();
+      try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+    }
+    const sug = document.getElementById('memMentionSuggest');
+    if (sug) sug.classList.add('hidden');
+    DarUI.playSound('tap');
+  }
+
+  function cancelCommentReply() {
+    const prevDisp = activeCommentReply ? activeCommentReply.displayName : '';
+    activeCommentReply = null;
+    const banner = document.getElementById('memReplyBanner');
+    if (banner) {
+      banner.innerHTML = '';
+      banner.classList.add('hidden');
+    }
+    const inp = document.getElementById('memSheetCmtInput');
+    if (inp && prevDisp && inp.value.trim() === `@${prevDisp}`) {
+      inp.value = '';
+    }
+  }
+
+  function onCommentInput(inputEl, memoryId) {
+    const sug = document.getElementById('memMentionSuggest');
+    if (!sug || !inputEl) return;
+    const val = inputEl.value || '';
+    const pos = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : val.length;
+    const before = val.slice(0, pos);
+    const match = before.match(/(?:^|\s)@([^\s@]{0,20})$/);
+    if (!match) {
+      sug.classList.add('hidden');
+      sug.innerHTML = '';
+      return;
+    }
+    const q = (match[1] || '').trim().toLowerCase();
+    const candidates = getMentionCandidates(memoryId).filter(item => {
+      if (!q) return true;
+      return item.displayName.toLowerCase().includes(q) || item.rawName.toLowerCase().includes(q);
+    }).slice(0, 8);
+
+    if (!candidates.length) {
+      sug.classList.add('hidden');
+      sug.innerHTML = '';
+      return;
+    }
+    sug.innerHTML = `
+      <div class="cmt-mention-suggest-lbl">📣 اختر شخصاً للمنشن:</div>
+      <div class="cmt-mention-suggest-list">
+        ${candidates.map(c => {
+          const safeName = DarState.esc(c.displayName).replace(/'/g, "\\'");
+          return `<button type="button" class="cmt-mention-pick" onclick="DarViews.DarHub.pickMention('${safeName}')">@${DarState.esc(c.displayName)}</button>`;
+        }).join('')}
+      </div>
+    `;
+    sug.classList.remove('hidden');
+  }
+
+  function pickMention(displayName) {
+    const inp = document.getElementById('memSheetCmtInput');
+    const sug = document.getElementById('memMentionSuggest');
+    if (!inp) return;
+    const val = inp.value || '';
+    const pos = typeof inp.selectionStart === 'number' ? inp.selectionStart : val.length;
+    const before = val.slice(0, pos);
+    const after = val.slice(pos);
+    const nextBefore = before.replace(/(^|\s)@[^\s@]{0,20}$/, `$1@${displayName} `);
+    inp.value = nextBefore + after;
+    inp.focus();
+    try { inp.setSelectionRange(nextBefore.length, nextBefore.length); } catch (e) {}
+    if (sug) {
+      sug.classList.add('hidden');
+      sug.innerHTML = '';
+    }
+    DarUI.playSound('tap');
   }
 
   async function toggleCommentLike(memoryId, commentIdx) {
@@ -3364,8 +3545,16 @@ window.DarViews.DarHub = (function () {
     const inp = document.getElementById('memSheetCmtInput');
     const text = inp ? inp.value.trim() : '';
     if (!text) return;
+    const replyTo = (activeCommentReply && String(activeCommentReply.memoryId) === String(memoryId))
+      ? {
+        author: activeCommentReply.author,
+        displayName: activeCommentReply.displayName,
+        snippet: activeCommentReply.snippet
+      }
+      : null;
     try {
-      await DarAPI.addMemoryComment(memoryId, text);
+      await DarAPI.addMemoryComment(memoryId, text, replyTo ? { replyTo } : {});
+      activeCommentReply = null;
       DarUI.playSound('point');
       render();
       openCommentsSheet(memoryId);
@@ -3589,6 +3778,10 @@ window.DarViews.DarHub = (function () {
     react,
     comment,
     toggleCommentLike,
+    replyToComment,
+    cancelCommentReply,
+    onCommentInput,
+    pickMention,
     openNewGatheringSheet,
     submitGathering
   };

@@ -1076,6 +1076,13 @@ window.DarAPI = (function () {
     if ((opts && opts.isMomVoice) || DarState.isMomAccount()) {
       entry.isMom = true;
     }
+    if (opts && opts.replyTo && opts.replyTo.author) {
+      entry.replyTo = {
+        author: String(opts.replyTo.author),
+        displayName: String(opts.replyTo.displayName || DarState.displayName(opts.replyTo.author)),
+        snippet: String(opts.replyTo.snippet || '').slice(0, 60)
+      };
+    }
     const comments = (mem.comments || []).concat([entry]);
     mem.comments = comments;
     if (isSupabase()) {
