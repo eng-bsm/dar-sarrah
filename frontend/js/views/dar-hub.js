@@ -2946,7 +2946,8 @@ window.DarViews.DarHub = (function () {
     const file = input && input.files && input.files[0];
     if (!file) return;
     try {
-      const dataUrl = await DarState.compressImage(file, 1200, 0.82);
+      const res = await DarState.compressImage(file, 1200, 0.82);
+      const dataUrl = (res && typeof res === 'object' && res.dataUrl) ? res.dataUrl : String(res || '');
       editMemMediaState = { mode: 'replace', url: dataUrl };
       const prev = document.getElementById('editMemImgPreview');
       if (prev) {
@@ -2984,7 +2985,7 @@ window.DarViews.DarHub = (function () {
       if (editMemMediaState.mode === 'remove') {
         imageUrl = '';
       } else if (editMemMediaState.mode === 'replace' && editMemMediaState.url) {
-        imageUrl = await DarAPI.uploadMedia(editMemMediaState.url, 'memories');
+        imageUrl = await DarAPI.uploadMedia(editMemMediaState.url, 'memories', 'memory_edit.jpg');
       }
       await DarAPI.updateMemory(memoryId, { title, body, kind, eventDate, imageUrl });
       DarUI.closeSheet();

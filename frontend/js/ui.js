@@ -401,11 +401,55 @@ window.DarUI = (function () {
     }, 1000);
   }
 
+  function openPhotoLightbox(url, caption = '') {
+    if (!url) return;
+    closePhotoLightbox();
+    const wrap = document.createElement('div');
+    wrap.id = 'darPhotoLightbox';
+    wrap.className = 'dar-lightbox';
+    wrap.onclick = e => { if (e.target === wrap) closePhotoLightbox(); };
+
+    const top = document.createElement('div');
+    top.className = 'dar-lightbox-top';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'dar-lightbox-close';
+    closeBtn.textContent = '✕ إغلاق';
+    closeBtn.onclick = closePhotoLightbox;
+    top.appendChild(closeBtn);
+    wrap.appendChild(top);
+
+    const img = document.createElement('img');
+    img.className = 'dar-lightbox-img';
+    img.src = url;
+    img.alt = caption || '';
+    wrap.appendChild(img);
+
+    if (caption) {
+      const cap = document.createElement('div');
+      cap.className = 'dar-lightbox-cap';
+      cap.textContent = caption;
+      wrap.appendChild(cap);
+    }
+
+    document.body.appendChild(wrap);
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closePhotoLightbox() {
+    const el = document.getElementById('darPhotoLightbox');
+    if (el) el.remove();
+    const sheetOpen = document.getElementById('bottomSheetBackdrop')?.classList.contains('open');
+    if (!sheetOpen) document.body.style.overflow = '';
+  }
+
   return {
     toast,
     openSheet,
     closeSheet,
     onBackdropClick,
+    openPhotoLightbox,
+    closePhotoLightbox,
     copy,
     openWhatsappShare,
     openWhatsappReminder,

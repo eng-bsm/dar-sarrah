@@ -1494,7 +1494,7 @@ window.DarState = (function () {
     if (isVideoUrl(u)) {
       return `<video class="feed-video" src="${esc(u)}" controls playsinline preload="none"${extraStyle ? ` style="${extraStyle}"` : ''}></video>`;
     }
-    return `<img src="${esc(u)}" alt="${esc(alt)}" class="${imgClass}"${extraStyle ? ` style="${extraStyle}"` : ''} loading="lazy" decoding="async" />`;
+    return `<img src="${esc(u)}" alt="${esc(alt)}" class="${imgClass}"${extraStyle ? ` style="${extraStyle}"` : ''} loading="lazy" decoding="async" onclick="if(window.DarUI&&DarUI.openPhotoLightbox)DarUI.openPhotoLightbox(this.src,this.alt)" />`;
   }
 
   return {

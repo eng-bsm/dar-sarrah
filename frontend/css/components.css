@@ -1512,10 +1512,13 @@
 
 .feed-photo {
   width: 100%;
-  max-height: 270px;
-  object-fit: cover;
+  height: auto;
+  max-height: 540px;
+  object-fit: contain;
+  background: #F1F5F9;
   border-radius: 14px;
   display: block;
+  cursor: zoom-in;
 }
 
 .feed-video {
@@ -4872,9 +4875,12 @@ body.mom-mode .bottom-nav .nav-item.active svg {
 
 .mom-news-photo {
   width: 100%;
-  max-height: 360px;
-  object-fit: cover;
+  height: auto;
+  max-height: 560px;
+  object-fit: contain;
+  background: #F1F5F9;
   display: block;
+  cursor: zoom-in;
 }
 
 .mom-news-title {
@@ -5840,3 +5846,59 @@ body.mom-mode .bottom-nav {
   cursor: pointer;
 }
 .cmt-mention-pick:active { background: #FEF3C7; transform: scale(0.95); }
+
+/* ================= v53: Fullscreen Photo Lightbox ================= */
+.dar-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(5, 10, 24, 0.94);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  gap: 12px;
+  animation: darLbFade 0.16s ease-out;
+}
+@keyframes darLbFade { from { opacity: 0; } to { opacity: 1; } }
+.dar-lightbox-top {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  z-index: 2;
+}
+.dar-lightbox-close {
+  padding: 8px 16px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dar-lightbox-img {
+  max-width: 96vw;
+  max-height: 80vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 14px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+}
+.dar-lightbox-cap {
+  max-width: 92vw;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.5;
+}
