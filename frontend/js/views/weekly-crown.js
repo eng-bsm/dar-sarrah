@@ -81,23 +81,34 @@ window.DarWeeklyCrown = (function () {
       };
     });
 
-    // Longest active family streak
+    // Longest active family streak (supports ties cleanly, e.g. "أمجاد و مالك")
     let streakHero = null;
     try {
       const members = (DarState.state.data && DarState.state.data.members) || [];
       if (window.DarAPI && DarAPI.getMemberStreaks) {
+        const todayStr = DarAPI.getSaudiDateKey ? DarAPI.getSaudiDateKey(0) : '';
+        const yestStr = DarAPI.getSaudiDateKey ? DarAPI.getSaudiDateKey(-1) : '';
         let bestDays = 0;
-        let bestName = '';
+        let winners = [];
         members.forEach(m => {
           const info = DarAPI.getMemberStreaks(m.name);
-          const s = Number(info && info.overall ? info.overall.streak : 0);
+          if (!info) return;
+          const s = Number(info.streak ?? (info.overall && info.overall.streak) ?? 0);
+          const lastD = String(info.lastDate || (info.overall && info.overall.lastDate) || '');
+          if (todayStr && lastD && lastD !== todayStr && lastD !== yestStr) return;
           if (s > bestDays) {
             bestDays = s;
-            bestName = m.name;
+            winners = [DarState.displayName(m.name)];
+          } else if (s === bestDays && bestDays >= 2) {
+            winners.push(DarState.displayName(m.name));
           }
         });
-        if (bestDays >= 2 && bestName) {
-          streakHero = { memberName: bestName, displayName: DarState.displayName(bestName), days: bestDays };
+        if (bestDays >= 2 && winners.length) {
+          const labelNames = winners.length <= 2
+            ? winners.join(' و ')
+            : `${winners.slice(0, 2).join(' و ')} (+${winners.length - 2})`;
+          const dayWord = bestDays <= 10 ? 'أيام' : 'يوماً';
+          streakHero = { displayName: labelNames, days: bestDays, daysLabel: `${bestDays} ${dayWord}` };
         }
       }
     } catch (e) {}
@@ -611,8 +622,9 @@ window.DarWeeklyCrown = (function () {
     if (summary.streakHero) {
       ctx.textAlign = 'right';
       ctx.fillStyle = '#FDE68A';
-      ctx.font = `700 23px ${FONT_UI}`;
-      ctx.fillText(`🔥 أطول التزام حالي: ${summary.streakHero.displayName} (${summary.streakHero.days} يوم)`, W - 80, H - 84);
+      ctx.font = `700 22px ${FONT_UI}`;
+      const dLabel = summary.streakHero.daysLabel || `${summary.streakHero.days} أيام`;
+      ctx.fillText(fitText(ctx, `🔥 أطول التزام: ${summary.streakHero.displayName} (${dLabel})`, 560), W - 80, H - 84);
       ctx.textAlign = 'left';
       ctx.fillStyle = '#00FF86';
       ctx.font = `700 22px ${FONT_UI}`;
@@ -633,25 +645,27 @@ window.DarWeeklyCrown = (function () {
         timeZone: 'Asia/Riyadh',
         weekday: 'short',
         hour: '2-digit',
+        minute: '2-digit',
         hour12: false
       }).formatToParts(new Date());
       const wd = (parts.find(p => p.type === 'weekday') || {}).value || '';
       const hr = parseInt((parts.find(p => p.type === 'hour') || {}).value || '12', 10);
-      return { isFriday: wd === 'Fri', hour: isNaN(hr) ? 12 : hr };
+      const mn = parseInt((parts.find(p => p.type === 'minute') || {}).value || '1', 10);
+      return { isFriday: wd === 'Fri', hour: isNaN(hr) ? 12 : hr, minute: isNaN(mn) ? 1 : mn };
     } catch (e) {
       const d = new Date(Date.now() + 3 * 3600000);
-      return { isFriday: d.getUTCDay() === 5, hour: d.getUTCHours() };
+      return { isFriday: d.getUTCDay() === 5, hour: d.getUTCHours(), minute: d.getUTCMinutes() };
     }
   }
 
-  // ================= Automatic Friday Publish (Race-Free, Respects Quiet Hours) =================
+  // ================= Automatic Friday Publish (12:01 AM Riyadh Time, Race-Free) =================
   async function maybeAutoPublishLastWeek() {
     if (autoCheckRan) return;
     if (!DarState.state.currentUser || !window.DarAPI || !DarAPI.publishWeeklyChampionsPost) return;
 
-    // Respect family sleep hours on Friday night/dawn: wait until 8:00 AM Riyadh time on Friday
+    // Trigger cleanly starting at 12:01 AM Friday Riyadh time (so week rollover completes cleanly)
     const clk = getSaudiClockNow();
-    if (clk.isFriday && clk.hour < 8) return;
+    if (clk.isFriday && clk.hour === 0 && clk.minute < 1) return;
 
     autoCheckRan = true;
 
@@ -794,7 +808,7 @@ window.DarWeeklyCrown = (function () {
         </div>
 
         <p class="text-xs text-muted" style="margin:0;text-align:center;line-height:1.6;">
-          💡 ملاحظة: إذا لم تنشره يدوياً ليلة الخميس، سيقوم النظام بنشره تلقائياً فجر الجمعة بدون أي تكرار.
+          💡 ملاحظة: إذا لم تنشره يدوياً ليلة الخميس، سيقوم النظام بنشره تلقائياً الساعة 12:01 صباح الجمعة بدون أي تكرار.
         </p>
       </div>
     `;

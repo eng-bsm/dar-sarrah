@@ -3,8 +3,8 @@
  * لتفعيل Supabase في دقيقتين: ضع SUPABASE_URL و SUPABASE_ANON_KEY أدناه (أو من لوحة الأدمن).
  */
 window.DAR_CONFIG = {
-  APP_VERSION: '20261231v64',
-  APP_VERSION_LABEL: 'v64',
+  APP_VERSION: '20261231v65',
+  APP_VERSION_LABEL: 'v65',
   APP_URL: 'https://eng-bsm.github.io/dar-sarrah/',
   DEFAULT_LOGO: '',
   CORE_MEMBERS: ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'],

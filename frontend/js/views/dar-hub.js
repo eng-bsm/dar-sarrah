@@ -43,6 +43,7 @@ window.DarViews.DarHub = (function () {
     'ذكرى زواج': { cls: 'kind-wedding', icon: '💍', badge: 'ذكرى زواج', group: 'celebration' },
     'تخرج': { cls: 'kind-grad', icon: '🎓', badge: 'تخرج وإنجاز', group: 'achievement' },
     'ذكريات': { cls: 'kind-memory', icon: '📸', badge: 'ذكريات الدار', group: 'archive' },
+    'تتويج 🏆': { cls: 'kind-grad', icon: '🏆', badge: 'تتويج أبطال الأسبوع', group: 'achievement' },
     'خبر': { cls: 'kind-news', icon: '📰', badge: 'خبر جديد', group: 'announcements' }
   };
 
@@ -2937,7 +2938,8 @@ window.DarViews.DarHub = (function () {
       return;
     }
     editMemMediaState = { mode: 'keep', url: m.imageUrl || '' };
-    const kinds = ['خبر', 'ذكريات', 'مولود', 'ذكرى زواج', 'تخرج'];
+    const kinds = ['خبر', 'تتويج 🏆', 'ذكريات', 'مولود', 'ذكرى زواج', 'تخرج'];
+    if (m.kind && !kinds.includes(m.kind)) kinds.unshift(m.kind);
     DarUI.openSheet({
       title: '✏️ تعديل المنشور',
       subtitle: `نُشر في ${m.majlis === 'male' ? 'مجلس الرجال' : m.majlis === 'female' ? 'مجلس البنات والسيدات' : 'ساحة الدار'}`,
