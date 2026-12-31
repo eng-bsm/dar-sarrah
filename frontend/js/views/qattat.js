@@ -100,7 +100,7 @@ window.DarViews.Qattat = (function () {
             <h3 style="margin:0 0 6px;font-size:15.5px;font-weight:800;color:var(--navy-900);">${DarState.esc(q.title)}</h3>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               ${statusBadge}
-              ${isOwner && pendingCount > 0 ? `<span class="badge badge-warning">${pendingCount} إيصال للمراجعة</span>` : ''}
+              ${isOwner && pendingCount > 0 ? `<span class="badge badge-warning">${pendingCount} دفعة للمراجعة</span>` : ''}
             </div>
           </div>
           <div style="text-align:left;flex-shrink:0;background:var(--bg-subtle);border:1px solid var(--border-subtle);border-radius:12px;padding:7px 11px;">
@@ -179,7 +179,7 @@ window.DarViews.Qattat = (function () {
       `;
     }).join('');
 
-    const shareMsg = `حياكم الله في دار سَرَّة 🌿\nقطة: ${q.title}\nإجمالي القطة: ${DarState.formatMoney(totalExpected)} ريال\nنصيب الفرد: ${DarState.formatMoney(q.amount)} ريال\nالمشاركون (${parts.length}): ${parts.join('، ')}\n${q.ownerPaymentInfo ? 'حساب التحويل: ' + q.ownerPaymentInfo + '\n' : ''}ادخل المنصة لرفع الإيصال:\n${window.DAR_CONFIG.APP_URL}`;
+    const shareMsg = `حياكم الله في دار سَرَّة 🌿\nقطة: ${q.title}\nإجمالي القطة: ${DarState.formatMoney(totalExpected)} ريال\nنصيب الفرد: ${DarState.formatMoney(q.amount)} ريال\nالمشاركون (${parts.length}): ${parts.join('، ')}\n${q.ownerPaymentInfo ? 'حساب التحويل: ' + q.ownerPaymentInfo + '\n' : ''}ادخل المنصة لتأكيد السداد:\n${window.DAR_CONFIG.APP_URL}`;
 
     DarUI.openSheet({
       title: q.title,
@@ -212,8 +212,7 @@ window.DarViews.Qattat = (function () {
 
         ${canPay ? `
           <button class="btn btn-primary btn-block" onclick="DarViews.Qattat.openReceiptSheet('${DarState.esc(q.code)}')">
-            ${DarIcons.get('upload', 16)}
-            <span>رفع إيصال السداد (${DarState.formatMoney(DarState.getMemberShare(q, me))} ريال)</span>
+            <span>✓ تأكيد السداد (${DarState.formatMoney(DarState.getMemberShare(q, me))} ريال)</span>
           </button>
         ` : ''}
 
@@ -480,7 +479,7 @@ window.DarViews.Qattat = (function () {
         </div>
       `;
     } else {
-      const shareText = s.aiWhatsappMsg || `حياكم الله في دار سَرَّة 🌿\nقطة جديدة: ${s.title}\nنصيب الفرد: ${DarState.formatMoney(perPerson)} ريال\nالمشاركون: ${s.participants.join('، ')}\n${s.ownerPaymentInfo ? 'التحويل على: ' + s.ownerPaymentInfo + '\n' : ''}للمتابعة ورفع الإيصال:\n${window.DAR_CONFIG.APP_URL}`;
+      const shareText = s.aiWhatsappMsg || `حياكم الله في دار سَرَّة 🌿\nقطة جديدة: ${s.title}\nنصيب الفرد: ${DarState.formatMoney(perPerson)} ريال\nالمشاركون: ${s.participants.join('، ')}\n${s.ownerPaymentInfo ? 'التحويل على: ' + s.ownerPaymentInfo + '\n' : ''}للمتابعة وتأكيد السداد:\n${window.DAR_CONFIG.APP_URL}`;
       stepHtml = `
         <div class="card" style="background:var(--bg-subtle);">
           <div class="row-between" style="margin-bottom:8px;">
@@ -593,7 +592,7 @@ window.DarViews.Qattat = (function () {
     }
   }
 
-  // ================= Receipt Upload Sheet (with Compression) =================
+  // ================= Payment Confirmation Sheet (No Receipt Upload Needed) =================
   function openReceiptSheet(qattaCode) {
     const q = (DarState.state.data.qattat || []).find(x => x.code === qattaCode);
     if (!q) return;
@@ -601,9 +600,13 @@ window.DarViews.Qattat = (function () {
     const share = DarState.getMemberShare(q, DarState.state.currentUser.name);
 
     DarUI.openSheet({
-      title: 'رفع إيصال السداد',
+      title: 'تأكيد سداد القطّة',
       subtitle: `${q.title} • ${DarState.formatMoney(share)} ريال`,
       html: `
+        <div class="card card-compact text-xs" style="background:#ECFDF5;border-color:#A7F3D0;color:#065F46;line-height:1.6;">
+          ✅ ما يحتاج ترفع صورة إيصال — اختر طريقة التحويل واضغط تأكيد السداد مباشرة.
+        </div>
+
         <div class="field">
           <label class="field-label">قناة التحويل المستخدمة</label>
           <select id="recChannel" class="select">
@@ -611,56 +614,39 @@ window.DarViews.Qattat = (function () {
             <option value="آيبان الأهلي">آيبان الأهلي</option>
             <option value="جوال سريع">جوال سريع</option>
             <option value="تحويل بنكي">تحويل بنكي آخر</option>
+            <option value="كاش">كاش</option>
           </select>
         </div>
 
-        <label style="display:block;border:2px dashed var(--border-strong);border-radius:18px;padding:24px 16px;text-align:center;cursor:pointer;background:var(--bg-subtle);">
-          <div style="color:var(--gold-600);margin-bottom:6px;">${DarIcons.get('upload', 28)}</div>
-          <p id="recFileLbl" class="font-bold text-sm" style="margin:0;">اضغط لإرفاق صورة الإيصال (تُضغط تلقائياً للسرعة)</p>
-          <input type="file" accept="image/*" class="hidden" onchange="DarViews.Qattat.onPickReceipt(event)" />
-        </label>
-
-        <button id="recSubmitBtn" class="btn btn-primary btn-block" onclick="DarViews.Qattat.submitReceipt('${DarState.esc(q.code)}', ${share})">إرسال الإيصال للاعتماد</button>
+        <button id="recSubmitBtn" class="btn btn-primary btn-block" onclick="DarViews.Qattat.submitReceipt('${DarState.esc(q.code)}', ${share})">✓ تأكيد السداد الآن</button>
       `
     });
   }
 
-  async function onPickReceipt(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const lbl = document.getElementById('recFileLbl');
-    if (lbl) lbl.textContent = 'جاري ضغط الصورة...';
-    try {
-      const { dataUrl, mime } = await DarState.compressImage(file, 960, 0.78);
-      pickedReceipt = { dataUrl, mime, name: file.name.replace(/\.[^.]+$/, '.jpg') };
-      if (lbl) lbl.textContent = `✓ جاهز: ${file.name}`;
-    } catch (err) {
-      DarUI.toast('تعذر قراءة الصورة');
-    }
-  }
+  async function onPickReceipt() {}
 
   async function submitReceipt(qattaCode, amount) {
     const btn = document.getElementById('recSubmitBtn');
     if (btn) btn.disabled = true;
     const channel = document.getElementById('recChannel').value;
-    DarUI.toast('جاري رفع الإيصال...');
+    DarUI.toast('جاري تسجيل السداد...');
     try {
       await DarAPI.submitPayment({
         qattaCode,
         memberName: DarState.state.currentUser.name,
         amount,
         channel,
-        receiptDataUrl: pickedReceipt.dataUrl,
-        receiptMime: pickedReceipt.mime,
-        receiptName: pickedReceipt.name,
+        receiptDataUrl: '',
+        receiptMime: '',
+        receiptName: '',
         directApprove: false
       });
       DarUI.closeSheet();
       DarUI.playSound('correct');
-      DarUI.toast('تم إرسال الإيصال بنجاح ✓');
+      DarUI.toast('تم تسجيل سدادك بنجاح ✓');
       await DarApp.refreshData(false);
     } catch (err) {
-      DarUI.toast(err.message || 'تعذر إرسال الإيصال');
+      DarUI.toast(err.message || 'تعذر تسجيل السداد');
       if (btn) btn.disabled = false;
     }
   }
@@ -671,7 +657,7 @@ window.DarViews.Qattat = (function () {
       await DarAPI.reviewPayment(paymentId, qattaCode, status);
       DarUI.closeSheet();
       DarUI.playSound('correct');
-      DarUI.toast(status === 'معتمد' ? 'تم الاعتماد بنجاح ✓' : 'تم رفض الإيصال');
+      DarUI.toast(status === 'معتمد' ? 'تم اعتماد السداد بنجاح ✓' : 'تم رفض الدفعة');
       await DarApp.refreshData(false);
     } catch (err) {
       DarUI.toast(err.message || 'تعذر التحديث');
@@ -715,7 +701,7 @@ window.DarViews.Qattat = (function () {
 
     DarUI.openSheet({
       title: 'حسابات صندوق دار سَرَّة',
-      subtitle: 'انسخ الحساب بلمسة واحدة ثم ارفع الإيصال',
+      subtitle: 'انسخ الحساب بلمسة واحدة ثم أكّد السداد من القطة',
       html: channels.length
         ? channels.map(c => `
             <div class="hosp-row">

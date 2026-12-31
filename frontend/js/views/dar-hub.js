@@ -2407,7 +2407,7 @@ window.DarViews.DarHub = (function () {
     const voiceComments = comments.filter(c => c && (c.audioUrl || c.isMom));
 
     return `
-      <article class="feed-card ${m.pinned ? 'is-pinned' : ''} ${isMomVoicePost ? 'is-mom-voice-post' : ''}">
+      <article id="memCard_${DarState.esc(m.id)}" class="feed-card ${m.pinned ? 'is-pinned' : ''} ${isMomVoicePost ? 'is-mom-voice-post' : ''}">
         <div class="feed-card-accent ${meta.cls}"></div>
         ${isMomVoicePost ? `
           <div class="feed-mom-voice-banner">
@@ -2477,19 +2477,28 @@ window.DarViews.DarHub = (function () {
             }).join('')}
           </div>
 
-          ${canComment ? `
-            <button class="feed-comment-btn" onclick="DarViews.DarHub.openCommentsSheet('${m.id}')">
-              ${DarIcons.get('message', 14)}
-              <span>التعليقات (${comments.length})</span>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            ${canComment ? `
+              <button class="feed-comment-btn" onclick="DarViews.DarHub.openCommentsSheet('${m.id}')">
+                ${DarIcons.get('message', 14)}
+                <span>التعليقات (${comments.length})</span>
+              </button>
+            ` : isV40 ? `
+              <button class="feed-comment-btn" onclick="DarViews.DarHub.openBlessingsSheet('${m.id}')">
+                <span>💐</span>
+                <span>تهنئة سريعة${blessInfo.total ? ` (${blessInfo.total})` : ''}</span>
+              </button>
+            ` : `
+              <span class="text-xs text-muted" style="font-weight:700;padding:4px 6px;">🌿 تفاعلات فقط</span>
+            `}
+            <button type="button" class="feed-share-wa-btn" onclick="DarViews.DarHub.shareMemoryWhatsapp('${m.id}')" title="مشاركة في واتساب">
+              ${DarIcons.get('whatsapp', 13)}
+              <span>مشاركة</span>
             </button>
-          ` : isV40 ? `
-            <button class="feed-comment-btn" onclick="DarViews.DarHub.openBlessingsSheet('${m.id}')">
-              <span>💐</span>
-              <span>تهنئة سريعة${blessInfo.total ? ` (${blessInfo.total})` : ''}</span>
+            <button type="button" class="feed-copy-link-btn" onclick="DarViews.DarHub.copyMemoryLink('${m.id}')" title="نسخ رابط المنشور">
+              🔗
             </button>
-          ` : `
-            <span class="text-xs text-muted" style="font-weight:700;padding:4px 8px;">🌿 تفاعلات فقط</span>
-          `}
+          </div>
         </div>
 
         ${blessInfo.active.length ? `
@@ -3737,6 +3746,60 @@ window.DarViews.DarHub = (function () {
     await DarApp.refreshData(false);
   }
 
+  function buildMemoryDeepLink(memoryId) {
+    const base = String((window.DAR_CONFIG && window.DAR_CONFIG.APP_URL) || (window.location.origin + window.location.pathname)).replace(/\/+$/, '');
+    return `${base}/#news/${encodeURIComponent(String(memoryId))}`;
+  }
+
+  function shareMemoryWhatsapp(memoryId) {
+    const m = (DarState.state.data.memories || []).map(DarState.parseMemory).find(x => String(x.id) === String(memoryId));
+    if (!m || !DarState.canAccessMajlis(m.majlis || 'all')) {
+      DarUI.toast('تعذر العثور على المنشور');
+      return;
+    }
+    const majLbl = m.majlis === 'male' ? 'مجلس الرجال ☕' : m.majlis === 'female' ? 'مجلس البنات 🌸' : 'ساحة الدار 🌿';
+    const author = DarState.displayName(m.authorName);
+    const snippet = m.body && m.body !== m.title ? `\n${String(m.body).trim().slice(0, 140)}${m.body.length > 140 ? '...' : ''}` : '';
+    const link = buildMemoryDeepLink(m.id);
+    const msg = `🌿 منشور من دار سَرَّة (${majLbl})\n*${m.title}* — بواسطة ${author}${snippet}\n\n🔗 افتح المنشور مباشرة في دار سَرَّة:\n${link}`;
+    DarUI.openWhatsappShare(msg);
+  }
+
+  async function copyMemoryLink(memoryId) {
+    const link = buildMemoryDeepLink(memoryId);
+    try {
+      if (DarUI.copy) {
+        DarUI.copy(link, 'تم نسخ رابط المنشور 🔗');
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(link);
+        DarUI.toast('تم نسخ رابط المنشور 🔗');
+      }
+    } catch (e) {
+      DarUI.toast('الرابط: ' + link);
+    }
+  }
+
+  function focusMemoryById(memoryId) {
+    const m = (DarState.state.data.memories || []).map(DarState.parseMemory).find(x => String(x.id) === String(memoryId));
+    if (!m) return;
+    if (!DarState.canAccessMajlis(m.majlis || 'all')) {
+      DarUI.toast('🔒 هذا المنشور خاص بمجلس آخر');
+      return;
+    }
+    activeMajlisTab = m.majlis || 'all';
+    if (DarState.markMemoryRead) DarState.markMemoryRead(m.id);
+    if (window.DarApp && DarApp.updateNavBadges) DarApp.updateNavBadges();
+    render();
+    setTimeout(() => {
+      const card = document.getElementById('memCard_' + m.id);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('feed-card-highlight');
+        setTimeout(() => card.classList.remove('feed-card-highlight'), 3200);
+      }
+    }, 120);
+  }
+
   return {
     setSubTab,
     setMemoryFilter,
@@ -3765,6 +3828,9 @@ window.DarViews.DarHub = (function () {
     onPickMomProofImg,
     submitMomUpdate,
     shareMomRequestWhatsapp,
+    shareMemoryWhatsapp,
+    copyMemoryLink,
+    focusMemoryById,
     openCommentsSheet,
     openReactionsSheet,
     openBlessingsSheet,

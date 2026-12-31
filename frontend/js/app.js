@@ -1539,16 +1539,37 @@ window.DarApp = (function () {
     } catch (e) {}
   }
 
+  function capturePendingDeepHash() {
+    try {
+      const h = String(window.location.hash || '').replace(/^#/, '');
+      if (h && h.includes('/')) {
+        sessionStorage.setItem('darPendingDeepHash', h);
+      }
+    } catch (e) {}
+  }
+  capturePendingDeepHash();
+
   function restoreSavedRoute() {
     let tab = 'home';
     let game = 'hub';
+    let newsPostId = '';
     try {
-      const h = String(window.location.hash || '').replace(/^#/, '');
+      let h = String(window.location.hash || '').replace(/^#/, '');
+      if (!h) {
+        const pending = sessionStorage.getItem('darPendingDeepHash') || '';
+        if (pending) {
+          h = pending;
+          sessionStorage.removeItem('darPendingDeepHash');
+        }
+      } else if (h.includes('/')) {
+        sessionStorage.removeItem('darPendingDeepHash');
+      }
       if (h) {
-        const [ht, hg] = h.split('/');
+        const [ht, sub] = h.split('/');
         if (VALID_TABS.has(ht)) {
           tab = ht;
-          if (ht === 'games' && hg) game = hg;
+          if (ht === 'games' && sub) game = decodeURIComponent(sub);
+          if (ht === 'news' && sub) newsPostId = decodeURIComponent(sub);
         }
       } else {
         const raw = sessionStorage.getItem(ROUTE_KEY);
@@ -1569,6 +1590,9 @@ window.DarApp = (function () {
     }
     if (tab === 'games' && game && game !== 'hub' && DarViews.Games && DarViews.Games.openGame) {
       DarViews.Games.openGame(game, { skipHistory: true, noScroll: true });
+    }
+    if (tab === 'news' && newsPostId && DarViews.DarHub && DarViews.DarHub.focusMemoryById) {
+      setTimeout(() => DarViews.DarHub.focusMemoryById(newsPostId), 180);
     }
   }
 

@@ -5,6 +5,49 @@ window.DarViews = window.DarViews || {};
 
 window.DarViews.Admin = (function () {
   let engageOffsetDays = 0;
+  let openAccordionId = '';
+  let accordionUserInteracted = false;
+  let engShowAll = false;
+  let memberSearchQuery = '';
+
+  function toggleAccordion(secId) {
+    accordionUserInteracted = true;
+    openAccordionId = (openAccordionId === secId) ? '' : secId;
+    render();
+  }
+
+  function toggleEngShowAll() {
+    engShowAll = !engShowAll;
+    render();
+  }
+
+  function filterMembersList(val) {
+    memberSearchQuery = String(val || '');
+    const q = memberSearchQuery.trim().toLowerCase();
+    document.querySelectorAll('[data-admin-member-row]').forEach(row => {
+      const hay = (row.getAttribute('data-admin-member-row') || '').toLowerCase();
+      row.style.display = (!q || hay.includes(q)) ? '' : 'none';
+    });
+  }
+
+  function renderAccordionHtml({ id, icon = '', title, badgeHtml = '', tone = '', bodyHtml }) {
+    const isOpen = openAccordionId === id;
+    return `
+      <section class="admin-acc-card ${tone ? 'tone-' + tone : ''} ${isOpen ? 'is-open' : ''}">
+        <button type="button" class="admin-acc-head" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="DarViews.Admin.toggleAccordion('${id}')">
+          <div class="admin-acc-title-wrap">
+            ${icon ? `<span class="admin-acc-ico">${icon}</span>` : ''}
+            <span class="admin-acc-title">${title}</span>
+          </div>
+          <div class="admin-acc-right">
+            ${badgeHtml}
+            <span class="admin-acc-arrow">${isOpen ? '▴' : '▾'}</span>
+          </div>
+        </button>
+        ${isOpen ? `<div class="admin-acc-body stack-md">${bodyHtml}</div>` : ''}
+      </section>
+    `;
+  }
 
   function formatDurationBrief(totalSec) {
     const s = Math.max(0, Math.round(Number(totalSec || 0)));
@@ -240,291 +283,334 @@ window.DarViews.Admin = (function () {
     const engWebOnlyCount = engRows.length - engAppCount;
     const platIcon = p => p === 'ios' ? '🍎' : p === 'android' ? '🤖' : '💻';
 
+    if (!accordionUserInteracted && pending.length > 0 && !openAccordionId) {
+      openAccordionId = 'payments';
+    }
+
+    const visibleEngRows = engShowAll ? engRows : engRows.slice(0, 5);
+    const hiddenEngCount = Math.max(0, engRows.length - visibleEngRows.length);
+    const memQueryNorm = memberSearchQuery.trim().toLowerCase();
+
+    const paymentsBodyHtml = pending.length === 0
+      ? '<p class="text-xs text-muted" style="margin:0;">لا توجد دفعات معلقة بانتظار الاعتماد حالياً ✓</p>'
+      : pending.map(p => `
+          <div class="hosp-row" style="flex-wrap:wrap;">
+            <div>
+              <div class="font-bold text-sm">${DarState.esc(DarState.displayName(p.memberName))} • ${DarState.formatMoney(p.amount)} ر.س</div>
+              <div class="text-xs text-muted">قطة: ${DarState.esc(p.qattaCode)} • ${DarState.esc(p.channel)}</div>
+              ${p.receiptUrl ? `<a href="${DarState.esc(p.receiptUrl)}" target="_blank" rel="noopener" class="text-xs font-bold" style="color:var(--gold-600);text-decoration:underline;">عرض المرفق السابق</a>` : ''}
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-success btn-xs" onclick="DarViews.Qattat.review('${p.id}','${DarState.esc(p.qattaCode)}','معتمد')">اعتماد</button>
+              <button class="btn btn-danger-soft btn-xs" onclick="DarViews.Qattat.review('${p.id}','${DarState.esc(p.qattaCode)}','مرفوض')">رفض</button>
+            </div>
+          </div>
+        `).join('');
+
+    const engagementBodyHtml = `
+      <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+        <p class="text-xs text-muted" style="margin:0;">عدد مرات الدخول والمدة ونوع الاستخدام (${engDateKey})</p>
+        <div style="display:flex;gap:4px;">
+          <button class="btn ${engageOffsetDays === 0 ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setEngagementOffset(0)">اليوم</button>
+          <button class="btn ${engageOffsetDays === -1 ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setEngagementOffset(-1)">أمس</button>
+        </div>
+      </div>
+
+      <div class="grid-3" style="gap:8px;text-align:center;">
+        <div class="hosp-row" style="flex-direction:column;gap:2px;padding:10px 6px;">
+          <strong style="font-size:18px;color:var(--se-navy-900);">${engRows.length}</strong>
+          <span class="text-xs text-muted">عضو نشط</span>
+        </div>
+        <div class="hosp-row" style="flex-direction:column;gap:2px;padding:10px 6px;">
+          <strong style="font-size:18px;color:var(--se-blue-600);">${engTotalVisits}</strong>
+          <span class="text-xs text-muted">مرة دخول</span>
+        </div>
+        <div class="hosp-row" style="flex-direction:column;gap:2px;padding:10px 6px;">
+          <strong style="font-size:16px;color:var(--success-700);">${formatDurationBrief(engTotalSec)}</strong>
+          <span class="text-xs text-muted">إجمالي المدة</span>
+        </div>
+      </div>
+
+      ${engRows.length > 0 ? `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="badge badge-success" style="font-size:11.5px;">📲 بالتطبيق المثبّت: ${engAppCount}</span>
+          <span class="badge badge-navy" style="font-size:11.5px;">🌐 بالرابط فقط: ${engWebOnlyCount}</span>
+        </div>
+      ` : ''}
+
+      ${engRows.length === 0
+        ? `<div class="calm-empty-line">لا توجد زيارات مسجلة بتاريخ ${engDateKey} بعد (يبدأ الرصد التلقائي من الآن ✓)</div>`
+        : `<div class="stack-sm">
+             ${visibleEngRows.map((r, i) => {
+               const isApp = Boolean(r.usedApp || r.mode === 'app');
+               const modeBadge = isApp
+                 ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">📲 تطبيق ${platIcon(r.platform)}</span>`
+                 : `<span class="badge badge-navy" style="font-size:10px;padding:2px 7px;">🌐 رابط ${platIcon(r.platform)}</span>`;
+               return `
+                 <div class="hosp-row" style="gap:8px;">
+                   <div style="min-width:0;flex:1;">
+                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                       <strong class="text-sm" style="color:var(--se-navy-900);">${i + 1}. ${DarState.esc(r.memberName)}</strong>
+                       ${modeBadge}
+                     </div>
+                     <div class="text-xs text-muted" style="margin-top:2px;">
+                       آخر تواجد: ${DarState.formatRelativeAr(r.lastSeen) || 'اليوم'} • الأكثر زيارة: ${DarApp.getTabLabelAr ? DarState.esc(DarApp.getTabLabelAr(r.topTab)) : DarState.esc(r.topTab)}
+                     </div>
+                   </div>
+                   <div style="text-align:left;flex-shrink:0;">
+                     <div class="badge badge-navy" style="font-size:11px;">${r.visits} ${r.visits === 1 ? 'دخول' : 'مرات'}</div>
+                     <div class="text-xs font-bold" style="color:var(--success-700);margin-top:3px;">⏱ ${formatDurationBrief(r.seconds)}</div>
+                   </div>
+                 </div>
+               `;
+             }).join('')}
+             ${engRows.length > 5 ? `
+               <button type="button" class="board-expand-btn" onclick="DarViews.Admin.toggleEngShowAll()">
+                 <span>${engShowAll ? 'عرض أول 5 فقط ▴' : `عرض باقي الأعضاء (+${hiddenEngCount}) ▾`}</span>
+               </button>
+             ` : ''}
+           </div>`}
+
+      ${engInactive.length ? `
+        <details class="text-xs text-muted">
+          <summary style="cursor:pointer;font-weight:700;">⚪ لم يدخلوا في هذا اليوم (${engInactive.length})</summary>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+            ${engInactive.map(m => `<span class="offline-member-chip">${DarState.esc(m.name)}</span>`).join('')}
+          </div>
+        </details>
+      ` : ''}
+
+      <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Admin.shareEngagementWhatsapp()">
+        ${DarIcons.get('whatsapp', 15)} إرسال تقرير التفاعل للواتساب الآن
+      </button>
+    `;
+
+    const challengesBodyHtml = `
+      <p class="text-xs text-muted" style="margin:0;">
+        حالة التحديات اليومية: <strong>${dailyPublic ? '🚀 مُطلقة لجميع الأعضاء' : '🔒 قريباً للأعضاء (مفتوحة لك للتجربة فقط)'}</strong>
+      </p>
+      <div class="grid-2" style="gap:8px;">
+        <button class="btn ${dailyPublic ? 'btn-soft' : 'btn-success'} btn-sm" onclick="DarViews.Admin.toggleDailyGamesPublic()">
+          ${dailyPublic ? '🔒 إعادة لوضع قريباً' : '🚀 إطلاقها للجميع'}
+        </button>
+        <button class="btn btn-primary btn-sm" onclick="DarDailyGames.openPhotoLibrarySheet('puzzle')">
+          📸 مكتبة صور الألعاب
+        </button>
+        <button class="btn btn-soft btn-sm" onclick="DarViews.Games.openWordleAdminSheet()">
+          🔤 إدارة كلمات ووردل
+        </button>
+        <button class="btn btn-gold btn-sm" onclick="DarViews.DarHub.openCelebrationsManagerSheet()">
+          💍 إدارة المناسبات
+        </button>
+      </div>
+    `;
+
+    const identityBodyHtml = `
+      <div class="hosp-row" style="flex-wrap:wrap;">
+        <div>
+          <div class="text-sm font-bold">صورة / إيموجي المساعد (BSM Ai)</div>
+          <div class="text-xs text-muted">${DarState.getSetting('صورة_المساعد') ? 'صورة مخصصة مفعلة ✓' : 'إيموجي حالي: ' + DarState.esc(DarState.getSetting('ايموجي_المساعد', '🤖'))}</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <label class="btn btn-primary btn-xs" style="cursor:pointer;">
+            رفع صورة / Memoji
+            <input type="file" accept="image/*" class="hidden" onchange="DarViews.Admin.uploadBsmAvatar(event)" />
+          </label>
+          ${DarState.getSetting('صورة_المساعد') ? `<button class="btn btn-danger-soft btn-xs" onclick="DarViews.Admin.clearBsmAvatar()">حذف</button>` : ''}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label class="field-label">اسم المساعد</label>
+          <input id="adm_ai_name" class="input" value="${DarState.esc(DarState.getSetting('اسم_المساعد', 'BSM Ai'))}" />
+        </div>
+        <div class="field">
+          <label class="field-label">إيموجي المساعد</label>
+          <input id="adm_ai_emoji" class="input" value="${DarState.esc(DarState.getSetting('ايموجي_المساعد', '🤖'))}" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">وصف المساعد الفرعي</label>
+        <input id="adm_ai_sub" class="input" value="${DarState.esc(DarState.getSetting('وصف_المساعد', 'مساعد دار سَرَّة الذكي').replace(/آخر العنقود.*/, 'مساعد دار سَرَّة الذكي'))}" />
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label class="field-label">منسق الألعاب الجماعية</label>
+          <select id="adm_coord" class="select">
+            ${(members.length ? members.map(m => m.name) : window.DAR_CONFIG.CORE_MEMBERS).map(n => `<option value="${DarState.esc(n)}" ${n === coord ? 'selected' : ''}>${DarState.esc(n)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label">حساب الوالدة (لإقفال الطلبات)</label>
+          <select id="adm_mom_account" class="select">
+            <option value="">تلقائي (أمي / سَرَّة / الوالدة)</option>
+            ${(members.length ? members.map(m => m.name) : window.DAR_CONFIG.CORE_MEMBERS).map(n => `<option value="${DarState.esc(n)}" ${n === DarState.getSetting('حساب_الوالدة', '') ? 'selected' : ''}>${DarState.esc(n)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">جوال التحويل السريع</label>
+        <input id="adm_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('جوال_سريع'))}" />
+      </div>
+
+      <div class="field">
+        <label class="field-label">دعاء الوالدة</label>
+        <input id="adm_blessing" class="input" value="${DarState.esc(DarState.getSetting('الدعاء'))}" />
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label class="field-label">آيبان الرياض</label>
+          <input id="adm_iban1" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('آيبان_الرياض'))}" />
+        </div>
+        <div class="field">
+          <label class="field-label">آيبان الأهلي</label>
+          <input id="adm_iban2" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('آيبان_الأهلي'))}" />
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-block" onclick="DarViews.Admin.saveSettings()">حفظ جميع الإعدادات ✓</button>
+    `;
+
+    const membersBodyHtml = `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <span class="badge badge-navy" style="font-size:10.5px;">👨 ${maleCount}</span>
+          <span class="badge badge-royal" style="font-size:10.5px;">👩 ${femaleCount}</span>
+          ${unsetGenderCount > 0 ? `<span class="badge badge-warning" style="font-size:10.5px;">⏳ ${unsetGenderCount}</span>` : ''}
+        </div>
+      </div>
+      <input type="search" class="input" placeholder="🔍 ابحث باسم العضو بسرعة..." value="${DarState.esc(memberSearchQuery)}" oninput="DarViews.Admin.filterMembersList(this.value)" />
+      <div class="stack-sm">
+        ${members.map(m => {
+          const isMomRow = DarState.isMomAccount(m);
+          const prof = DarState.getMemberProfile(m.name);
+          const shown = DarState.displayName(m.name);
+          const hasCustomName = Boolean(prof.displayName && prof.displayName !== m.name);
+          const scopeBoth = DarState.getMemberMajlisScope(m.name) === 'both';
+          const staffBadge = DarState.isAdmin(m)
+            ? `<span class="badge badge-gold" style="font-size:10px;padding:2px 7px;">👑 أدمن</span>`
+            : DarState.isDeputyAdmin(m)
+              ? `<span class="badge badge-royal" style="font-size:10px;padding:2px 7px;">🛡️ ${DarState.esc(DarState.getRoleBadgeLabel(m))}</span>`
+              : '';
+          const searchKey = `${shown} ${m.name} ${m.category || ''} ${prof.pendingName || ''}`;
+          const hiddenStyle = memQueryNorm && !searchKey.toLowerCase().includes(memQueryNorm) ? 'display:none;' : '';
+          return `
+            <div class="hosp-row" data-admin-member-row="${DarState.esc(searchKey)}" style="gap:8px;${isMomRow ? 'background:#FFFBEB;border-color:#F59E0B;' : ''}${hiddenStyle}">
+              <div style="min-width:0;flex:1;">
+                <div class="font-bold text-sm" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                  <span>${DarState.esc(shown)}</span>
+                  ${staffBadge}
+                  <span class="badge ${isMomRow ? 'badge-royal' : m.category === 'أساسي' ? 'badge-gold' : 'badge-navy'}" style="font-size:10px;padding:2px 7px;">${isMomRow ? '👑 سيدة الدار' : DarState.esc(m.category)}</span>
+                  <span class="badge ${prof.gender === 'female' ? 'badge-royal' : prof.gender === 'male' ? 'badge-navy' : 'badge-warning'}" style="font-size:10px;padding:2px 7px;">${DarState.esc(DarState.getMajlisLabel(prof.gender, true))}</span>
+                  ${scopeBoth ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">✨ المجلسين</span>` : ''}
+                </div>
+                <div class="text-xs text-muted" style="margin-top:2px;">
+                  ${isMomRow ? 'صاحبة الدار • الآمر والناهي' : DarState.esc(DarState.getRoleBadgeLabel(m))}${hasCustomName ? ` • الأصلي: ${DarState.esc(m.name)}` : ''}${m.phone ? ' • ' + DarState.esc(m.phone) : ''}
+                  ${prof.pendingName ? ` • <strong style="color:#B45309;">طلب اسم: ${DarState.esc(prof.pendingName)}</strong>` : ''}
+                </div>
+              </div>
+              ${DarAPI.isSupabase()
+                ? `<button class="btn btn-soft btn-xs" style="flex-shrink:0;" onclick="DarViews.Admin.openEditMemberSheet(${m.id})">تعديل</button>`
+                : `<span class="text-xs text-muted">${DarState.esc(m.category)}</span>`}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    const dbBodyHtml = `
+      <p class="text-xs text-muted" style="margin:0;">
+        إدارة الربط السحابي وتصدير سجل القطات والمدفوعات لملف Excel:
+      </p>
+      <div class="field">
+        <label class="field-label">Supabase Project URL</label>
+        <input id="adm_sb_url" class="input" dir="ltr" style="text-align:left;" value="${DarState.esc(supaCfg ? supaCfg.url : '')}" placeholder="https://xxxx.supabase.co" />
+      </div>
+      <div class="field">
+        <label class="field-label">Supabase Anon Key</label>
+        <input id="adm_sb_key" class="input" dir="ltr" style="text-align:left;" value="${DarState.esc(supaCfg ? supaCfg.anonKey : '')}" placeholder="eyJhbGci..." />
+      </div>
+      <div class="grid-2">
+        <button class="btn btn-success btn-sm" onclick="DarViews.Admin.connectSupabase()">حفظ وتفعيل Supabase</button>
+        <button class="btn btn-soft btn-sm" onclick="DarViews.Admin.exportCsv()">${DarIcons.get('download', 14)} تصدير Excel</button>
+      </div>
+    `;
+
     el.innerHTML = `
       ${profileCard}
 
       ${pendingNamesCardHtml}
 
-      <!-- 0.5 مساعدة الوالدة الحية (مؤشر حي + صوت مباشر داخل المنصة) -->
-      <section class="card stack-sm" style="background:linear-gradient(135deg,#ECFDF5 0%,#FFFFFF 100%);border-color:#6EE7B7;">
-        <div class="row-between">
-          <div>
-            <h3 class="section-title">🤝 مساعدة الوالدة مباشرة (لايف)</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">ادخل على صفحة الوالدة داخل دار سَرَّة بمؤشر حي «👆 بسام» وصوت مباشر 🎙️</p>
-          </div>
-          <span class="badge badge-success">لايف</span>
+      <!-- مساعدة الوالدة المباشرة — زر سريع مضغوط -->
+      <section class="card card-compact row-between" style="background:linear-gradient(135deg,#ECFDF5 0%,#FFFFFF 100%);border-color:#6EE7B7;gap:10px;">
+        <div style="min-width:0;flex:1;">
+          <div class="font-extrabold text-sm" style="color:var(--se-navy-900);">🤝 مساعدة الوالدة لايف</div>
+          <div class="text-xs text-muted" style="font-size:11px;">مؤشر حي «👆 بسام» + صوت مباشر 🎙️</div>
         </div>
-        <button class="btn btn-success btn-sm btn-block" onclick="DarAssist.startHelpFromAdmin()">
-          🟢 ابدأ جلسة مساعدة حية مع الوالدة الآن 👆🎙️
+        <button class="btn btn-success btn-xs" style="flex-shrink:0;" onclick="DarAssist.startHelpFromAdmin()">
+          🟢 ابدأ الآن
         </button>
       </section>
 
-      <!-- 1. إيصالات بانتظار الاعتماد -->
-      <section class="card stack-sm">
-        <div class="row-between">
-          <h3 class="section-title">${DarIcons.get('shield', 18)} إيصالات بانتظار الاعتماد</h3>
-          <span class="badge ${pending.length ? 'badge-warning' : 'badge-success'}">${pending.length}</span>
-        </div>
-        ${pending.length === 0
-          ? '<p class="text-xs text-muted" style="margin:0;">لا توجد إيصالات معلقة حالياً ✓</p>'
-          : pending.map(p => `
-              <div class="hosp-row" style="flex-wrap:wrap;">
-                <div>
-                  <div class="font-bold text-sm">${DarState.esc(DarState.displayName(p.memberName))} • ${DarState.formatMoney(p.amount)} ر.س</div>
-                  <div class="text-xs text-muted">قطة: ${DarState.esc(p.qattaCode)} • ${DarState.esc(p.channel)}</div>
-                  ${p.receiptUrl ? `<a href="${DarState.esc(p.receiptUrl)}" target="_blank" rel="noopener" class="text-xs font-bold" style="color:var(--gold-600);text-decoration:underline;">عرض صورة الإيصال</a>` : ''}
-                </div>
-                <div style="display:flex;gap:6px;">
-                  <button class="btn btn-success btn-xs" onclick="DarViews.Qattat.review('${p.id}','${DarState.esc(p.qattaCode)}','معتمد')">اعتماد</button>
-                  <button class="btn btn-danger-soft btn-xs" onclick="DarViews.Qattat.review('${p.id}','${DarState.esc(p.qattaCode)}','مرفوض')">رفض</button>
-                </div>
-              </div>
-            `).join('')}
-      </section>
+      <!-- أقسام لوحة الأدمن المطوية (Accordion) -->
+      <div class="admin-acc-stack">
+        ${renderAccordionHtml({
+          id: 'payments',
+          icon: '🛡️',
+          title: 'دفعات بانتظار الاعتماد',
+          tone: pending.length ? 'warm' : '',
+          badgeHtml: `<span class="badge ${pending.length ? 'badge-warning' : 'badge-success'}">${pending.length}</span>`,
+          bodyHtml: paymentsBodyHtml
+        })}
 
-      <!-- 1.5 إحصائيات تفاعل الأعضاء اليومية (خاص بالأدمن) -->
-      <section class="card stack-md">
-        <div class="row-between">
-          <div>
-            <h3 class="section-title">📊 تفاعل الأعضاء اليومي</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">عدد مرات الدخول والمدة ونوع الاستخدام (${engDateKey})</p>
-          </div>
-          <div style="display:flex;gap:4px;">
-            <button class="btn ${engageOffsetDays === 0 ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setEngagementOffset(0)">اليوم</button>
-            <button class="btn ${engageOffsetDays === -1 ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setEngagementOffset(-1)">أمس</button>
-          </div>
-        </div>
+        ${renderAccordionHtml({
+          id: 'engagement',
+          icon: '📊',
+          title: 'تفاعل الأعضاء اليومي',
+          tone: 'sky',
+          badgeHtml: `<span class="badge badge-navy" style="font-size:10.5px;">${engRows.length} عضو • ${formatDurationBrief(engTotalSec)}</span>`,
+          bodyHtml: engagementBodyHtml
+        })}
 
-        <div class="grid-3" style="gap:8px;text-align:center;">
-          <div class="hosp-row" style="flex-direction:column;gap:2px;padding:10px 6px;">
-            <strong style="font-size:18px;color:var(--se-navy-900);">${engRows.length}</strong>
-            <span class="text-xs text-muted">عضو نشط</span>
-          </div>
-          <div class="hosp-row" style="flex-direction:column;gap:2px;padding:10px 6px;">
-            <strong style="font-size:18px;color:var(--se-blue-600);">${engTotalVisits}</strong>
-            <span class="text-xs text-muted">مرة دخول</span>
-          </div>
-          <div class="hosp-row" style="flex-direction:column;gap:2px;padding:10px 6px;">
-            <strong style="font-size:16px;color:var(--success-700);">${formatDurationBrief(engTotalSec)}</strong>
-            <span class="text-xs text-muted">إجمالي المدة</span>
-          </div>
-        </div>
+        ${renderAccordionHtml({
+          id: 'challenges',
+          icon: '🔥',
+          title: 'التحديات، كلمات ووردل، والمناسبات',
+          tone: 'warm',
+          badgeHtml: `<span class="badge ${dailyPublic ? 'badge-success' : 'badge-gold'}" style="font-size:10.5px;">${dailyPublic ? 'مفتوح' : 'قريباً'}</span>`,
+          bodyHtml: challengesBodyHtml
+        })}
 
-        ${engRows.length > 0 ? `
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <span class="badge badge-success" style="font-size:11.5px;">📲 بالتطبيق المثبّت: ${engAppCount}</span>
-            <span class="badge badge-navy" style="font-size:11.5px;">🌐 بالرابط فقط: ${engWebOnlyCount}</span>
-          </div>
-        ` : ''}
+        ${renderAccordionHtml({
+          id: 'identity',
+          icon: '🎨',
+          title: 'هوية «دار سَرَّة» والمساعد BSM Ai',
+          badgeHtml: `<span class="badge badge-gold" style="font-size:10.5px;">تخصيص</span>`,
+          bodyHtml: identityBodyHtml
+        })}
 
-        ${engRows.length === 0
-          ? `<div class="calm-empty-line">لا توجد زيارات مسجلة بتاريخ ${engDateKey} بعد (يبدأ الرصد التلقائي من الآن ✓)</div>`
-          : `<div class="stack-sm">
-               ${engRows.map((r, i) => {
-                 const isApp = Boolean(r.usedApp || r.mode === 'app');
-                 const modeBadge = isApp
-                   ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">📲 تطبيق ${platIcon(r.platform)}</span>`
-                   : `<span class="badge badge-navy" style="font-size:10px;padding:2px 7px;">🌐 رابط ${platIcon(r.platform)}</span>`;
-                 return `
-                   <div class="hosp-row" style="gap:8px;">
-                     <div style="min-width:0;flex:1;">
-                       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                         <strong class="text-sm" style="color:var(--se-navy-900);">${i + 1}. ${DarState.esc(r.memberName)}</strong>
-                         ${modeBadge}
-                       </div>
-                       <div class="text-xs text-muted" style="margin-top:2px;">
-                         آخر تواجد: ${DarState.formatRelativeAr(r.lastSeen) || 'اليوم'} • الأكثر زيارة: ${DarApp.getTabLabelAr ? DarState.esc(DarApp.getTabLabelAr(r.topTab)) : DarState.esc(r.topTab)}
-                       </div>
-                     </div>
-                     <div style="text-align:left;flex-shrink:0;">
-                       <div class="badge badge-navy" style="font-size:11px;">${r.visits} ${r.visits === 1 ? 'دخول' : 'مرات'}</div>
-                       <div class="text-xs font-bold" style="color:var(--success-700);margin-top:3px;">⏱ ${formatDurationBrief(r.seconds)}</div>
-                     </div>
-                   </div>
-                 `;
-               }).join('')}
-             </div>`}
+        ${renderAccordionHtml({
+          id: 'members',
+          icon: '👥',
+          title: 'أعضاء دار سَرَّة',
+          tone: 'sky',
+          badgeHtml: `<span class="badge badge-navy" style="font-size:10.5px;">${members.length} عضو</span>`,
+          bodyHtml: membersBodyHtml
+        })}
 
-        ${engInactive.length ? `
-          <details class="text-xs text-muted">
-            <summary style="cursor:pointer;font-weight:700;">⚪ لم يدخلوا في هذا اليوم (${engInactive.length})</summary>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
-              ${engInactive.map(m => `<span class="offline-member-chip">${DarState.esc(m.name)}</span>`).join('')}
-            </div>
-          </details>
-        ` : ''}
-
-        <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Admin.shareEngagementWhatsapp()">
-          ${DarIcons.get('whatsapp', 15)} إرسال تقرير التفاعل للواتساب الآن
-        </button>
-      </section>
-
-      <!-- 1.8 إدارة قسم تحديات اليوم ومكتبة صور الألعاب -->
-      <section class="card stack-sm">
-        <div class="row-between">
-          <div>
-            <h3 class="section-title">🔥 تحديات اليوم ومكتبة الصور</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">
-              الحالة الحالية: <strong>${dailyPublic ? '🚀 مُطلقة لجميع الأعضاء' : '🔒 قريباً للأعضاء (مفتوحة لك للتجربة فقط)'}</strong>
-            </p>
-          </div>
-          <span class="badge ${dailyPublic ? 'badge-success' : 'badge-gold'}">${dailyPublic ? 'مفتوح' : 'قريباً'}</span>
-        </div>
-        <div class="grid-2" style="gap:8px;">
-          <button class="btn ${dailyPublic ? 'btn-soft' : 'btn-success'} btn-sm" onclick="DarViews.Admin.toggleDailyGamesPublic()">
-            ${dailyPublic ? '🔒 إعادة لوضع قريباً' : '🚀 إطلاقها للجميع'}
-          </button>
-          <button class="btn btn-primary btn-sm" onclick="DarDailyGames.openPhotoLibrarySheet('puzzle')">
-            📸 مكتبة صور الألعاب
-          </button>
-        </div>
-      </section>
-
-      <!-- 2. تخصيص هوية BSM Ai والمنصة -->
-      <section class="card stack-md">
-        <div>
-          <span class="badge badge-gold" style="margin-bottom:4px;">تخصيص فوري</span>
-          <h3 class="section-title">هوية «دار سَرَّة» والمساعد BSM Ai</h3>
-        </div>
-
-        <div class="hosp-row" style="flex-wrap:wrap;">
-          <div>
-            <div class="text-sm font-bold">صورة / إيموجي المساعد (BSM Ai)</div>
-            <div class="text-xs text-muted">${DarState.getSetting('صورة_المساعد') ? 'صورة مخصصة مفعلة ✓' : 'إيموجي حالي: ' + DarState.esc(DarState.getSetting('ايموجي_المساعد', '🤖'))}</div>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <label class="btn btn-primary btn-xs" style="cursor:pointer;">
-              رفع صورة / Memoji
-              <input type="file" accept="image/*" class="hidden" onchange="DarViews.Admin.uploadBsmAvatar(event)" />
-            </label>
-            ${DarState.getSetting('صورة_المساعد') ? `<button class="btn btn-danger-soft btn-xs" onclick="DarViews.Admin.clearBsmAvatar()">حذف</button>` : ''}
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <div class="field">
-            <label class="field-label">اسم المساعد</label>
-            <input id="adm_ai_name" class="input" value="${DarState.esc(DarState.getSetting('اسم_المساعد', 'BSM Ai'))}" />
-          </div>
-          <div class="field">
-            <label class="field-label">إيموجي المساعد</label>
-            <input id="adm_ai_emoji" class="input" value="${DarState.esc(DarState.getSetting('ايموجي_المساعد', '🤖'))}" />
-          </div>
-        </div>
-
-        <div class="field">
-          <label class="field-label">وصف المساعد الفرعي</label>
-          <input id="adm_ai_sub" class="input" value="${DarState.esc(DarState.getSetting('وصف_المساعد', 'مساعد دار سَرَّة الذكي').replace(/آخر العنقود.*/, 'مساعد دار سَرَّة الذكي'))}" />
-        </div>
-
-        <div class="grid-2">
-          <div class="field">
-            <label class="field-label">منسق الألعاب الجماعية</label>
-            <select id="adm_coord" class="select">
-              ${(members.length ? members.map(m => m.name) : window.DAR_CONFIG.CORE_MEMBERS).map(n => `<option value="${DarState.esc(n)}" ${n === coord ? 'selected' : ''}>${DarState.esc(n)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="field">
-            <label class="field-label">حساب الوالدة (لإقفال الطلبات)</label>
-            <select id="adm_mom_account" class="select">
-              <option value="">تلقائي (أمي / سَرَّة / الوالدة)</option>
-              ${(members.length ? members.map(m => m.name) : window.DAR_CONFIG.CORE_MEMBERS).map(n => `<option value="${DarState.esc(n)}" ${n === DarState.getSetting('حساب_الوالدة', '') ? 'selected' : ''}>${DarState.esc(n)}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-
-        <div class="field">
-          <label class="field-label">جوال التحويل السريع</label>
-          <input id="adm_phone" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('جوال_سريع'))}" />
-        </div>
-
-        <div class="field">
-          <label class="field-label">دعاء الوالدة</label>
-          <input id="adm_blessing" class="input" value="${DarState.esc(DarState.getSetting('الدعاء'))}" />
-        </div>
-
-        <div class="grid-2">
-          <div class="field">
-            <label class="field-label">آيبان الرياض</label>
-            <input id="adm_iban1" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('آيبان_الرياض'))}" />
-          </div>
-          <div class="field">
-            <label class="field-label">آيبان الأهلي</label>
-            <input id="adm_iban2" class="input" dir="ltr" style="text-align:right;" value="${DarState.esc(DarState.getSetting('آيبان_الأهلي'))}" />
-          </div>
-        </div>
-
-        <button class="btn btn-primary btn-block" onclick="DarViews.Admin.saveSettings()">حفظ جميع الإعدادات ✓</button>
-      </section>
-
-      <!-- 3. إدارة الأعضاء والأسماء والمجالس -->
-      <section class="card stack-sm">
-        <div class="row-between" style="flex-wrap:wrap;gap:6px;">
-          <h3 class="section-title">${DarIcons.get('users', 18)} أعضاء دار سَرَّة (${members.length})</h3>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <span class="badge badge-navy" style="font-size:10.5px;">👨 ${maleCount}</span>
-            <span class="badge badge-royal" style="font-size:10.5px;">👩 ${femaleCount}</span>
-            ${unsetGenderCount > 0 ? `<span class="badge badge-warning" style="font-size:10.5px;">⏳ ${unsetGenderCount}</span>` : ''}
-          </div>
-        </div>
-        <div class="stack-sm">
-          ${members.map(m => {
-            const isMomRow = DarState.isMomAccount(m);
-            const prof = DarState.getMemberProfile(m.name);
-            const shown = DarState.displayName(m.name);
-            const hasCustomName = Boolean(prof.displayName && prof.displayName !== m.name);
-            const scopeBoth = DarState.getMemberMajlisScope(m.name) === 'both';
-            const staffBadge = DarState.isAdmin(m)
-              ? `<span class="badge badge-gold" style="font-size:10px;padding:2px 7px;">👑 أدمن</span>`
-              : DarState.isDeputyAdmin(m)
-                ? `<span class="badge badge-royal" style="font-size:10px;padding:2px 7px;">🛡️ ${DarState.esc(DarState.getRoleBadgeLabel(m))}</span>`
-                : '';
-            return `
-              <div class="hosp-row" style="gap:8px;${isMomRow ? 'background:#FFFBEB;border-color:#F59E0B;' : ''}">
-                <div style="min-width:0;flex:1;">
-                  <div class="font-bold text-sm" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                    <span>${DarState.esc(shown)}</span>
-                    ${staffBadge}
-                    <span class="badge ${isMomRow ? 'badge-royal' : m.category === 'أساسي' ? 'badge-gold' : 'badge-navy'}" style="font-size:10px;padding:2px 7px;">${isMomRow ? '👑 سيدة الدار' : DarState.esc(m.category)}</span>
-                    <span class="badge ${prof.gender === 'female' ? 'badge-royal' : prof.gender === 'male' ? 'badge-navy' : 'badge-warning'}" style="font-size:10px;padding:2px 7px;">${DarState.esc(DarState.getMajlisLabel(prof.gender, true))}</span>
-                    ${scopeBoth ? `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">✨ المجلسين</span>` : ''}
-                  </div>
-                  <div class="text-xs text-muted" style="margin-top:2px;">
-                    ${isMomRow ? 'صاحبة الدار • الآمر والناهي' : DarState.esc(DarState.getRoleBadgeLabel(m))}${hasCustomName ? ` • الأصلي: ${DarState.esc(m.name)}` : ''}${m.phone ? ' • ' + DarState.esc(m.phone) : ''}
-                    ${prof.pendingName ? ` • <strong style="color:#B45309;">طلب اسم: ${DarState.esc(prof.pendingName)}</strong>` : ''}
-                  </div>
-                </div>
-                ${DarAPI.isSupabase()
-                  ? `<button class="btn btn-soft btn-xs" style="flex-shrink:0;" onclick="DarViews.Admin.openEditMemberSheet(${m.id})">تعديل</button>`
-                  : `<span class="text-xs text-muted">${DarState.esc(m.category)}</span>`}
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </section>
-
-      <!-- 4. ربط Supabase والتصدير لـ Excel -->
-      <section class="card stack-md">
-        <div class="row-between">
-          <h3 class="section-title">${DarIcons.get('settings', 18)} قاعدة البيانات والتصدير</h3>
-          <span class="badge ${DarAPI.isSupabase() ? 'badge-success' : 'badge-gold'}">${DarAPI.isSupabase() ? 'Supabase Realtime ✓' : 'Google Sheets النشط'}</span>
-        </div>
-        <p class="text-xs text-muted" style="margin:0;">
-          بمجرد إنشاء مشروعك المجاني على <strong>supabase.com</strong> وتشغيل ملفات <code>schema.sql</code> و <code>seed_2026.sql</code>، الصق الرابط والمفتاح هنا للتفعيل الفوري:
-        </p>
-        <div class="field">
-          <label class="field-label">Supabase Project URL</label>
-          <input id="adm_sb_url" class="input" dir="ltr" style="text-align:left;" value="${DarState.esc(supaCfg ? supaCfg.url : '')}" placeholder="https://xxxx.supabase.co" />
-        </div>
-        <div class="field">
-          <label class="field-label">Supabase Anon Key</label>
-          <input id="adm_sb_key" class="input" dir="ltr" style="text-align:left;" value="${DarState.esc(supaCfg ? supaCfg.anonKey : '')}" placeholder="eyJhbGci..." />
-        </div>
-        <div class="grid-2">
-          <button class="btn btn-success btn-sm" onclick="DarViews.Admin.connectSupabase()">حفظ وتفعيل Supabase</button>
-          <button class="btn btn-soft btn-sm" onclick="DarViews.Admin.exportCsv()">${DarIcons.get('download', 14)} تصدير Excel</button>
-        </div>
-      </section>
+        ${renderAccordionHtml({
+          id: 'database',
+          icon: '⚙️',
+          title: 'قاعدة البيانات والتصدير',
+          badgeHtml: `<span class="badge ${DarAPI.isSupabase() ? 'badge-success' : 'badge-gold'}" style="font-size:10.5px;">${DarAPI.isSupabase() ? 'متصل ✓' : 'Sheets'}</span>`,
+          bodyHtml: dbBodyHtml
+        })}
+      </div>
     `;
   }
 
@@ -956,6 +1042,9 @@ window.DarViews.Admin = (function () {
     exportCsv,
     openWrappedSheet,
     setEngagementOffset,
+    toggleAccordion,
+    toggleEngShowAll,
+    filterMembersList,
     shareEngagementWhatsapp,
     toggleDailyGamesPublic
   };

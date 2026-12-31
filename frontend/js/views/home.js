@@ -357,9 +357,24 @@ window.DarViews.Home = (function () {
       ? DarViews.DarHub.renderHomeCelebrationCarouselHtml()
       : '';
 
+    const liveRooms = (window.DarViews && DarViews.Games && DarViews.Games.getLiveMultiplayerRooms)
+      ? DarViews.Games.getLiveMultiplayerRooms()
+      : [];
+    const liveRoomsHtml = liveRooms.map(r => `
+      <button type="button" class="live-room-home-banner" onclick="DarApp.switchTab('games');DarViews.Games.openGame('${DarState.esc(r.key)}');">
+        <span class="live-room-pulse"></span>
+        <div style="min-width:0;flex:1;text-align:right;">
+          <div class="text-xs font-extrabold" style="color:#065F46;">${r.icon} غرفة «${DarState.esc(r.title)}» مفتوحة الآن!</div>
+          <div class="text-xs" style="color:#047857;font-size:11px;">فتحها ${DarState.esc(r.hostName)}${r.playersCount ? ` • ${r.playersCount} داخل الغرفة` : ''} — انضم الآن</div>
+        </div>
+        <span class="badge badge-success" style="flex-shrink:0;">ادخل ←</span>
+      </button>
+    `).join('');
+
     el.innerHTML = `
       ${installBannerHtml}
       ${notifPromptHtml}
+      ${liveRoomsHtml}
 
       <!-- 0. الخيار الأول (أ): تاج فرحة ومناسبات الدار في أعلى الرئيسية (مع السحب لتعدد المناسبات) -->
       ${topCelHtml}

@@ -6134,3 +6134,159 @@ body.mom-mode .bottom-nav {
   border: 1px solid #CBD5E1;
 }
 
+/* ==================== v55 Admin Collapsible Accordion ==================== */
+.admin-acc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.admin-acc-card {
+  background: #FFFFFF;
+  border: 1px solid #D8E2F0;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 4px 14px -10px rgba(0, 31, 94, 0.22);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.admin-acc-card.tone-warm {
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFFFFF 100%);
+  border-color: #FDE68A;
+}
+.admin-acc-card.tone-sky {
+  background: linear-gradient(180deg, #F4F9FF 0%, #FFFFFF 100%);
+  border-color: #BFDBFE;
+}
+.admin-acc-card.is-open {
+  border-color: var(--se-blue-500);
+  box-shadow: 0 10px 24px -14px rgba(0, 77, 153, 0.3);
+}
+.admin-acc-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: right;
+  color: var(--se-navy-900);
+}
+.admin-acc-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.admin-acc-ico {
+  font-size: 17px;
+  flex-shrink: 0;
+}
+.admin-acc-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--se-navy-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-acc-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.admin-acc-arrow {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #EDF2FA;
+  color: var(--se-navy-900);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+}
+.admin-acc-card.is-open .admin-acc-arrow {
+  background: var(--se-navy-900);
+  color: #FFFFFF;
+}
+.admin-acc-body {
+  padding: 12px 14px 15px;
+  border-top: 1px solid #E6EDF7;
+  background: #FFFFFF;
+}
+
+/* ==================== v55 News Post Share & Deep-Link Highlight ==================== */
+.feed-share-wa-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid #BBF7D0;
+  background: #F0FDF4;
+  color: #15803D;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.feed-share-wa-btn:active { transform: scale(0.97); }
+.feed-copy-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  font-size: 13px;
+  cursor: pointer;
+}
+.feed-card-highlight {
+  box-shadow: 0 0 0 3px #F59E0B, 0 14px 32px -10px rgba(245, 158, 11, 0.45) !important;
+  border-color: #F59E0B !important;
+  transition: box-shadow 0.3s ease;
+}
+
+/* ==================== v55 Live Multiplayer Room Invite & Home Banner ==================== */
+.room-invite-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.live-room-home-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  border: 1.5px solid #34D399;
+  background: linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%);
+  cursor: pointer;
+  font-family: inherit;
+  box-shadow: 0 8px 20px -12px rgba(5, 150, 105, 0.45);
+}
+.live-room-pulse {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #059669;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28);
+  flex-shrink: 0;
+  animation: darRoomPulse 1.4s infinite;
+}
+@keyframes darRoomPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.22); opacity: 0.72; }
+}
+
+

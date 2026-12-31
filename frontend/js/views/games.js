@@ -744,6 +744,77 @@ window.DarViews.Games = (function () {
   function setTahadiCount(n) { tahadiCount = Number(n) || 5; render(); }
   function setTahadiDuration(sec) { tahadiDuration = Number(sec) || 20; render(); }
 
+  const ROOM_META = {
+    tahadi: { title: 'تحدي الدار المباشر', icon: '🏆' },
+    salfa: { title: 'برا السالفة', icon: '🕵️' },
+    insan: { title: 'إنسان حيوان نبات', icon: '✍️' }
+  };
+
+  function buildRoomDeepLink(roomKey) {
+    const base = String((window.DAR_CONFIG && window.DAR_CONFIG.APP_URL) || (window.location.origin + window.location.pathname)).replace(/\/+$/, '');
+    return `${base}/#games/${encodeURIComponent(String(roomKey || 'hub'))}`;
+  }
+
+  function shareRoomInviteWhatsapp(roomKey) {
+    const meta = ROOM_META[roomKey] || { title: 'غرفة الألعاب', icon: '🎮' };
+    const room = (DarState.state.data.gameRooms || {})[roomKey] || {};
+    const st = room.state || {};
+    const players = Array.isArray(st.players) ? st.players : [];
+    const coord = DarState.displayName(DarState.getCoordinatorName());
+    const topicLine = roomKey === 'tahadi' && st.topic ? `\n📌 الموضوع: ${st.topic}` : (roomKey === 'salfa' && st.pack ? `\n📌 الفئة: ${st.pack}` : '');
+    const link = buildRoomDeepLink(roomKey);
+    const msg = `${meta.icon} حيّاكم في غرفة *${meta.title}* على دار سَرَّة! 🔥\nفتحها المنسق (${coord})${topicLine}${players.length ? `\n👥 داخل الغرفة الآن: ${players.length} لاعب` : ''}\n\n🔗 ادخل الغرفة مباشرة من الرابط:\n${link}`;
+    DarUI.openWhatsappShare(msg);
+  }
+
+  async function copyRoomInviteLink(roomKey) {
+    const link = buildRoomDeepLink(roomKey);
+    try {
+      if (DarUI.copy) {
+        DarUI.copy(link, 'تم نسخ رابط الغرفة 🔗');
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(link);
+        DarUI.toast('تم نسخ رابط الغرفة 🔗');
+      }
+    } catch (e) {
+      DarUI.toast('الرابط: ' + link);
+    }
+  }
+
+  function renderRoomInviteBarHtml(roomKey) {
+    return `
+      <div class="room-invite-bar">
+        <button type="button" class="btn btn-whatsapp btn-xs" style="flex:1;" onclick="DarViews.Games.shareRoomInviteWhatsapp('${roomKey}')">
+          ${DarIcons.get('whatsapp', 14)} دعوة العائلة للغرفة (واتساب)
+        </button>
+        <button type="button" class="btn btn-soft btn-xs" onclick="DarViews.Games.copyRoomInviteLink('${roomKey}')" title="نسخ رابط الغرفة">
+          🔗 نسخ الرابط
+        </button>
+      </div>
+    `;
+  }
+
+  function getLiveMultiplayerRooms() {
+    const rooms = (DarState.state.data && DarState.state.data.gameRooms) || {};
+    const out = [];
+    ['tahadi', 'salfa', 'insan'].forEach(key => {
+      const r = rooms[key];
+      if (!r || !r.status || r.status === 'idle' || r.status === 'finished') return;
+      if (key === 'salfa' && r.state && r.state.mode === 'majlis') return;
+      const meta = ROOM_META[key];
+      const players = Array.isArray(r.state && r.state.players) ? r.state.players : [];
+      out.push({
+        key,
+        title: meta.title,
+        icon: meta.icon,
+        status: r.status,
+        playersCount: players.length,
+        hostName: DarState.displayName(r.hostName || DarState.getCoordinatorName())
+      });
+    });
+    return out;
+  }
+
   function renderTahadi() {
     const me = DarState.state.currentUser.name;
     const isMgr = DarState.canManageGames();
@@ -803,6 +874,7 @@ window.DarViews.Games = (function () {
             </div>
           </div>
         ` : `
+          ${renderRoomInviteBarHtml('tahadi')}
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             ${status === 'lobby' ? `
               <button class="btn btn-success btn-sm" style="flex:1;" onclick="DarViews.Games.tahadiLaunchNext()">🚀 إطلاق السؤال الأول</button>
@@ -1010,6 +1082,14 @@ window.DarViews.Games = (function () {
         scores: { [me]: 0 }
       });
       lastSyncedRoomSnap = JSON.stringify((DarState.state.data.gameRooms || {}).tahadi || {});
+      if (window.DarAPI && DarAPI.sendWebPush) {
+        DarAPI.sendWebPush({
+          title: '🏆 غرفة «تحدي الدار» مفتوحة الآن!',
+          body: `فتحها ${DarState.displayName(me)} (${qs.length} سؤال عن ${topic.slice(0, 24)}) — ادخل الآن!`,
+          tab: 'games',
+          excludeMember: me
+        });
+      }
       DarUI.playSound('correct');
       DarUI.toast(`الغرفة مفتوحة (${qs.length} سؤال)! خلّ العائلة ينضمون ثم أطلق السؤال الأول`);
     } finally {
@@ -1274,6 +1354,7 @@ window.DarViews.Games = (function () {
           <span class="badge badge-gold">برا السالفة • أونلاين</span>
           <span class="badge badge-navy">${DarState.esc(st.pack)}</span>
         </div>
+        ${isMgr ? renderRoomInviteBarHtml('salfa') : ''}
 
         ${inGame ? `
           <div class="card card-compact" style="text-align:center;background:${isOut ? 'var(--danger-100)' : 'var(--success-100)'};">
@@ -1353,6 +1434,16 @@ window.DarViews.Games = (function () {
     majlisSecretShown = false;
     await DarAPI.saveGameRoom('salfa', 'playing', { mode, pack, word, outsider, players, votes: {} });
     lastSyncedRoomSnap = JSON.stringify((DarState.state.data.gameRooms || {}).salfa || {});
+    if (mode === 'online' && window.DarAPI && DarAPI.sendWebPush) {
+      const meName = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+      DarAPI.sendWebPush({
+        title: '🕵️ بدأت جولة «برا السالفة»!',
+        body: `فئة «${pack}» — افتح الغرفة وشوف بطاقتك السرية 🤫`,
+        tab: 'games',
+        excludeMember: meName,
+        targetMembers: players
+      });
+    }
     DarUI.playSound('fanfare');
     render();
   }
@@ -1468,6 +1559,7 @@ window.DarViews.Games = (function () {
             : `<p class="text-xs font-bold" style="color:var(--success-700);margin:0;">أنت داخل الغرفة ✓ جاهز للحرف العشوائي!</p>`}
           ${isMgr ? `
             <div class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border-subtle);">
+              ${renderRoomInviteBarHtml('insan')}
               <button class="btn btn-success btn-block" onclick="DarViews.Games.launchInsanRound()">🚀 إطلاق الجولة بحرف عشوائي الآن!</button>
               <button class="btn btn-soft btn-xs" onclick="DarViews.Games.closeInsanRoom()">إغلاق الغرفة</button>
             </div>
@@ -1652,6 +1744,14 @@ window.DarViews.Games = (function () {
       graded: null
     });
     lastSyncedRoomSnap = JSON.stringify((DarState.state.data.gameRooms || {}).insan || {});
+    if (window.DarAPI && DarAPI.sendWebPush) {
+      DarAPI.sendWebPush({
+        title: '✍️ غرفة «إنسان حيوان نبات» مفتوحة الآن!',
+        body: `فتحها ${DarState.displayName(me)} — ادخل غرفة الانتظار قبل إطلاق الحرف 🔥`,
+        tab: 'games',
+        excludeMember: me
+      });
+    }
     DarUI.playSound('correct');
     DarUI.toast('غرفة الانتظار مفتوحة الآن! خلّ العائلة ينضمون ثم أطلق الجولة');
     render();
@@ -2755,6 +2855,9 @@ window.DarViews.Games = (function () {
     submitInsan,
     gradeInsanRound,
     closeInsanRoom,
+    shareRoomInviteWhatsapp,
+    copyRoomInviteLink,
+    getLiveMultiplayerRooms,
     wordleKey,
     shareWordleWhatsapp,
     openWordleAdminSheet,
