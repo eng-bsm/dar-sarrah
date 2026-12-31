@@ -108,7 +108,7 @@ window.DarViews.Games = (function () {
       title: 'تحدي الـ 60 ثانية اليومي',
       guide:
         'فكرة «تحدي الـ 60 ثانية»:\n' +
-        '1. 3 أسئلة جديدة كل يوم للجميع (دينية وثقافية وسعودية).\n' +
+        '1. 5 أسئلة جديدة ومتنوعة كل يوم للجميع بدون تكرار (دينية وثقافية وسعودية وعلمية).\n' +
         '2. لديك محاولة واحدة فقط يومياً و60 ثانية لحلها بأسرع وقت.'
     },
     daily_memory: {
@@ -2444,7 +2444,7 @@ window.DarViews.Games = (function () {
             <div>🔤 <strong>الكلمة اليومية:</strong> المحاولة 1 = <strong>600</strong> • 2 = <strong>500</strong> • 3 = <strong>400</strong> • 4 = <strong>300</strong> • 5 = <strong>200</strong> • 6 = <strong>100</strong> نقطة.</div>
             <div>🧩 <strong>بازل اليوم:</strong> تبدأ من <strong>1000</strong> وتنقص 18 لكل حركة و3 لكل ثانية (أدنى حد 150).</div>
             <div>🔗 <strong>روابط الدار:</strong> <strong>1000</strong> بدون أخطاء، وتنقص 150 لكل خطأ (أدنى حد 200).</div>
-            <div>⚡ <strong>تحدي 60 ثانية:</strong> <strong>250</strong> لكل سؤال صح + <strong>5</strong> نقاط لكل ثانية متبقية.</div>
+            <div>⚡ <strong>تحدي 60 ثانية:</strong> <strong>150</strong> لكل سؤال صح (5 أسئلة) + <strong>5</strong> نقاط لكل ثانية متبقية.</div>
             <div>🃏 <strong>ذاكرة اليوم:</strong> تبدأ من <strong>1000</strong> وتنقص 28 لكل قلبة و4 لكل ثانية (أدنى حد 150).</div>
           </div>
 
