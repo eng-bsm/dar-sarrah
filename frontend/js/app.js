@@ -156,6 +156,9 @@ window.DarApp = (function () {
     if (window.DarAssist && DarAssist.init) DarAssist.init();
     startExpiryWatcher();
     startEngagementTracker();
+    if ('Notification' in window && Notification.permission === 'granted') {
+      setTimeout(() => { subscribeWebPush().catch(() => {}); }, 1200);
+    }
     if (!maybePromptProfileCompletion()) {
       maybeShowWelcomeInstallSheet();
     }
@@ -889,10 +892,25 @@ window.DarApp = (function () {
         return;
       }
     }
-    subscribeWebPush();
-    sendBrowserNotification('🔔 إشعار تجريبي من دار سَرَّة', 'ممتاز! إشعاراتك تعمل بنجاح الآن ✓', { tab: 'home', key: `test_${Date.now()}` });
+    DarUI.toast('جاري تسجيل الجهاز واختبار إشعار الخلفية...');
+    const subRes = await subscribeWebPush();
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    if (subRes && subRes.ok && me && window.DarAPI && DarAPI.sendWebPush) {
+      const pushRes = await DarAPI.sendWebPush({
+        title: '🔔 إشعار تجريبي من دار سَرَّة',
+        body: 'ممتاز! إشعارات الخلفية شغالة بنجاح حتى والتطبيق مقفل ✓',
+        tab: 'home',
+        targetMembers: [me]
+      });
+      if (pushRes && pushRes.ok && Number(pushRes.sent || 0) > 0) {
+        DarUI.playSound('correct');
+        DarUI.toast('✅ تم إرسال إشعار الخلفية الحقيقي من السيرفر إلى جهازك!');
+        return;
+      }
+    }
+    sendBrowserNotification('🔔 إشعار تجريبي من دار سَرَّة', 'الإشعار المحلي يعمل ✓ (أكمل خطوات send-push في Supabase لإشعارات الخلفية)', { tab: 'home', key: `test_${Date.now()}` });
     DarUI.playSound('correct');
-    DarUI.toast('تم إرسال إشعار تجريبي الآن ✓');
+    DarUI.toast('تم إرسال إشعار محلي ✓ (بانتظار تفعيل send-push في Supabase)');
   }
 
   let deferredInstallPrompt = null;
@@ -1056,6 +1074,7 @@ window.DarApp = (function () {
     try {
       const perm = await Notification.requestPermission();
       if (perm === 'granted') {
+        await subscribeWebPush();
         DarUI.playSound('correct');
         DarUI.toast('تم تفعيل إشعارات الجوال بنجاح ✓');
         sendBrowserNotification('دار سَرَّة 🌿', 'تم تفعيل الإشعارات الفورية للقطات وطلبات الوالدة بنجاح ✓', { tab: 'home' });

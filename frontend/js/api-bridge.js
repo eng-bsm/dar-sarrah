@@ -1304,12 +1304,12 @@ window.DarAPI = (function () {
     return targets;
   }
 
-  function sendWebPush({ title, body, tab = 'home', excludeMember = '', targetMembers = [] } = {}) {
+  async function sendWebPush({ title, body, tab = 'home', excludeMember = '', targetMembers = [] } = {}) {
     try {
       const cfg = DarState.getSupabaseConfig ? DarState.getSupabaseConfig() : null;
-      if (!cfg || !cfg.url || !cfg.anonKey || !isSupabase()) return;
+      if (!cfg || !cfg.url || !cfg.anonKey || !isSupabase()) return { ok: false, error: 'supabase_offline' };
       const endpoint = `${String(cfg.url).replace(/\/+$/, '')}/functions/v1/send-push`;
-      fetch(endpoint, {
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1323,8 +1323,12 @@ window.DarAPI = (function () {
           excludeMember: String(excludeMember || ''),
           targetMembers: Array.isArray(targetMembers) ? targetMembers : []
         })
-      }).catch(() => {});
-    } catch (e) {}
+      });
+      if (!res.ok) return { ok: false, status: res.status, error: `HTTP ${res.status}` };
+      return await res.json().catch(() => ({ ok: true }));
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
   }
 
   // ================= v40/v41 Preview Mode & Multi-Celebrations Countdown (مناسبات الدار) =================
