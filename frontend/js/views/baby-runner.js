@@ -615,11 +615,12 @@ window.DarBabyRunner = (() => {
 
   function bindControls() {
     const frameEl = document.getElementById('brGameFrame');
-    if (!frameEl) return;
+    const stageEl = document.getElementById('brStageWrap') || frameEl;
+    if (!frameEl || !stageEl) return;
 
     // 1) DEDICATED NATIVE TOUCH HANDLERS (Zero Android/iOS browser scroll hijack delay!)
     let tStartX = 0, tStartY = 0, tActive = false, tConsumed = false;
-    frameEl.addEventListener('touchstart', (e) => {
+    stageEl.addEventListener('touchstart', (e) => {
       if (gameState !== 'playing') return;
       if (e.target.closest('button')) return;
       const t = e.touches[0];
@@ -630,7 +631,7 @@ window.DarBabyRunner = (() => {
       tConsumed = false;
     }, { passive: true });
 
-    frameEl.addEventListener('touchmove', (e) => {
+    stageEl.addEventListener('touchmove', (e) => {
       if (!tActive || gameState !== 'playing') return;
       e.preventDefault(); // Stops browser scroll immediately for 0ms arcade response!
       if (tConsumed) return;
@@ -644,7 +645,7 @@ window.DarBabyRunner = (() => {
       else performAction(dy < 0 ? 'up' : 'down');
     }, { passive: false });
 
-    frameEl.addEventListener('touchend', (e) => {
+    stageEl.addEventListener('touchend', (e) => {
       if (tActive && !tConsumed && gameState === 'playing') {
         const t = e.changedTouches && e.changedTouches[0];
         if (t) {
@@ -1582,14 +1583,12 @@ window.DarBabyRunner = (() => {
     const myBest = getMyCloudBest();
     const previewMilestones = buildFamilyMilestones();
     return `
-      ${renderAdminBar()}
-      ${isInvitedTesterOnly() ? `
-        <div class="card card-compact" style="background:linear-gradient(135deg,#ECFDF5,#FEF3C7);border:1px solid #F59E0B;margin-bottom:10px;text-align:center;">
-          <strong style="font-size:12.5px;color:#065F46;">🧪 دعوة تجربة خاصة من بسّام! جرّب اللعبة وعطه ملاحظاتك 🔥</strong>
-        </div>
-      ` : ''}
-
-      <div class="br-stage-wrap">
+      <div class="br-stage-wrap" id="brStageWrap">
+        ${isInvitedTesterOnly() ? `
+          <div style="width:100%;padding:5px 10px;border-radius:12px;background:linear-gradient(135deg,#ECFDF5,#FEF3C7);border:1px solid #F59E0B;text-align:center;flex-shrink:0;">
+            <strong style="font-size:11.5px;color:#065F46;">🧪 دعوة تجربة خاصة من بسّام! جرّب وعطه ملاحظاتك 🔥</strong>
+          </div>
+        ` : ''}
         <div class="br-game-frame" id="brGameFrame">
           <canvas id="brGameCanvas" width="540" height="960"></canvas>
 

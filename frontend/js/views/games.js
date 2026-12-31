@@ -226,12 +226,75 @@ window.DarViews.Games = (function () {
     }
   }
 
+  const PLAYABLE_FULLSCREEN_GAMES = [
+    'snake', 'g2048', 'baby_runner',
+    'wordle', 'daily_puzzle', 'daily_connections', 'daily_sprint', 'daily_memory',
+    'tahadi', 'salfa', 'insan'
+  ];
+  const LOCKED_SCROLL_GAMES = ['snake', 'g2048', 'baby_runner'];
+
+  function syncGameFullscreenMode(forceOff = false) {
+    if (typeof document === 'undefined' || !document.body) return;
+    const isGamesTab = !forceOff && DarState.state.activeTab === 'games' && Boolean(DarState.state.currentUser);
+    const fsOn = isGamesTab && PLAYABLE_FULLSCREEN_GAMES.includes(activeGame);
+    const lockOn = fsOn && LOCKED_SCROLL_GAMES.includes(activeGame);
+    document.body.classList.toggle('game-fs-active', fsOn);
+    document.documentElement.classList.toggle('game-fs-active', fsOn);
+    document.body.classList.toggle('game-fs-locked', lockOn);
+    document.documentElement.classList.toggle('game-fs-locked', lockOn);
+    if (lockOn && typeof window !== 'undefined' && window.scrollTo) {
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function getActiveGamePodiumMeta() {
+    const map = {
+      snake: ['الثعبان', 'متصدرو لعبة الثعبان', false],
+      g2048: ['لعبة 2048', 'متصدرو لعبة 2048', false],
+      baby_runner: [window.DarBabyRunner ? DarBabyRunner.GAME_KEY : 'مغامرات عبدالرحمن و جود', 'متصدرو مغامرات عبدالرحمن و جود', false],
+      wordle: ['الكلمة اليومية', 'صدارة الكلمة اليومية (هذا الأسبوع)', true],
+      daily_puzzle: ['بازل اليوم', 'صدارة بازل اليوم (هذا الأسبوع)', true],
+      daily_connections: ['روابط الدار', 'صدارة روابط الدار (هذا الأسبوع)', true],
+      daily_sprint: ['تحدي 60 ثانية', 'صدارة تحدي 60 ثانية (هذا الأسبوع)', true],
+      daily_memory: ['ذاكرة اليوم', 'صدارة ذاكرة اليوم (هذا الأسبوع)', true]
+    };
+    return map[activeGame] || null;
+  }
+
+  function openActiveGamePodiumSheet() {
+    const meta = getActiveGamePodiumMeta();
+    if (!meta) return;
+    const [gameKey, titleText, useWeekly] = meta;
+    const list = topNOf(gameKey, 200, useWeekly);
+    const medals = ['🥇', '🥈', '🥉'];
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const html = list.length ? `
+      <div class="stack-sm">
+        ${list.map((e, i) => {
+          const isMe = e.memberName === me;
+          const m = parseScoreMeta(e.details);
+          return `
+            <div class="leader-row" style="${isMe ? 'background:var(--se-blue-50);border-color:#93C5FD;' : ''}">
+              <div style="min-width:0;">
+                <span style="font-weight:700;">${medals[i] || `#${i + 1}`} ${DarState.esc(DarState.displayName(e.memberName))}${isMe ? ' <span class="badge badge-navy" style="font-size:9.5px;padding:1px 6px;">أنت</span>' : ''}</span>
+                <div style="font-size:11px;color:var(--se-ink-500);margin-top:2px;">${DarState.esc(m.cleanDetail || 'نتيجة مسجلة')}</div>
+              </div>
+              <span class="badge ${i === 0 ? 'badge-gold' : 'badge-navy'}">${DarState.num(e.score)} نقطة</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : `<div class="empty-state" style="padding:20px 12px;"><p style="margin:0;">لا توجد نتائج مسجلة بعد — كن أول المتصدرين! 🏆</p></div>`;
+    DarUI.openSheet(`🏆 ${titleText}`, `${list.length} لاعب في الصدارة`, html);
+  }
+
   function clearTimers() {
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
     if (snakeInterval) { clearInterval(snakeInterval); snakeInterval = null; }
     stopRoomSync();
     if (window.DarDailyGames && DarDailyGames.clearDailyTimers) DarDailyGames.clearDailyTimers();
     if (window.DarBabyRunner && DarBabyRunner.cleanup) DarBabyRunner.cleanup();
+    syncGameFullscreenMode(true);
   }
 
   function render() {
@@ -240,20 +303,22 @@ window.DarViews.Games = (function () {
 
     // Never wipe out an active Snake session on background Realtime refreshes!
     if (activeGame === 'snake' && snakeInterval !== null && document.getElementById('snakeCanvas')) {
-      const listEl = document.getElementById('snakeTopList');
-      if (listEl) listEl.outerHTML = renderGamePodium('الثعبان', 'متصدرو لعبة الثعبان', 'snakeTopList');
+      syncGameFullscreenMode();
+      const top = topOf('الثعبان');
+      const bestEl = document.getElementById('snakeTopScoreVal');
+      if (bestEl) bestEl.textContent = top ? String(DarState.num(top.score)) : '—';
       return;
     }
 
     // Never wipe out an active Baby Runner session on background Realtime refreshes!
     if (activeGame === 'baby_runner' && window.DarBabyRunner && DarBabyRunner.isRunning()) {
-      const listEl = document.getElementById('babyRunnerTopList');
-      if (listEl) listEl.outerHTML = renderGamePodium(DarBabyRunner.GAME_KEY, 'متصدرو مغامرات عبدالرحمن و جود', 'babyRunnerTopList');
+      syncGameFullscreenMode();
       return;
     }
 
     // Never wipe out active Insan typing inputs during background refreshes!
     if (activeGame === 'insan' && isTypingInInsan()) {
+      syncGameFullscreenMode();
       const room = (DarState.state.data.gameRooms || {}).insan;
       if (room && room.status === 'playing') {
         updateInsanLiveMetaInPlace(room.state || {});
@@ -279,6 +344,8 @@ window.DarViews.Games = (function () {
       activeGame = 'hub';
     }
 
+    syncGameFullscreenMode();
+
     if (activeGame === 'hub') {
       stopRoomSync();
       el.innerHTML = renderHub();
@@ -290,17 +357,21 @@ window.DarViews.Games = (function () {
     const isSoloChild = ['snake', 'g2048', 'baby_runner'].includes(activeGame);
     const isMultiChild = ['tahadi', 'salfa', 'insan'].includes(activeGame);
     const backTarget = getBackTarget(activeGame) || 'hub';
-    const backLabel = isDailyChild ? '→ رجوع للتحديات' : isSoloChild ? '→ رجوع للفردية' : isMultiChild ? '→ رجوع للجماعية' : '→ رجوع للألعاب';
+    const backLabel = isDailyChild ? '→ التحديات' : isSoloChild ? '→ الفردية' : isMultiChild ? '→ الجماعية' : '→ الألعاب';
     const isCategoryPage = activeGame === 'cat_daily' || activeGame === 'cat_solo' || activeGame === 'cat_multi';
+    const hasPodiumSheet = Boolean(getActiveGamePodiumMeta());
+    const showBabyAdminBtn = activeGame === 'baby_runner' && DarState.isPrimaryAdmin() && window.DarBabyRunner;
 
     const backBar = `
       <div class="games-sticky-backbar">
         <button type="button" class="games-back-btn" onclick="DarViews.Games.openGame('${backTarget}')">${backLabel}</button>
-        <div style="display:flex;gap:6px;flex-shrink:0;">
-          ${hasGuide ? `<button type="button" class="btn btn-gold btn-xs" onclick="DarViews.Games.openHelpSheet()">${DarIcons.get('help', 14)} الشرح</button>` : ''}
+        <div style="display:flex;gap:5px;flex-shrink:0;align-items:center;">
+          ${showBabyAdminBtn ? `<button type="button" class="btn btn-primary btn-xs" onclick="DarBabyRunner.openAccessSheet()" title="صلاحية التجربة">👥 الإتاحة</button>` : ''}
+          ${hasPodiumSheet ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarViews.Games.openActiveGamePodiumSheet()" title="لوحة الصدارة">🏆 الصدارة</button>` : ''}
+          ${hasGuide ? `<button type="button" class="btn btn-gold btn-xs" onclick="DarViews.Games.openHelpSheet()">${DarIcons.get('help', 13)} الشرح</button>` : ''}
           ${!isCategoryPage ? `
-            <button type="button" id="gamesSoundToggleBtn" class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()">
-              ${DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت'}
+            <button type="button" id="gamesSoundToggleBtn" class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()" aria-label="الصوت">
+              ${DarState.state.soundMuted ? '🔇' : '🔊'}
             </button>
           ` : `
             <button type="button" class="btn btn-primary btn-xs" onclick="DarViews.Games.openGame('board')">
@@ -337,7 +408,7 @@ window.DarViews.Games = (function () {
       drawSnakeFrame(false);
       bindSnakeSwipe();
     } else if (activeGame === 'baby_runner' && window.DarBabyRunner) {
-      el.innerHTML = backBar + DarBabyRunner.render() + `<div class="card card-compact">${renderGamePodium(DarBabyRunner.GAME_KEY, 'متصدرو مغامرات عبدالرحمن و جود', 'babyRunnerTopList')}</div>`;
+      el.innerHTML = backBar + DarBabyRunner.render();
       DarBabyRunner.mount();
     } else if (activeGame === 'salfa') {
       el.innerHTML = backBar + renderSalfa();
@@ -360,7 +431,7 @@ window.DarViews.Games = (function () {
     DarState.state.soundMuted = !DarState.state.soundMuted;
     if ((activeGame === 'snake' && snakeInterval !== null) || (activeGame === 'baby_runner' && window.DarBabyRunner && DarBabyRunner.isRunning())) {
       const btn = document.getElementById('gamesSoundToggleBtn');
-      if (btn) btn.textContent = DarState.state.soundMuted ? '🔇 صامت' : '🔊 الصوت';
+      if (btn) btn.textContent = DarState.state.soundMuted ? '🔇' : '🔊';
       return;
     }
     render();
@@ -395,18 +466,19 @@ window.DarViews.Games = (function () {
       }
     }
     if (activeGame === 'snake') {
-      const listEl = document.getElementById('snakeTopList');
-      if (listEl) {
-        listEl.outerHTML = renderGamePodium('الثعبان', 'متصدرو لعبة الثعبان', 'snakeTopList');
-        return;
-      }
+      const top = topOf('الثعبان');
+      const bestEl = document.getElementById('snakeTopScoreVal');
+      if (bestEl) bestEl.textContent = top ? String(DarState.num(top.score)) : '—';
+      return;
+    }
+    if (activeGame === 'g2048') {
+      const top = topOf('لعبة 2048');
+      const bestEl = document.getElementById('top2048Val');
+      if (bestEl) bestEl.textContent = top ? String(DarState.num(top.score)) : '—';
+      return;
     }
     if (activeGame === 'baby_runner' && window.DarBabyRunner) {
-      const listEl = document.getElementById('babyRunnerTopList');
-      if (listEl) {
-        listEl.outerHTML = renderGamePodium(DarBabyRunner.GAME_KEY, 'متصدرو مغامرات عبدالرحمن و جود', 'babyRunnerTopList');
-        return;
-      }
+      return;
     }
     if (['hub', 'cat_daily', 'cat_solo', 'cat_multi', 'board'].includes(activeGame)) {
       render();
@@ -2334,28 +2406,36 @@ window.DarViews.Games = (function () {
     if (!b2048.length) load2048();
     const top = topOf('لعبة 2048');
     return `
-      <div class="card stack-md">
-        <div class="row-between">
-          <div>
-            <h3 style="margin:0;font-size:17px;font-weight:800;">تحدي الأرقام 2048</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">اسحب بإصبعك فوق اللوحة في أي اتجاه (محفوظ تلقائياً)</p>
+      <div id="swipeBoard2048Zone" class="game-fs-stage">
+        <div class="game-fs-hud">
+          <div style="min-width:0;">
+            <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--se-navy-900);">🔢 تحدي 2048</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">اسحب في أي مكان على الشاشة</p>
           </div>
-          <div style="text-align:left;">
-            <div class="text-xs text-muted">السكور</div>
-            <div style="font-size:20px;font-weight:800;color:var(--navy-900);">${s2048}</div>
+          <div class="game-fs-score-group">
+            <div class="game-fs-score-pill">
+              <small>السكور</small>
+              <strong id="score2048Val">${s2048}</strong>
+            </div>
+            <button type="button" class="game-fs-score-pill gold" onclick="DarViews.Games.openActiveGamePodiumSheet()" title="عرض المتصدرين">
+              <small>🏆 الأعلى</small>
+              <strong id="top2048Val">${top ? DarState.num(top.score) : '—'}</strong>
+            </button>
           </div>
         </div>
 
-        <div id="swipeBoard2048" class="board-2048">
-          ${b2048.flat().map(v => `<div class="tile-2048" style="${tileColors(v)}">${v || 0}</div>`).join('')}
+        <div class="game-fs-board-area">
+          <div id="swipeBoard2048" class="board-2048">
+            ${b2048.flat().map(v => `<div class="tile-2048" style="${tileColors(v)}">${v || ''}</div>`).join('')}
+          </div>
         </div>
 
-        <div class="grid-2">
-          <button class="btn btn-soft btn-sm" onclick="DarViews.Games.reset2048(true)">بداية جديدة</button>
-          <button class="btn btn-success btn-sm" onclick="DarViews.Games.save2048Score()">حفظ السكور في الصدارة</button>
+        <div class="game-fs-footer">
+          <div class="grid-2">
+            <button type="button" class="btn btn-soft btn-sm" onclick="DarViews.Games.reset2048(true)">↺ بداية جديدة</button>
+            <button type="button" class="btn btn-success btn-sm" onclick="DarViews.Games.save2048Score()">🏆 حفظ في الصدارة</button>
+          </div>
         </div>
-
-        ${renderGamePodium('لعبة 2048', 'متصدرو لعبة 2048')}
       </div>
     `;
   }
@@ -2370,6 +2450,15 @@ window.DarViews.Games = (function () {
     const out = f.filter(v => v !== 0);
     while (out.length < 4) out.push(0);
     return out;
+  }
+
+  function paint2048InPlace() {
+    const boardEl = document.getElementById('swipeBoard2048');
+    const scoreEl = document.getElementById('score2048Val');
+    if (boardEl) {
+      boardEl.innerHTML = b2048.flat().map(v => `<div class="tile-2048" style="${tileColors(v)}">${v || ''}</div>`).join('');
+    }
+    if (scoreEl) scoreEl.textContent = String(s2048);
   }
 
   function move2048(dir) {
@@ -2390,21 +2479,43 @@ window.DarViews.Games = (function () {
     if (JSON.stringify(b2048) !== before) {
       addTile2048();
       localStorage.setItem(KEY_2048, JSON.stringify({ board: b2048, score: s2048 }));
-      render();
+      paint2048InPlace();
     }
   }
 
   function bind2048Swipe() {
-    const el = document.getElementById('swipeBoard2048');
+    const el = document.getElementById('swipeBoard2048Zone') || document.getElementById('swipeBoard2048');
     if (!el) return;
-    let sx = 0, sy = 0;
-    el.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-    el.addEventListener('touchend', e => {
-      const dx = e.changedTouches[0].clientX - sx;
-      const dy = e.changedTouches[0].clientY - sy;
+    let sx = 0, sy = 0, active = false, consumed = false;
+    el.addEventListener('touchstart', e => {
+      if (e.target.closest('button') || !e.touches || !e.touches[0]) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      active = true;
+      consumed = false;
+    }, { passive: true });
+    el.addEventListener('touchmove', e => {
+      if (!active || !e.touches || !e.touches[0]) return;
+      e.preventDefault(); // Block page scroll & pull-to-refresh completely!
+      if (consumed) return;
+      const dx = e.touches[0].clientX - sx;
+      const dy = e.touches[0].clientY - sy;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+      consumed = true;
       if (Math.abs(dx) > Math.abs(dy)) move2048(dx > 0 ? 'right' : 'left');
       else move2048(dy > 0 ? 'down' : 'up');
+    }, { passive: false });
+    el.addEventListener('touchend', e => {
+      if (active && !consumed && e.changedTouches && e.changedTouches[0]) {
+        const dx = e.changedTouches[0].clientX - sx;
+        const dy = e.changedTouches[0].clientY - sy;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) >= 20) {
+          if (Math.abs(dx) > Math.abs(dy)) move2048(dx > 0 ? 'right' : 'left');
+          else move2048(dy > 0 ? 'down' : 'up');
+        }
+      }
+      active = false;
+      consumed = false;
     }, { passive: true });
   }
 
@@ -2645,29 +2756,34 @@ window.DarViews.Games = (function () {
   let snakeScore = 0;
 
   function renderSnake() {
+    const top = topOf('الثعبان');
     return `
-      <div class="card stack-md" style="padding:14px 12px;">
-        <div class="row-between" style="padding:0 4px;">
-          <div>
-            <h3 style="margin:0;font-size:17px;font-weight:700;">🐍 لعبة الثعبان</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">تحكم بالسحب باللمس مباشرة في أي اتجاه على اللوحة</p>
+      <div id="snakeTouchZone" class="game-fs-stage">
+        <div class="game-fs-hud">
+          <div style="min-width:0;">
+            <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--se-navy-900);">🐍 لعبة الثعبان</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">اسحب في أي مكان على الشاشة للتحكم</p>
           </div>
-          <div style="text-align:left;">
-            <div class="text-xs text-muted">السكور</div>
-            <div id="snakeLiveScore" style="font-size:22px;font-weight:700;color:var(--se-navy-900);">${snakeScore}</div>
+          <div class="game-fs-score-group">
+            <div class="game-fs-score-pill">
+              <small>السكور</small>
+              <strong id="snakeLiveScore">${snakeScore}</strong>
+            </div>
+            <button type="button" class="game-fs-score-pill gold" onclick="DarViews.Games.openActiveGamePodiumSheet()" title="عرض المتصدرين">
+              <small>🏆 الأعلى</small>
+              <strong id="snakeTopScoreVal">${top ? DarState.num(top.score) : '—'}</strong>
+            </button>
           </div>
         </div>
 
-        <div id="snakeTouchZone" style="display:flex;justify-content:center;width:100%;touch-action:none;user-select:none;">
-          <canvas id="snakeCanvas" width="360" height="360"
-            style="width:100%;max-width:360px;aspect-ratio:1/1;border-radius:20px;background:#001338;border:2.5px solid #0066CC;box-shadow:0 14px 30px -12px rgba(0,31,94,0.58);touch-action:none;cursor:pointer;display:block;"></canvas>
+        <div class="game-fs-board-area">
+          <canvas id="snakeCanvas" width="360" height="360" class="game-fs-canvas"></canvas>
         </div>
 
-        <button class="btn btn-primary btn-block" onclick="DarViews.Games.startSnake()">ابدأ / إعادة اللعب</button>
-
-        <p class="text-xs text-muted" style="text-align:center;margin:-4px 0 0;">👆 اسحب بإصبعك فوق المربع (فوق • تحت • يمين • يسار)</p>
-
-        ${renderGamePodium('الثعبان', 'متصدرو لعبة الثعبان', 'snakeTopList')}
+        <div class="game-fs-footer">
+          <button type="button" class="btn btn-primary btn-block" onclick="DarViews.Games.startSnake()">ابدأ / إعادة اللعب</button>
+          <p class="text-xs text-muted" style="text-align:center;margin:0;">👆 اسحب بإصبعك في أي اتجاه (فوق • تحت • يمين • يسار)</p>
+        </div>
       </div>
     `;
   }
@@ -2765,17 +2881,19 @@ window.DarViews.Games = (function () {
     const zone = document.getElementById('snakeTouchZone') || document.getElementById('snakeCanvas');
     if (!zone) return;
     let sx = 0, sy = 0;
+    let active = false;
     let moved = false;
 
     zone.addEventListener('touchstart', e => {
-      if (!e.touches || !e.touches[0]) return;
+      if (e.target.closest('button') || !e.touches || !e.touches[0]) return;
       sx = e.touches[0].clientX;
       sy = e.touches[0].clientY;
+      active = true;
       moved = false;
     }, { passive: true });
 
     zone.addEventListener('touchmove', e => {
-      if (!e.touches || !e.touches[0]) return;
+      if (!active || !e.touches || !e.touches[0]) return;
       e.preventDefault();
       const dx = e.touches[0].clientX - sx;
       const dy = e.touches[0].clientY - sy;
@@ -2789,7 +2907,8 @@ window.DarViews.Games = (function () {
     }, { passive: false });
 
     zone.addEventListener('touchend', () => {
-      if (!moved && !snakeInterval) startSnake();
+      if (active && !moved && !snakeInterval) startSnake();
+      active = false;
     }, { passive: true });
 
     const canvas = document.getElementById('snakeCanvas');
@@ -2823,6 +2942,7 @@ window.DarViews.Games = (function () {
     clearTimers,
     openHelpSheet,
     openScoringGuideSheet,
+    openActiveGamePodiumSheet,
     setLeaderboardScope,
     toggleBoardSection,
     openGame,

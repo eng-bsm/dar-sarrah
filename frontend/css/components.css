@@ -6289,4 +6289,220 @@ body.mom-mode .bottom-nav {
   50% { transform: scale(1.22); opacity: 0.72; }
 }
 
+/* ================= Full-Screen Immersive Game Mode (v62) ================= */
+html.game-fs-active,
+body.game-fs-active {
+  overscroll-behavior-y: none;
+}
 
+body.game-fs-active .app-header,
+body.game-fs-active .bottom-nav,
+body.game-fs-active #appUpdateSlot,
+body.game-fs-active #momPreviewBannerSlot {
+  display: none !important;
+}
+
+body.game-fs-active .app-shell {
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  min-height: 100dvh;
+}
+
+body.game-fs-active .app-main {
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 10px calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+body.game-fs-active .games-sticky-backbar {
+  top: 0;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  flex-shrink: 0;
+}
+
+/* Strict Viewport Lock for Swipe / Arcade Games (Snake, 2048, Baby Runner) */
+html.game-fs-locked,
+body.game-fs-locked {
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  touch-action: none;
+}
+
+body.game-fs-locked .app-shell {
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+
+body.game-fs-locked .app-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+body.game-fs-locked #view-games {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+/* Keep Bottom Sheets (Leaderboard / Guide / Access) scrollable even while game viewport is locked */
+body.game-fs-locked .sheet-backdrop,
+body.game-fs-locked .sheet-panel,
+body.game-fs-locked .sheet-body {
+  touch-action: pan-y;
+}
+
+.game-fs-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 22px;
+  padding: 12px 12px 14px;
+  box-shadow: var(--shadow-sm);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+.game-fs-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.game-fs-score-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.game-fs-score-pill {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 13px;
+  padding: 5px 10px;
+  text-align: center;
+  min-width: 66px;
+}
+
+.game-fs-score-pill small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-500);
+  line-height: 1.1;
+}
+
+.game-fs-score-pill strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--se-navy-900);
+  line-height: 1.25;
+}
+
+.game-fs-score-pill.gold {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+  cursor: pointer;
+}
+
+.game-fs-score-pill.gold strong {
+  color: #B45309;
+}
+
+.game-fs-board-area {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.game-fs-canvas {
+  width: min(100%, 420px, calc(100dvh - 230px));
+  height: auto;
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
+  background: #001338;
+  border: 2.5px solid #0066CC;
+  box-shadow: 0 14px 30px -12px rgba(0, 31, 94, 0.58);
+  touch-action: none;
+  cursor: pointer;
+  display: block;
+}
+
+body.game-fs-locked .board-2048 {
+  width: min(100%, 400px, calc(100dvh - 230px));
+  max-width: none;
+  gap: 9px;
+  padding: 11px;
+  border-radius: 20px;
+}
+
+body.game-fs-locked .tile-2048 {
+  font-size: clamp(18px, 5.2vw, 26px);
+  border-radius: 14px;
+}
+
+.game-fs-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Baby Runner true edge-to-edge full screen height */
+body.game-fs-locked .br-stage-wrap {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 460px;
+  height: 100%;
+  margin: 0 auto;
+  gap: 6px;
+}
+
+body.game-fs-locked .br-game-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  max-height: none;
+  border-radius: 18px;
+}
+
+body.game-fs-locked .br-game-frame canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+body.game-fs-locked .br-overlay {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
