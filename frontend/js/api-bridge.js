@@ -1308,7 +1308,8 @@ window.DarAPI = (function () {
     try {
       const cfg = DarState.getSupabaseConfig ? DarState.getSupabaseConfig() : null;
       if (!cfg || !cfg.url || !cfg.anonKey || !isSupabase()) return { ok: false, error: 'supabase_offline' };
-      const endpoint = `${String(cfg.url).replace(/\/+$/, '')}/functions/v1/send-push`;
+      const slug = (window.DAR_CONFIG && window.DAR_CONFIG.PUSH_FUNCTION_SLUG) || 'swift-action';
+      const endpoint = `${String(cfg.url).replace(/\/+$/, '')}/functions/v1/${slug}`;
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
