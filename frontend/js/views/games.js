@@ -285,7 +285,11 @@ window.DarViews.Games = (function () {
         }).join('')}
       </div>
     ` : `<div class="empty-state" style="padding:20px 12px;"><p style="margin:0;">لا توجد نتائج مسجلة بعد — كن أول المتصدرين! 🏆</p></div>`;
-    DarUI.openSheet(`🏆 ${titleText}`, `${list.length} لاعب في الصدارة`, html);
+    DarUI.openSheet({
+      title: `🏆 ${titleText}`,
+      subtitle: `${list.length} لاعب في الصدارة`,
+      html
+    });
   }
 
   function clearTimers() {
