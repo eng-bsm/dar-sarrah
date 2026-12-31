@@ -1053,6 +1053,117 @@ window.DarAPI = (function () {
     return { ok: true };
   }
 
+  async function publishWeeklyChampionsPost({ weekKey, weekLabel, title, body, imageDataUrl, championMeta, forceManual = false }) {
+    if (!weekKey) throw new Error('مفتاح الأسبوع غير صالح');
+    if (forceManual && !DarState.isAdmin()) {
+      throw new Error('النشر اليدوي لبوستر أبطال الأسبوع مخصص للأدمن فقط');
+    }
+    const lockKey = `weekly_crown_published_${weekKey}`;
+    const todayStr = getSaudiDateKey(0);
+
+    if (isSupabase()) {
+      if (!forceManual) {
+        // Atomic race-free claim: Postgres PK on app_settings.key guarantees ONLY ONE client wins on Friday morning!
+        const claimVal = JSON.stringify({ status: 'publishing', weekKey, at: new Date().toISOString() });
+        const { error: claimErr } = await sbClient.from('app_settings').insert({
+          key: lockKey,
+          value: claimVal,
+          updated_at: new Date().toISOString()
+        });
+        if (claimErr) {
+          // Unique violation (23505) or already exists -> already published/claimed by another member!
+          return { ok: true, alreadyPublished: true };
+        }
+      }
+
+      let imageUrl = '';
+      if (imageDataUrl) {
+        imageUrl = await uploadMedia(imageDataUrl, 'memories', `weekly_crown_${weekKey}.jpg`);
+      }
+
+      const encodedBody = DarState.encodeMemoryBody(body || '', {
+        majlis: 'all',
+        pinned: false,
+        audioUrl: '',
+        audioDuration: 0
+      });
+
+      const { data: inserted, error: insErr } = await sbClient
+        .from('memories')
+        .insert({
+          kind: 'تتويج 🏆',
+          title: title || `🏆 أبطال الأسبوع — ${weekLabel || weekKey}`,
+          body: encodedBody,
+          event_date: todayStr,
+          is_annual: false,
+          image_url: imageUrl,
+          author_name: 'منصة دار سَرَّة'
+        })
+        .select('id')
+        .maybeSingle();
+
+      if (insErr) {
+        // Release claim on unexpected insert error so auto-publish can retry cleanly
+        if (!forceManual) {
+          try { await sbClient.from('app_settings').delete().eq('key', lockKey); } catch (e) {}
+        }
+        throw new Error(insErr.message);
+      }
+
+      const postId = inserted && inserted.id ? inserted.id : null;
+      const nowIso = new Date().toISOString();
+      const publishedInfo = {
+        published: true,
+        weekKey,
+        weekLabel: weekLabel || '',
+        postId,
+        publishedAt: nowIso,
+        mode: forceManual ? 'manual' : 'auto'
+      };
+      const latestPayload = Object.assign({}, championMeta || {}, {
+        weekKey,
+        weekLabel: weekLabel || '',
+        postId,
+        imageUrl,
+        publishedAt: nowIso
+      });
+
+      await saveSettings({
+        [lockKey]: JSON.stringify(publishedInfo),
+        weekly_crown_latest: JSON.stringify(latestPayload)
+      });
+
+      const topNames = Array.isArray(championMeta && championMeta.top3Names) ? championMeta.top3Names : [];
+      const pushBody = topNames.length
+        ? `🥇 ${topNames[0]}${topNames[1] ? ` • 🥈 ${topNames[1]}` : ''}${topNames[2] ? ` • 🥉 ${topNames[2]}` : ''} — ادخل بارك لهم وشوف البوستر! 🎉`
+        : 'تم تتويج أبطال الأسبوع في دار سَرَّة — ادخل شوف البوستر وبارك لهم! 🎉';
+
+      sendWebPush({
+        title: '🏆 تتويج أبطال الأسبوع في دار سَرَّة!',
+        body: pushBody,
+        tab: 'news',
+        targetMembers: getEligiblePushTargetsForMajlis('all')
+      });
+
+      return { ok: true, postId, imageUrl, latestPayload };
+    }
+
+    // Local/offline fallback
+    const extra = DarState.loadExtraLocal();
+    const postId = Date.now();
+    const encodedBody = DarState.encodeMemoryBody(body || '', { majlis: 'all', pinned: false });
+    extra.memories.unshift(DarState.parseMemory({
+      id: postId, kind: 'تتويج 🏆', title, body: encodedBody, eventDate: todayStr, isAnnual: false,
+      imageUrl: imageDataUrl || '', authorName: 'منصة دار سَرَّة', reactions: {}, comments: [], createdAt: new Date().toISOString()
+    }));
+    DarState.saveExtraLocal(extra);
+    await saveSettings({
+      [lockKey]: JSON.stringify({ published: true, weekKey, postId, publishedAt: new Date().toISOString() }),
+      weekly_crown_latest: JSON.stringify(Object.assign({}, championMeta || {}, { weekKey, weekLabel, postId, publishedAt: new Date().toISOString() }))
+    });
+    return { ok: true, postId, imageUrl: imageDataUrl || '' };
+  }
+
   async function toggleMemoryReaction(memoryId, emoji) {
     const user = DarState.state.currentUser.name;
     const mem = (DarState.state.data.memories || []).find(m => String(m.id) === String(memoryId));
@@ -1628,18 +1739,28 @@ window.DarAPI = (function () {
     return false;
   }
 
-  function getSaudiFridayWeekKey() {
+  function getSaudiFridayWeekKey(offsetWeeks = 0) {
     const todayStr = getSaudiDateKey(0);
     const [y, m, d] = todayStr.split('-').map(Number);
     const utcMs = Date.UTC(y, m - 1, d);
     const dow = new Date(utcMs).getUTCDay(); // 0=Sun..5=Fri, 6=Sat
     const daysSinceFriday = (dow + 2) % 7; // Fri=0, Sat=1, Sun=2..Thu=6
-    const fridayMs = utcMs - daysSinceFriday * 86400000;
+    const fridayMs = utcMs - daysSinceFriday * 86400000 + (Number(offsetWeeks || 0) * 7 * 86400000);
+    const thursdayMs = fridayMs + 6 * 86400000;
     const fridayStr = new Date(fridayMs).toISOString().slice(0, 10);
+    const thursdayStr = new Date(thursdayMs).toISOString().slice(0, 10);
+    const arMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    const fd = new Date(fridayMs);
+    const td = new Date(thursdayMs);
+    const labelAr = fd.getUTCMonth() === td.getUTCMonth()
+      ? `${fd.getUTCDate()} – ${td.getUTCDate()} ${arMonths[td.getUTCMonth()]}`
+      : `${fd.getUTCDate()} ${arMonths[fd.getUTCMonth()]} – ${td.getUTCDate()} ${arMonths[td.getUTCMonth()]}`;
     return {
       weekKey: `w_${fridayStr}`,
       startDate: fridayStr,
-      daysLeft: 7 - daysSinceFriday
+      endDate: thursdayStr,
+      labelAr,
+      daysLeft: Math.max(0, 7 - daysSinceFriday)
     };
   }
 
@@ -2733,6 +2854,7 @@ window.DarAPI = (function () {
     deleteMomRequest,
     linkMomRequestToQatta,
     addMemory,
+    publishWeeklyChampionsPost,
     toggleMemoryReaction,
     addMemoryComment,
     toggleCommentLike,

@@ -604,16 +604,25 @@ window.DarViews.Games = (function () {
     const isAdmin = DarState.isAdmin();
 
     return `
-      <div class="row-between">
+      <div class="row-between" style="gap:8px;">
         <div>
           <h2 style="margin:0;font-size:19px;font-weight:800;color:var(--se-navy-900);">ألعاب دار سَرَّة</h2>
           <p class="text-xs text-muted" style="margin:2px 0 0;">اختر القسم اللي يناسب مزاجك الآن 🎮</p>
         </div>
-        <button class="btn btn-primary btn-sm" onclick="DarViews.Games.openGame('board')">
-          ${DarIcons.get('trophy', 15)}
-          <span>الصدارة</span>
-        </button>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          ${isAdmin && window.DarWeeklyCrown ? `
+            <button type="button" class="btn btn-gold btn-sm" onclick="DarWeeklyCrown.openAdminStudioSheet(0)" title="معاينة ونشر بوستر أبطال الأسبوع">
+              👑 التتويج
+            </button>
+          ` : ''}
+          <button class="btn btn-primary btn-sm" onclick="DarViews.Games.openGame('board')">
+            ${DarIcons.get('trophy', 15)}
+            <span>الصدارة</span>
+          </button>
+        </div>
       </div>
+
+      ${window.DarWeeklyCrown ? DarWeeklyCrown.renderHubChampionBanner() : ''}
 
       ${lastPlayed ? `
         <div class="template-strip no-scrollbar">
@@ -2549,9 +2558,10 @@ window.DarViews.Games = (function () {
       html: `
         <div class="stack-md">
           <div class="card card-compact stack-sm" style="background:#FFFDF5;border:1.5px solid #F59E0B;font-size:13px;line-height:1.7;">
-            <strong style="color:#92400E;">🗓️ صدارة الأسبوع (تتجدد كل جمعة) vs الترتيب العام:</strong>
-            <div>• <strong>🔥 صدارة الأسبوع:</strong> تتصفّر تلقائياً كل <strong>جمعة الساعة 12:00 ص</strong> بتوقيت السعودية — عشان أي عضو ينضم جديد يكون عنده فرصة عادلة 100% يتصدر هذا الأسبوع!</div>
-            <div>• <strong>👑 الترتيب العام:</strong> يحفظ مجموع نقاطك التراكمي طوال السنة بدون ما يضيع جهدك.</div>
+            <strong style="color:#92400E;">🗓️ تتويج بطل الأسبوع (كل جمعة) vs الترتيب العام:</strong>
+            <div>• <strong>👑 بطل الأسبوع (بوستر التتويج):</strong> يُحسب من مجموع <strong>التحديات اليومية الخمس فقط</strong> (من الجمعة إلى الخميس) لضمان العدالة التامة للجميع، ويتجدد كل جمعة الساعة 12:00 ص بتوقيت السعودية!</div>
+            <div>• <strong>🎮 ملوك الأرقام القياسية (الفردية):</strong> يُكرَّم أصحاب أعلى رقم قياسي في الثعبان و2048 داخل بوستر التتويج الأسبوعي!</div>
+            <div>• <strong>📊 الترتيب العام:</strong> يحفظ مجموع نقاطك التراكمي طوال السنة بدون ما يضيع جهدك.</div>
           </div>
 
           <div class="card card-compact stack-sm" style="background:var(--bg-subtle);font-size:12.5px;line-height:1.75;">
@@ -2597,12 +2607,13 @@ window.DarViews.Games = (function () {
     ];
     const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
 
-    // Weekly overall champion across all cumulative games this week
+    // Weekly overall champion across the 5 Daily Challenges ONLY (fair equal daily chances for everyone!)
+    const DAILY_FIVE_KEYS = ['الكلمة اليومية', 'بازل اليوم', 'روابط الدار', 'تحدي 60 ثانية', 'ذاكرة اليوم'];
     let weeklyChampionHtml = '';
     if (isWeekly) {
       const totals = {};
       const totalPlaysMap = {};
-      defs.filter(d => d.cum).forEach(({ key }) => {
+      DAILY_FIVE_KEYS.forEach(key => {
         const dbKey = `${wk.weekKey}::${key}`;
         games.filter(g => g.game === dbKey && DarState.num(g.score) > 0).forEach(g => {
           totals[g.memberName] = (totals[g.memberName] || 0) + DarState.num(g.score);
@@ -2614,21 +2625,23 @@ window.DarViews.Games = (function () {
       if (rankedOverall.length) {
         const wkSecId = 'board_weekly_overall';
         const wkExpanded = Boolean(expandedBoardSections[wkSecId]);
-        const wkVisible = wkExpanded ? rankedOverall : rankedOverall.slice(0, 3);
+        const wkVisible = wkExpanded ? rankedOverall : rankedOverall.slice(0, 5);
         const wkRem = rankedOverall.length - wkVisible.length;
         const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
         const myWkIdx = rankedOverall.findIndex(([name]) => name === me);
-        const showPinnedWkMe = !wkExpanded && myWkIdx >= 3;
+        const showPinnedWkMe = !wkExpanded && myWkIdx >= 5;
 
         const renderWkRow = ([name, pts], i) => {
           const pCount = totalPlaysMap[name] || 0;
           const pLabel = (window.DarAPI && DarAPI.formatPlaysAr) ? DarAPI.formatPlaysAr(pCount, false) : '';
           const isMe = name === me;
+          const hasCrown = window.DarWeeklyCrown && DarWeeklyCrown.isCurrentWeeklyChampion(name);
           return `
             <div class="row-between" style="background:${isMe ? 'rgba(252,211,77,0.22)' : 'rgba(255,255,255,0.12)'};padding:7px 11px;border-radius:11px;gap:6px;${isMe ? 'border:1px solid rgba(252,211,77,0.55);' : ''}">
-              <strong style="font-size:13.5px;display:flex;align-items:center;gap:5px;">
+              <strong style="font-size:13.5px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
                 <span>${medals[i] || `<span class="rank-num-chip-light">${i + 1}</span>`}</span>
                 <span>${DarState.esc(DarState.displayName(name))}</span>
+                ${hasCrown ? '<span class="weekly-crown-chip">👑 حامل اللقب</span>' : ''}
                 ${isMe ? '<span style="font-size:10px;background:rgba(255,255,255,0.22);padding:1px 6px;border-radius:99px;">أنت</span>' : ''}
               </strong>
               <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
@@ -2641,8 +2654,8 @@ window.DarViews.Games = (function () {
 
         weeklyChampionHtml = `
           <div class="card card-compact stack-sm" style="background:linear-gradient(135deg,#001F5E 0%,#0052B4 100%);color:#FFFFFF;border:1.5px solid #FCD34D;">
-            <div class="row-between">
-              <span class="badge" style="background:rgba(252,211,77,0.22);color:#FDE68A;">👑 نجوم الأسبوع (مجموع التحديات • ${rankedOverall.length})</span>
+            <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+              <span class="badge" style="background:rgba(252,211,77,0.22);color:#FDE68A;">👑 نجوم الأسبوع (التحديات اليومية الـ 5 • ${rankedOverall.length})</span>
               <span class="text-xs" style="color:rgba(255,255,255,0.85);">باقي ${wk.daysLeft} ${wk.daysLeft === 1 ? 'يوم' : 'أيام'}</span>
             </div>
             <div class="stack-sm">
@@ -2652,9 +2665,14 @@ window.DarViews.Games = (function () {
                 ${renderWkRow(rankedOverall[myWkIdx], myWkIdx)}
               ` : ''}
             </div>
-            ${rankedOverall.length > 3 ? `
+            ${rankedOverall.length > 5 ? `
               <button type="button" class="board-expand-btn-light" onclick="DarViews.Games.toggleBoardSection('${wkSecId}')">
                 <span>${wkExpanded ? 'إخفاء القائمة ▴' : `عرض باقي الترتيب (+${wkRem}) ▾`}</span>
+              </button>
+            ` : ''}
+            ${DarState.isAdmin() && window.DarWeeklyCrown ? `
+              <button type="button" class="btn btn-gold btn-sm btn-block" onclick="DarWeeklyCrown.openAdminStudioSheet(0)">
+                🏆 معاينة ونشر بوستر أبطال الأسبوع
               </button>
             ` : ''}
           </div>

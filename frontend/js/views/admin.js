@@ -403,6 +403,9 @@ window.DarViews.Admin = (function () {
           💍 إدارة المناسبات
         </button>
       </div>
+      <button class="btn btn-primary btn-sm btn-block" style="margin-top:8px;" onclick="DarWeeklyCrown.openAdminStudioSheet(0)">
+        🏆 معاينة ونشر بوستر أبطال الأسبوع
+      </button>
     `;
 
     const identityBodyHtml = `

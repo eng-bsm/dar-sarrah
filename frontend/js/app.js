@@ -1529,6 +1529,9 @@ window.DarApp = (function () {
         });
       }
       renderAll();
+      if (window.DarWeeklyCrown && DarWeeklyCrown.maybeAutoPublishLastWeek) {
+        setTimeout(() => DarWeeklyCrown.maybeAutoPublishLastWeek(), 2400);
+      }
       if (notify) DarUI.toast('تم تحديث البيانات ✓');
     } catch (err) {
       if (err && err.authRequired) {
