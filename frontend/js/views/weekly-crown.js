@@ -222,21 +222,30 @@ window.DarWeeklyCrown = (function () {
   async function generatePosterDataUrl(summary) {
     if (typeof document === 'undefined') return '';
     try {
-      if (document.fonts && document.fonts.ready) {
-        await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 900))]);
+      if (document.fonts) {
+        await Promise.race([
+          Promise.all([
+            document.fonts.load('700 66px "GE SS Two"'),
+            document.fonts.load('500 28px "GE SS Two"'),
+            document.fonts.load('400 24px "GE SS Two"'),
+            document.fonts.ready
+          ]),
+          new Promise(r => setTimeout(r, 1500))
+        ]);
       }
     } catch (e) {}
 
     const W = 1080;
-    const H = 1350;
+    const H = 1400;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext('2d');
     if (!ctx) return '';
 
-    const FONT_UI = '"IBM Plex Sans Arabic", "Tajawal", sans-serif';
-    const FONT_ROYAL = '"Amiri", "IBM Plex Sans Arabic", serif';
+    // True Arabic RTL rendering + Official Dar Sarrah corporate font (GE SS Two)
+    ctx.direction = 'rtl';
+    const FONT_UI = '"GE SS Two", "IBM Plex Sans Arabic", "Tajawal", sans-serif';
 
     // 1) Deep Saudi Energy Royal Navy Backdrop
     const bg = ctx.createLinearGradient(0, 0, W, H);
@@ -248,7 +257,7 @@ window.DarWeeklyCrown = (function () {
     ctx.fillRect(0, 0, W, H);
 
     // Ambient Radial Spotlights (Gold top, Turquoise/Emerald bottom corners)
-    const goldGlow = ctx.createRadialGradient(W / 2, 170, 20, W / 2, 230, 560);
+    const goldGlow = ctx.createRadialGradient(W / 2, 165, 20, W / 2, 230, 560);
     goldGlow.addColorStop(0, 'rgba(253, 230, 138, 0.28)');
     goldGlow.addColorStop(0.45, 'rgba(245, 158, 11, 0.08)');
     goldGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -269,7 +278,7 @@ window.DarWeeklyCrown = (function () {
 
     // Subtle geometric lattice accent in background
     ctx.save();
-    ctx.strokeStyle = 'rgba(253, 230, 138, 0.045)';
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.04)';
     ctx.lineWidth = 1.2;
     for (let x = -H; x < W + H; x += 96) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + H, H); ctx.stroke();
@@ -277,11 +286,11 @@ window.DarWeeklyCrown = (function () {
     }
     ctx.restore();
 
-    // Subtle Gold Sparkles
+    // Subtle Gold Sparkles (kept away from text areas)
     const sparkles = [
-      [140, 190, 4.5, 0.65], [935, 220, 5.5, 0.7], [240, 330, 3.2, 0.45],
-      [830, 310, 3.8, 0.55], [105, 590, 3.5, 0.4], [970, 540, 4, 0.45],
-      [350, 145, 3, 0.5], [730, 135, 3.5, 0.55], [540, 305, 4, 0.5]
+      [130, 180, 4.5, 0.65], [950, 200, 5.5, 0.7], [150, 370, 3.2, 0.45],
+      [930, 360, 3.8, 0.55], [100, 620, 3.5, 0.4], [980, 580, 4, 0.45],
+      [250, 125, 3, 0.45], [830, 125, 3.5, 0.5]
     ];
     sparkles.forEach(([sx, sy, sr, op]) => {
       ctx.save();
@@ -296,9 +305,9 @@ window.DarWeeklyCrown = (function () {
     ctx.save();
     roundRectPath(ctx, 28, 28, W - 56, H - 56, 36);
     const frameGrad = ctx.createLinearGradient(0, 28, W, H - 28);
-    frameGrad.addColorStop(0, 'rgba(253, 230, 138, 0.58)');
-    frameGrad.addColorStop(0.5, 'rgba(245, 158, 11, 0.28)');
-    frameGrad.addColorStop(1, 'rgba(0, 181, 226, 0.45)');
+    frameGrad.addColorStop(0, 'rgba(253, 230, 138, 0.62)');
+    frameGrad.addColorStop(0.5, 'rgba(245, 158, 11, 0.30)');
+    frameGrad.addColorStop(1, 'rgba(0, 181, 226, 0.48)');
     ctx.strokeStyle = frameGrad;
     ctx.lineWidth = 3;
     ctx.stroke();
@@ -309,12 +318,12 @@ window.DarWeeklyCrown = (function () {
     ctx.stroke();
     ctx.restore();
 
-    // 2) Top Crest + Dar Sarrah Mark
+    // 2) Top Crest + Dar Sarrah Mark (y: 58..138)
     const markImg = await loadImgSafe('../assets/dar-sarrah-mark-se.png');
     ctx.save();
     ctx.beginPath();
-    ctx.arc(W / 2, 108, 42, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.arc(W / 2, 98, 40, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
     ctx.shadowColor = 'rgba(245, 158, 11, 0.45)';
     ctx.shadowBlur = 24;
     ctx.fill();
@@ -326,87 +335,87 @@ window.DarWeeklyCrown = (function () {
     if (markImg) {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(W / 2, 108, 36, 0, Math.PI * 2);
+      ctx.arc(W / 2, 98, 34, 0, Math.PI * 2);
       ctx.clip();
-      ctx.drawImage(markImg, W / 2 - 30, 108 - 30, 60, 60);
+      ctx.drawImage(markImg, W / 2 - 28, 98 - 28, 56, 56);
       ctx.restore();
     } else {
       ctx.fillStyle = '#001F5E';
-      ctx.font = `700 34px ${FONT_UI}`;
+      ctx.font = `700 32px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🏆', W / 2, 110);
+      ctx.fillText('🏆', W / 2, 100);
     }
 
-    // Pill: دار سَرَّة • لوحة الشرف الأسبوعية
+    // Pill: دار سَرَّة • لوحة الشرف الأسبوعية (y: 154..198)
     ctx.save();
-    roundRectPath(ctx, W / 2 - 225, 166, 450, 44, 22);
-    ctx.fillStyle = 'rgba(253, 230, 138, 0.13)';
+    roundRectPath(ctx, W / 2 - 245, 154, 490, 44, 22);
+    ctx.fillStyle = 'rgba(253, 230, 138, 0.14)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(253, 230, 138, 0.45)';
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.50)';
     ctx.lineWidth = 1.6;
     ctx.stroke();
-    ctx.fillStyle = '#FDE68A';
-    ctx.font = `700 22px ${FONT_UI}`;
+    ctx.fillStyle = '#FEF3C7';
+    ctx.font = `500 22px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('✨  دار سَرَّة  •  لوحة الشرف الأسبوعية  ✨', W / 2, 189);
+    ctx.fillText('✨  دار سَرَّة  •  لوحة الشرف الأسبوعية  ✨', W / 2, 177);
     ctx.restore();
 
-    // Main Metallic Gold Headline
+    // Main Metallic Gold Headline in GE SS Two Bold (y: 248)
     ctx.save();
-    const titleGrad = ctx.createLinearGradient(0, 220, 0, 295);
+    const titleGrad = ctx.createLinearGradient(0, 212, 0, 286);
     titleGrad.addColorStop(0, '#FFFBEB');
     titleGrad.addColorStop(0.5, '#FDE68A');
     titleGrad.addColorStop(1, '#F59E0B');
     ctx.fillStyle = titleGrad;
-    ctx.font = `700 72px ${FONT_ROYAL}`;
+    ctx.font = `700 66px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(245, 158, 11, 0.35)';
     ctx.shadowBlur = 18;
-    ctx.fillText('أبطال الأسبوع 🏆', W / 2, 260);
+    ctx.fillText('أبطال الأسبوع 🏆', W / 2, 248);
     ctx.restore();
 
-    // Week subtitle
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.86)';
+    // Week subtitle with crisp visibility & clear breathing room below (y: 308)
+    ctx.fillStyle = '#E2E8F0';
     ctx.font = `500 24px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`أسبوع ${summary.labelAr}  •  مجموع التحديات اليومية الخمس`, W / 2, 316);
+    ctx.fillText(`أسبوع ${summary.labelAr}  •  مجموع التحديات اليومية الخمس`, W / 2, 308);
 
-    // 3) 3-Step Glowing Royal Podium (#2 Right, #1 Center Elevated, #3 Left)
+    // 3) 3-Step Glowing Royal Podium (#2 Right, #1 Center Elevated, #3 Left) — All end cleanly at y = 824!
     const top = summary.top5 || [];
     const slots = [
-      { item: top[1] || null, cx: 830, pedTop: 520, pedH: 235, pedW: 266, avR: 50, medal: '🥈', rankLabel: 'المركز الثاني', style: 'silver' },
-      { item: top[0] || null, cx: 540, pedTop: 455, pedH: 300, pedW: 300, avR: 62, medal: '👑', rankLabel: '🥇 بطل الأسبوع', style: 'gold' },
-      { item: top[2] || null, cx: 250, pedTop: 552, pedH: 203, pedW: 266, avR: 48, medal: '🥉', rankLabel: 'المركز الثالث', style: 'bronze' }
+      { item: top[1] || null, cx: 836, pedTop: 582, pedH: 242, pedW: 264, avR: 46, medal: '🥈', rankLabel: 'المركز الثاني', style: 'silver' },
+      { item: top[0] || null, cx: 540, pedTop: 542, pedH: 282, pedW: 304, avR: 56, medal: '👑', rankLabel: '🥇 بطل الأسبوع', style: 'gold' },
+      { item: top[2] || null, cx: 244, pedTop: 600, pedH: 224, pedW: 264, avR: 44, medal: '🥉', rankLabel: 'المركز الثالث', style: 'bronze' }
     ];
 
     slots.forEach(sl => {
       const px = sl.cx - sl.pedW / 2;
-      const avY = sl.pedTop - sl.avR - 18;
+      const avY = sl.pedTop - sl.avR - 16;
 
       // Pedestal card
       ctx.save();
       roundRectPath(ctx, px, sl.pedTop, sl.pedW, sl.pedH, 26);
       const pGrad = ctx.createLinearGradient(0, sl.pedTop, 0, sl.pedTop + sl.pedH);
       if (sl.style === 'gold') {
-        pGrad.addColorStop(0, 'rgba(253, 230, 138, 0.34)');
+        pGrad.addColorStop(0, 'rgba(253, 230, 138, 0.32)');
         pGrad.addColorStop(1, 'rgba(217, 119, 6, 0.18)');
-        ctx.shadowColor = 'rgba(245, 158, 11, 0.35)';
+        ctx.shadowColor = 'rgba(245, 158, 11, 0.36)';
         ctx.shadowBlur = 28;
       } else if (sl.style === 'silver') {
-        pGrad.addColorStop(0, 'rgba(226, 232, 240, 0.22)');
-        pGrad.addColorStop(1, 'rgba(100, 116, 139, 0.12)');
+        pGrad.addColorStop(0, 'rgba(226, 232, 240, 0.24)');
+        pGrad.addColorStop(1, 'rgba(100, 116, 139, 0.14)');
       } else {
-        pGrad.addColorStop(0, 'rgba(251, 146, 60, 0.22)');
-        pGrad.addColorStop(1, 'rgba(154, 52, 18, 0.13)');
+        pGrad.addColorStop(0, 'rgba(251, 146, 60, 0.24)');
+        pGrad.addColorStop(1, 'rgba(154, 52, 18, 0.15)');
       }
       ctx.fillStyle = pGrad;
       ctx.fill();
       ctx.lineWidth = sl.style === 'gold' ? 2.8 : 2;
-      ctx.strokeStyle = sl.style === 'gold' ? 'rgba(253, 230, 138, 0.82)' : sl.style === 'silver' ? 'rgba(226, 232, 240, 0.45)' : 'rgba(253, 186, 116, 0.42)';
+      ctx.strokeStyle = sl.style === 'gold' ? 'rgba(253, 230, 138, 0.85)' : sl.style === 'silver' ? 'rgba(226, 232, 240, 0.52)' : 'rgba(253, 186, 116, 0.48)';
       ctx.stroke();
       ctx.restore();
 
@@ -422,7 +431,7 @@ window.DarWeeklyCrown = (function () {
         ctx.shadowColor = 'rgba(245, 158, 11, 0.65)';
         ctx.shadowBlur = 24;
       } else if (sl.style === 'silver') {
-        avGrad.addColorStop(0, '#F1F5F9');
+        avGrad.addColorStop(0, '#F8FAFC');
         avGrad.addColorStop(1, '#64748B');
       } else {
         avGrad.addColorStop(0, '#FDBA74');
@@ -435,91 +444,92 @@ window.DarWeeklyCrown = (function () {
       ctx.stroke();
       ctx.restore();
 
-      // Crown / Medal floating above avatar
-      ctx.font = `700 ${sl.style === 'gold' ? 46 : 36}px ${FONT_UI}`;
+      // Crown / Medal floating cleanly ABOVE avatar with generous space below subtitle
+      ctx.font = `700 ${sl.style === 'gold' ? 44 : 36}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(sl.medal, sl.cx, avY - sl.avR - 26);
+      ctx.fillText(sl.medal, sl.cx, avY - sl.avR - 28);
 
-      // Initial inside avatar
-      const initial = sl.item ? Array.from(sl.item.displayName)[0] || '★' : '؟';
+      // Initial inside avatar (uppercase for Latin letters)
+      const rawInit = sl.item ? (Array.from(sl.item.displayName)[0] || '★') : '؟';
+      const initial = rawInit.toUpperCase();
       ctx.fillStyle = sl.style === 'gold' ? '#001338' : '#FFFFFF';
-      ctx.font = `700 ${sl.style === 'gold' ? 46 : 36}px ${FONT_UI}`;
+      ctx.font = `700 ${sl.style === 'gold' ? 44 : 36}px ${FONT_UI}`;
       ctx.fillText(initial, sl.cx, avY + 3);
 
       // Rank Label inside pedestal
-      ctx.fillStyle = sl.style === 'gold' ? '#FDE68A' : sl.style === 'silver' ? '#E2E8F0' : '#FED7AA';
-      ctx.font = `700 ${sl.style === 'gold' ? 23 : 20}px ${FONT_UI}`;
-      ctx.fillText(sl.rankLabel, sl.cx, sl.pedTop + 42);
+      ctx.fillStyle = sl.style === 'gold' ? '#FEF3C7' : sl.style === 'silver' ? '#F1F5F9' : '#FFEDD5';
+      ctx.font = `500 ${sl.style === 'gold' ? 23 : 20}px ${FONT_UI}`;
+      ctx.fillText(sl.rankLabel, sl.cx, sl.pedTop + 38);
 
-      // Member Name
+      // Member Name (bright crisp white)
       const nameStr = sl.item ? sl.item.displayName : '—';
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 ${sl.style === 'gold' ? 38 : 31}px ${FONT_UI}`;
-      ctx.fillText(fitText(ctx, nameStr, sl.pedW - 28), sl.cx, sl.pedTop + (sl.style === 'gold' ? 102 : 90));
+      ctx.font = `700 ${sl.style === 'gold' ? 38 : 32}px ${FONT_UI}`;
+      ctx.fillText(fitText(ctx, nameStr, sl.pedW - 28), sl.cx, sl.pedTop + (sl.style === 'gold' ? 96 : 84));
 
-      // Score Pill
+      // Score Pill + Sub-meta (all safely inside pedTop + pedH with >= 26px bottom padding!)
       if (sl.item) {
-        const pillW = sl.style === 'gold' ? 200 : 168;
-        const pillH = sl.style === 'gold' ? 50 : 44;
-        const pillY = sl.pedTop + (sl.style === 'gold' ? 148 : 128);
+        const pillW = sl.style === 'gold' ? 214 : 184;
+        const pillH = sl.style === 'gold' ? 52 : 46;
+        const pillY = sl.pedTop + (sl.style === 'gold' ? 138 : (sl.style === 'silver' ? 124 : 118));
         ctx.save();
-        roundRectPath(ctx, sl.cx - pillW / 2, pillY, pillW, pillH, 25);
+        roundRectPath(ctx, sl.cx - pillW / 2, pillY, pillW, pillH, 26);
         if (sl.style === 'gold') {
           const sg = ctx.createLinearGradient(sl.cx - pillW / 2, 0, sl.cx + pillW / 2, 0);
           sg.addColorStop(0, '#F59E0B');
           sg.addColorStop(1, '#FDE68A');
           ctx.fillStyle = sg;
         } else {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
         }
         ctx.fill();
         ctx.restore();
 
         ctx.fillStyle = sl.style === 'gold' ? '#001338' : '#FFFFFF';
-        ctx.font = `700 ${sl.style === 'gold' ? 28 : 24}px ${FONT_UI}`;
-        ctx.fillText(`${formatNum(sl.item.score)}`, sl.cx, pillY + pillH / 2 + 1);
+        ctx.font = `700 ${sl.style === 'gold' ? 29 : 25}px ${FONT_UI}`;
+        ctx.fillText(formatNum(sl.item.score), sl.cx, pillY + pillH / 2 + 2);
 
-        ctx.fillStyle = sl.style === 'gold' ? '#FDE68A' : 'rgba(226, 232, 240, 0.78)';
-        ctx.font = `600 ${sl.style === 'gold' ? 20 : 18}px ${FONT_UI}`;
-        const subMeta = sl.style === 'gold' ? `نقطة  •  ${sl.item.plays} جولة` : 'نقطة';
-        ctx.fillText(subMeta, sl.cx, pillY + pillH + 26);
+        ctx.fillStyle = sl.style === 'gold' ? '#FEF3C7' : '#E2E8F0';
+        ctx.font = `500 ${sl.style === 'gold' ? 20 : 18}px ${FONT_UI}`;
+        const subMeta = sl.item.plays ? `نقطة  •  ${sl.item.plays} جولة` : 'نقطة';
+        ctx.fillText(subMeta, sl.cx, pillY + pillH + 28);
       }
     });
 
-    // 4) Ranks #4 & #5 Honor Chips (if present)
-    let cursorY = 786;
+    // 4) Ranks #4 & #5 Honor Chips (y: 850..936)
+    let cursorY = 850;
     if (top[3] || top[4]) {
       const chips = [top[3], top[4]].filter(Boolean);
       const chipGap = 24;
       const totalRowW = W - 140;
-      const chipW = chips.length === 2 ? (totalRowW - chipGap) / 2 : 480;
+      const chipW = chips.length === 2 ? (totalRowW - chipGap) / 2 : 500;
       const startX = (W - (chipW * chips.length + chipGap * (chips.length - 1))) / 2;
 
       chips.forEach((c, idx) => {
-        // In RTL visually put #4 on the right and #5 on the left
+        // Put #4 on the right and #5 on the left (natural RTL reading order)
         const drawX = chips.length === 2
           ? (idx === 0 ? startX + chipW + chipGap : startX)
           : startX;
         ctx.save();
-        roundRectPath(ctx, drawX, cursorY, chipW, 82, 20);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        roundRectPath(ctx, drawX, cursorY, chipW, 86, 22);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(253, 230, 138, 0.28)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(253, 230, 138, 0.36)';
+        ctx.lineWidth = 1.8;
         ctx.stroke();
         ctx.restore();
 
         // Rank badge on right
         ctx.save();
-        roundRectPath(ctx, drawX + chipW - 72, cursorY + 17, 54, 48, 14);
-        ctx.fillStyle = 'rgba(253, 230, 138, 0.18)';
+        roundRectPath(ctx, drawX + chipW - 74, cursorY + 18, 56, 50, 14);
+        ctx.fillStyle = 'rgba(253, 230, 138, 0.22)';
         ctx.fill();
-        ctx.fillStyle = '#FDE68A';
+        ctx.fillStyle = '#FEF3C7';
         ctx.font = `700 24px ${FONT_UI}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`#${c.rank}`, drawX + chipW - 45, cursorY + 42);
+        ctx.fillText(`#${c.rank}`, drawX + chipW - 46, cursorY + 44);
         ctx.restore();
 
         // Name (right-aligned next to rank badge)
@@ -527,60 +537,59 @@ window.DarWeeklyCrown = (function () {
         ctx.font = `700 28px ${FONT_UI}`;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
-        ctx.fillText(fitText(ctx, c.displayName, chipW - 230), drawX + chipW - 88, cursorY + 42);
+        ctx.fillText(fitText(ctx, c.displayName, chipW - 250), drawX + chipW - 90, cursorY + 44);
 
-        // Score (left-aligned)
+        // Score (left-aligned, proper RTL "23,964 نقطة")
         ctx.fillStyle = '#7DD3FC';
-        ctx.font = `700 26px ${FONT_UI}`;
+        ctx.font = `700 25px ${FONT_UI}`;
         ctx.textAlign = 'left';
-        ctx.fillText(`${formatNum(c.score)} نقطة`, drawX + 24, cursorY + 42);
+        ctx.fillText(`${formatNum(c.score)} نقطة`, drawX + 24, cursorY + 44);
       });
-      cursorY += 108;
+      cursorY += 114;
     } else {
       cursorY += 20;
     }
 
-    // 5) Individual Games Record Holders Panel («🎮 ملوك الأرقام القياسية»)
+    // 5) Individual Games Record Holders Panel («🎮 ملوك الأرقام القياسية», y: 964..1212)
     const recs = summary.records || [];
     if (recs.length) {
       const boxX = 70;
       const boxW = W - 140;
-      const boxH = 228;
+      const boxH = 244;
       ctx.save();
       roundRectPath(ctx, boxX, cursorY, boxW, boxH, 26);
       const rBg = ctx.createLinearGradient(boxX, cursorY, boxX + boxW, cursorY + boxH);
-      rBg.addColorStop(0, 'rgba(0, 102, 204, 0.20)');
-      rBg.addColorStop(1, 'rgba(0, 19, 56, 0.55)');
+      rBg.addColorStop(0, 'rgba(0, 102, 204, 0.24)');
+      rBg.addColorStop(1, 'rgba(0, 19, 56, 0.62)');
       ctx.fillStyle = rBg;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0, 181, 226, 0.42)';
+      ctx.strokeStyle = 'rgba(0, 181, 226, 0.48)';
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.restore();
 
       // Section Header
-      ctx.fillStyle = '#FDE68A';
-      ctx.font = `700 26px ${FONT_UI}`;
+      ctx.fillStyle = '#FEF3C7';
+      ctx.font = `700 27px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🎮  ملوك الأرقام القياسية (الألعاب الفردية)', W / 2, cursorY + 40);
+      ctx.fillText('🎮  ملوك الأرقام القياسية (الألعاب الفردية)', W / 2, cursorY + 42);
 
-      const gap = 20;
+      const gap = 22;
       const innerW = boxW - 48;
       const colW = (innerW - gap * (recs.length - 1)) / recs.length;
-      const cardY = cursorY + 74;
-      const cardH = 132;
+      const cardY = cursorY + 78;
+      const cardH = 142;
 
       recs.forEach((r, idx) => {
-        // Draw right-to-left order
         const revIdx = (recs.length - 1) - idx;
         const cx = boxX + 24 + revIdx * (colW + gap);
         ctx.save();
         roundRectPath(ctx, cx, cardY, colW, cardH, 20);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.lineWidth = 1.6;
         ctx.stroke();
         ctx.restore();
 
@@ -588,29 +597,29 @@ window.DarWeeklyCrown = (function () {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
-        ctx.fillStyle = '#7DD3FC';
-        ctx.font = `700 22px ${FONT_UI}`;
-        ctx.fillText(`${r.icon} ${r.label}`, midX, cardY + 32);
+        ctx.fillStyle = '#BAE6FD';
+        ctx.font = `500 23px ${FONT_UI}`;
+        ctx.fillText(`${r.icon} ${r.label}`, midX, cardY + 34);
 
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = `700 30px ${FONT_UI}`;
-        ctx.fillText(fitText(ctx, r.holder, colW - 24), midX, cardY + 72);
+        ctx.font = `700 32px ${FONT_UI}`;
+        ctx.fillText(fitText(ctx, r.holder, colW - 24), midX, cardY + 78);
 
         ctx.fillStyle = '#00FF86';
-        ctx.font = `700 22px ${FONT_UI}`;
-        ctx.fillText(r.score > 0 ? `🏆 ${formatNum(r.score)} نقطة` : '—', midX, cardY + 108);
+        ctx.font = `700 23px ${FONT_UI}`;
+        ctx.fillText(r.score > 0 ? `🏆 ${formatNum(r.score)} نقطة` : '—', midX, cardY + 116);
       });
     }
 
-    // 6) Saudi Energy Signature Wave + Streak Honor Footer
-    const waveY = H - 140;
+    // 6) Saudi Energy Signature Wave + Streak Honor Footer (y: 1248..1340)
+    const waveY = H - 148;
     ctx.save();
     const waveGrad = ctx.createLinearGradient(80, 0, W - 80, 0);
     waveGrad.addColorStop(0, '#0066CC');
     waveGrad.addColorStop(0.5, '#00B5E2');
     waveGrad.addColorStop(1, '#00FF86');
     ctx.strokeStyle = waveGrad;
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(80, waveY);
     ctx.bezierCurveTo(320, waveY - 26, 720, waveY + 26, W - 80, waveY - 8);
@@ -621,22 +630,22 @@ window.DarWeeklyCrown = (function () {
     ctx.textBaseline = 'middle';
     if (summary.streakHero) {
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#FDE68A';
-      ctx.font = `700 22px ${FONT_UI}`;
+      ctx.fillStyle = '#FEF3C7';
+      ctx.font = `700 23px ${FONT_UI}`;
       const dLabel = summary.streakHero.daysLabel || `${summary.streakHero.days} أيام`;
-      ctx.fillText(fitText(ctx, `🔥 أطول التزام: ${summary.streakHero.displayName} (${dLabel})`, 560), W - 80, H - 84);
+      ctx.fillText(fitText(ctx, `🔥 أطول التزام: ${summary.streakHero.displayName} (${dLabel})`, 580), W - 80, H - 86);
       ctx.textAlign = 'left';
       ctx.fillStyle = '#00FF86';
-      ctx.font = `700 22px ${FONT_UI}`;
-      ctx.fillText('دار سَرَّة  •  بيت العائلة الرقمي', 80, H - 84);
+      ctx.font = `700 23px ${FONT_UI}`;
+      ctx.fillText('دار سَرَّة  •  بيت العائلة الرقمي', 80, H - 86);
     } else {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#00FF86';
-      ctx.font = `700 24px ${FONT_UI}`;
-      ctx.fillText('دار سَرَّة  •  بيت العائلة الرقمي', W / 2, H - 84);
+      ctx.font = `700 25px ${FONT_UI}`;
+      ctx.fillText('دار سَرَّة  •  بيت العائلة الرقمي', W / 2, H - 86);
     }
 
-    return canvas.toDataURL('image/jpeg', 0.92);
+    return canvas.toDataURL('image/jpeg', 0.93);
   }
 
   function getSaudiClockNow() {
@@ -799,8 +808,13 @@ window.DarWeeklyCrown = (function () {
         </div>
 
         <div class="stack-sm">
+          ${isPub && summary.publishedInfo && summary.publishedInfo.postId ? `
+            <button type="button" id="weeklyCrownReplaceBtn" class="btn btn-gold btn-block" style="padding:13px;" ${!hasPlayers ? 'disabled' : ''} onclick="DarWeeklyCrown.replacePublishedPosterFromStudio()">
+              🔄 تحديث صورة المنشور الحالي بهذه النسخة (بدون تكرار)
+            </button>
+          ` : ''}
           <button type="button" id="weeklyCrownPubBtn" class="btn btn-primary btn-block" style="padding:13px;" ${!hasPlayers ? 'disabled' : ''} onclick="DarWeeklyCrown.publishFromStudio()">
-            🚀 ${isPub ? 'إعادة نشر البوستر في «أخبارنا» + إشعار' : 'نشر البوستر في «أخبارنا» + إشعار العائلة'}
+            🚀 ${isPub ? 'نشر بوست جديد في «أخبارنا» + إشعار' : 'نشر البوستر في «أخبارنا» + إشعار العائلة'}
           </button>
           <button type="button" class="btn btn-whatsapp btn-block" ${!hasPlayers ? 'disabled' : ''} onclick="DarWeeklyCrown.sharePosterFromStudio()">
             📤 حفظ / مشاركة صورة البوستر للواتساب
@@ -835,6 +849,31 @@ window.DarWeeklyCrown = (function () {
   function switchStudioWeek(offset) {
     studioOffset = Number(offset) === -1 ? -1 : 0;
     renderStudioSheet();
+  }
+
+  async function replacePublishedPosterFromStudio() {
+    const summary = lastGeneratedSummary || computeWeekSummary(studioOffset);
+    const postId = summary && summary.publishedInfo && summary.publishedInfo.postId;
+    if (!postId) {
+      DarUI.toast('لا يوجد منشور سابق لتحديث صورته');
+      return;
+    }
+    const btn = document.getElementById('weeklyCrownReplaceBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ تحديث صورة البوستر...'; }
+    try {
+      const dataUrl = lastGeneratedDataUrl || await generatePosterDataUrl(summary);
+      await DarAPI.updateWeeklyChampionsPosterImage(postId, summary.weekKey, dataUrl);
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast('✓ تم تحديث صورة بوستر التتويج في «أخبارنا» بنجاح!');
+      if (window.DarApp && DarApp.refreshData) {
+        await DarApp.refreshData(false);
+      }
+      openCrowningPost(postId);
+    } catch (e) {
+      DarUI.toast(e.message || 'تعذر تحديث الصورة');
+      if (btn) { btn.disabled = false; btn.textContent = '🔄 تحديث صورة المنشور الحالي بهذه النسخة (بدون تكرار)'; }
+    }
   }
 
   async function publishFromStudio() {
@@ -931,6 +970,7 @@ window.DarWeeklyCrown = (function () {
     openCrowningPost,
     openAdminStudioSheet,
     switchStudioWeek,
+    replacePublishedPosterFromStudio,
     publishFromStudio,
     sharePosterFromStudio
   };

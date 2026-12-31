@@ -1164,6 +1164,28 @@ window.DarAPI = (function () {
     return { ok: true, postId, imageUrl: imageDataUrl || '' };
   }
 
+  async function updateWeeklyChampionsPosterImage(postId, weekKey, imageDataUrl) {
+    if (!DarState.isAdmin()) throw new Error('تحديث البوستر مخصص للأدمن فقط');
+    if (!postId || !imageDataUrl) throw new Error('بيانات البوستر غير مكتملة');
+    const imageUrl = await uploadMedia(imageDataUrl, 'memories', `weekly_crown_${weekKey || 'fix'}.jpg`);
+    if (isSupabase()) {
+      const { error } = await sbClient.from('memories').update({ image_url: imageUrl }).eq('id', postId);
+      if (error) throw new Error(error.message);
+      try {
+        const raw = DarState.state.data.settings && DarState.state.data.settings.weekly_crown_latest;
+        if (raw) {
+          const obj = JSON.parse(raw);
+          if (obj && String(obj.postId) === String(postId)) {
+            obj.imageUrl = imageUrl;
+            await saveSettings({ weekly_crown_latest: JSON.stringify(obj) });
+          }
+        }
+      } catch (e) {}
+      return { ok: true, imageUrl };
+    }
+    return { ok: true, imageUrl };
+  }
+
   async function toggleMemoryReaction(memoryId, emoji) {
     const user = DarState.state.currentUser.name;
     const mem = (DarState.state.data.memories || []).find(m => String(m.id) === String(memoryId));
@@ -2855,6 +2877,7 @@ window.DarAPI = (function () {
     linkMomRequestToQatta,
     addMemory,
     publishWeeklyChampionsPost,
+    updateWeeklyChampionsPosterImage,
     toggleMemoryReaction,
     addMemoryComment,
     toggleCommentLike,
