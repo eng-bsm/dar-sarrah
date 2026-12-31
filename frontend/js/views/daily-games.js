@@ -407,7 +407,7 @@ window.DarDailyGames = (function () {
     if (order.every((v, i) => v === i)) {
       [order[0], order[8]] = [order[8], order[0]];
     }
-    const init = { puzzleId: item.id, order, moves: 0, seconds: 0, status: 'playing', started: false };
+    const init = { puzzleId: item.id, order, moves: 0, seconds: 0, startedAtMs: 0, status: 'playing', started: false };
     try { localStorage.setItem(key, JSON.stringify(init)); } catch (e) {}
     return init;
   }
@@ -416,18 +416,32 @@ window.DarDailyGames = (function () {
     try { localStorage.setItem(`${userKeyPrefix()}_puzzle_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
   }
 
+  function getLivePuzzleSeconds(st) {
+    if (!st) return 0;
+    if (st.status === 'won') return Math.max(0, Number(st.seconds || 0));
+    if (st.started && st.startedAtMs) {
+      return Math.max(0, Math.floor((Date.now() - Number(st.startedAtMs)) / 1000));
+    }
+    return Math.max(0, Number(st.seconds || 0));
+  }
+
   function startPuzzleClockIfNeeded() {
     if (puzzleTimer) clearInterval(puzzleTimer);
     const st = loadPuzzleState();
     if (st.status !== 'playing' || !st.started) return;
-    puzzleTimer = setInterval(() => {
+    if (!st.startedAtMs) {
+      st.startedAtMs = Date.now() - (Number(st.seconds || 0) * 1000);
+      savePuzzleState(st);
+    }
+    const updateDom = () => {
       const cur = loadPuzzleState();
       if (cur.status !== 'playing') { clearInterval(puzzleTimer); puzzleTimer = null; return; }
-      cur.seconds = (cur.seconds || 0) + 1;
-      savePuzzleState(cur);
+      const sec = getLivePuzzleSeconds(cur);
       const el = document.getElementById('dailyPuzzleTimer');
-      if (el) el.textContent = formatSec(cur.seconds);
-    }, 1000);
+      if (el) el.textContent = formatSec(sec);
+    };
+    updateDom();
+    puzzleTimer = setInterval(updateDom, 250);
   }
 
   function formatSec(sec) {
@@ -495,7 +509,7 @@ window.DarDailyGames = (function () {
 
         <div class="row-between" style="background:var(--bg-subtle);padding:9px 12px;border-radius:12px;">
           <span class="text-xs font-bold" style="color:var(--se-navy-900);">الحركات: <strong>${st.moves}</strong></span>
-          <span class="text-xs font-bold" style="color:var(--se-blue-600);">⏱ <strong id="dailyPuzzleTimer">${formatSec(st.seconds)}</strong></span>
+          <span class="text-xs font-bold" style="color:var(--se-blue-600);">⏱ <strong id="dailyPuzzleTimer">${formatSec(getLivePuzzleSeconds(st))}</strong></span>
           <button type="button" class="btn btn-soft btn-xs" onclick="DarDailyGames.peekPuzzle()" ${solved ? 'disabled' : ''}>👁️ معاينة</button>
         </div>
 
@@ -538,8 +552,11 @@ window.DarDailyGames = (function () {
     if (st.status === 'won' || puzzlePeeking) return;
     if (!st.started) {
       st.started = true;
+      st.startedAtMs = Date.now();
       savePuzzleState(st);
       startPuzzleClockIfNeeded();
+    } else if (!st.startedAtMs) {
+      st.startedAtMs = Date.now() - (Number(st.seconds || 0) * 1000);
     }
     if (puzzleSelected === -1) {
       puzzleSelected = slotIdx;
@@ -558,6 +575,9 @@ window.DarDailyGames = (function () {
 
     if (st.order.every((v, i) => v === i)) {
       st.status = 'won';
+      st.seconds = st.startedAtMs
+        ? Math.max(1, Math.round((Date.now() - Number(st.startedAtMs)) / 1000))
+        : Math.max(1, Number(st.seconds || 1));
       clearDailyTimers();
       const score = Math.max(150, 1000 - st.moves * 18 - st.seconds * 3);
       savePuzzleState(st);
@@ -570,6 +590,7 @@ window.DarDailyGames = (function () {
         })
         .catch(() => {});
     } else {
+      st.seconds = getLivePuzzleSeconds(st);
       savePuzzleState(st);
       DarUI.playSound('point');
     }
@@ -1288,27 +1309,54 @@ window.DarDailyGames = (function () {
     try { localStorage.setItem(`${userKeyPrefix()}_sprint_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
   }
 
+  function getLiveSprintTiming(st) {
+    if (!st) return { elapsed: 0, timeLeft: 60 };
+    if (st.status === 'done') {
+      const el = Math.min(60, Math.max(0, Number(st.elapsed || 0)));
+      return { elapsed: el, timeLeft: Math.max(0, 60 - el) };
+    }
+    if (st.status === 'playing' && st.startedAtMs) {
+      const el = Math.min(60, Math.max(0, Math.floor((Date.now() - Number(st.startedAtMs)) / 1000)));
+      return { elapsed: el, timeLeft: Math.max(0, 60 - el) };
+    }
+    const tl = Math.max(0, Math.min(60, Number(st.timeLeft ?? 60)));
+    return { elapsed: Math.max(0, 60 - tl), timeLeft: tl };
+  }
+
   function startSprintClockIfNeeded() {
     if (sprintTimer) clearInterval(sprintTimer);
     const st = loadSprintState();
     if (st.status !== 'playing') return;
-    sprintTimer = setInterval(() => {
+    if (!st.startedAtMs) {
+      st.startedAtMs = Date.now() - (Number(st.elapsed || 0) * 1000);
+      saveSprintState(st);
+    }
+    const updateDom = () => {
       const cur = loadSprintState();
       if (cur.status !== 'playing') { clearInterval(sprintTimer); sprintTimer = null; return; }
-      cur.timeLeft = Math.max(0, cur.timeLeft - 1);
-      cur.elapsed = 60 - cur.timeLeft;
-      if (cur.timeLeft <= 0) {
+      const t = getLiveSprintTiming(cur);
+      if (t.timeLeft <= 0) {
+        cur.timeLeft = 0;
+        cur.elapsed = 60;
         finishSprint(cur);
         return;
       }
-      saveSprintState(cur);
       const tEl = document.getElementById('dailySprintTime');
-      if (tEl) tEl.textContent = cur.timeLeft + ' ث';
-    }, 1000);
+      if (tEl) tEl.textContent = t.timeLeft + ' ث';
+    };
+    updateDom();
+    sprintTimer = setInterval(updateDom, 250);
   }
 
   function finishSprint(st) {
     clearDailyTimers();
+    if (st.startedAtMs) {
+      st.elapsed = Math.min(60, Math.max(1, Math.round((Date.now() - Number(st.startedAtMs)) / 1000)));
+      st.timeLeft = Math.max(0, 60 - st.elapsed);
+    } else {
+      st.elapsed = Math.min(60, Math.max(1, Number(st.elapsed || 1)));
+      st.timeLeft = Math.max(0, 60 - st.elapsed);
+    }
     st.status = 'done';
     saveSprintState(st);
     markDailyDone('sprint');
@@ -1329,6 +1377,7 @@ window.DarDailyGames = (function () {
     const st = loadSprintState();
     if (st.status !== 'ready') return;
     st.status = 'playing';
+    st.startedAtMs = Date.now();
     st.timeLeft = 60;
     st.elapsed = 0;
     saveSprintState(st);
@@ -1339,6 +1388,7 @@ window.DarDailyGames = (function () {
   function answerSprint(choiceIdx) {
     const st = loadSprintState();
     if (st.status !== 'playing') return;
+    if (!st.startedAtMs) st.startedAtMs = Date.now() - (Number(st.elapsed || 0) * 1000);
     const qs = getTodaySprintQuestions();
     const curQ = qs[st.idx];
     if (!curQ) return;
@@ -1351,6 +1401,9 @@ window.DarDailyGames = (function () {
     }
     st.results.push(isRight ? '✅' : '❌');
     st.idx += 1;
+    const live = getLiveSprintTiming(st);
+    st.elapsed = live.elapsed;
+    st.timeLeft = live.timeLeft;
     if (st.idx >= qs.length) {
       finishSprint(st);
     } else {
@@ -1386,11 +1439,12 @@ window.DarDailyGames = (function () {
 
     if (st.status === 'playing') {
       const curQ = qs[st.idx];
+      const liveT = getLiveSprintTiming(st);
       return `
         <div class="card stack-md">
           <div class="row-between">
             <span class="badge badge-navy">السؤال ${st.idx + 1} من 3</span>
-            <span class="badge badge-danger" style="font-size:13px;">⏱ <strong id="dailySprintTime">${st.timeLeft} ث</strong></span>
+            <span class="badge badge-danger" style="font-size:13px;">⏱ <strong id="dailySprintTime">${liveT.timeLeft} ث</strong></span>
           </div>
           <h3 style="margin:4px 0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);line-height:1.55;">
             ${DarState.esc(curQ.q)}
@@ -1505,6 +1559,7 @@ window.DarDailyGames = (function () {
       flipped: [],
       flips: 0,
       seconds: 0,
+      startedAtMs: 0,
       started: false,
       status: 'playing'
     };
@@ -1516,18 +1571,32 @@ window.DarDailyGames = (function () {
     try { localStorage.setItem(`${userKeyPrefix()}_memory_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
   }
 
+  function getLiveMemorySeconds(st) {
+    if (!st) return 0;
+    if (st.status === 'won') return Math.max(0, Number(st.seconds || 0));
+    if (st.started && st.startedAtMs) {
+      return Math.max(0, Math.floor((Date.now() - Number(st.startedAtMs)) / 1000));
+    }
+    return Math.max(0, Number(st.seconds || 0));
+  }
+
   function startMemoryClockIfNeeded() {
     if (memTimer) clearInterval(memTimer);
     const st = loadMemoryState();
     if (st.status !== 'playing' || !st.started) return;
-    memTimer = setInterval(() => {
+    if (!st.startedAtMs) {
+      st.startedAtMs = Date.now() - (Number(st.seconds || 0) * 1000);
+      saveMemoryState(st);
+    }
+    const updateDom = () => {
       const cur = loadMemoryState();
       if (cur.status !== 'playing') { clearInterval(memTimer); memTimer = null; return; }
-      cur.seconds = (cur.seconds || 0) + 1;
-      saveMemoryState(cur);
+      const sec = getLiveMemorySeconds(cur);
       const el = document.getElementById('dailyMemTimer');
-      if (el) el.textContent = formatSec(cur.seconds);
-    }, 1000);
+      if (el) el.textContent = formatSec(sec);
+    };
+    updateDom();
+    memTimer = setInterval(updateDom, 250);
   }
 
   function flipMemoryCard(idx) {
@@ -1538,12 +1607,16 @@ window.DarDailyGames = (function () {
 
     if (!st.started) {
       st.started = true;
+      st.startedAtMs = Date.now();
       saveMemoryState(st);
       startMemoryClockIfNeeded();
+    } else if (!st.startedAtMs) {
+      st.startedAtMs = Date.now() - (Number(st.seconds || 0) * 1000);
     }
 
     st.flipped.push(idx);
     if (st.flipped.length < 2) {
+      st.seconds = getLiveMemorySeconds(st);
       saveMemoryState(st);
       DarUI.playSound('point');
       DarViews.Games.render();
@@ -1560,6 +1633,9 @@ window.DarDailyGames = (function () {
       DarUI.playSound('correct');
       if (st.matched.length === 12) {
         st.status = 'won';
+        st.seconds = st.startedAtMs
+          ? Math.max(1, Math.round((Date.now() - Number(st.startedAtMs)) / 1000))
+          : Math.max(1, Number(st.seconds || 1));
         clearDailyTimers();
         const score = Math.max(150, 1000 - st.flips * 28 - st.seconds * 4);
         markDailyDone('memory');
@@ -1570,16 +1646,20 @@ window.DarDailyGames = (function () {
             if (window.DarApp && DarApp.refreshData) DarApp.refreshData(false);
           })
           .catch(() => {});
+      } else {
+        st.seconds = getLiveMemorySeconds(st);
       }
       saveMemoryState(st);
       DarViews.Games.render();
     } else {
+      st.seconds = getLiveMemorySeconds(st);
       saveMemoryState(st);
       memLock = true;
       DarViews.Games.render();
       setTimeout(() => {
         const cur = loadMemoryState();
         cur.flipped = [];
+        cur.seconds = getLiveMemorySeconds(cur);
         saveMemoryState(cur);
         memLock = false;
         DarViews.Games.render();
@@ -1618,7 +1698,7 @@ window.DarDailyGames = (function () {
 
         <div class="row-between" style="background:var(--bg-subtle);padding:9px 12px;border-radius:12px;">
           <span class="text-xs font-bold" style="color:var(--se-navy-900);">القلبات: <strong>${st.flips}</strong></span>
-          <span class="text-xs font-bold" style="color:var(--se-blue-600);">⏱ <strong id="dailyMemTimer">${formatSec(st.seconds)}</strong></span>
+          <span class="text-xs font-bold" style="color:var(--se-blue-600);">⏱ <strong id="dailyMemTimer">${formatSec(getLiveMemorySeconds(st))}</strong></span>
           <span class="text-xs font-bold" style="color:var(--success-700);">الأزواج: ${st.matched.length / 2}/6</span>
         </div>
 
