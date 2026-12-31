@@ -1871,7 +1871,13 @@ window.DarDailyGames = (function () {
     const rankOrder = { active_today: 0, pending_today: 1, broken: 2 };
     rows.sort((a, b) => {
       if (rankOrder[a.status] !== rankOrder[b.status]) return rankOrder[a.status] - rankOrder[b.status];
+      if (a.status === 'active_today') {
+        const aFull = a.doneTodayCount >= 5 ? 1 : 0;
+        const bFull = b.doneTodayCount >= 5 ? 1 : 0;
+        if (bFull !== aFull) return bFull - aFull;
+      }
       if (b.current !== a.current) return b.current - a.current;
+      if (b.doneTodayCount !== a.doneTodayCount) return b.doneTodayCount - a.doneTodayCount;
       if (a.status === 'broken' && a.missedDays !== b.missedDays) return a.missedDays - b.missedDays;
       return b.best - a.best;
     });
@@ -1889,6 +1895,7 @@ window.DarDailyGames = (function () {
     const rows = getAllMembersStreaks();
     if (!rows.length) return '';
 
+    const crownCount = rows.filter(r => r.status === 'active_today' && r.doneTodayCount >= 5).length;
     const activeCount = rows.filter(r => r.status === 'active_today').length;
     const pendingCount = rows.filter(r => r.status === 'pending_today').length;
     const brokenCount = rows.filter(r => r.status === 'broken').length;
@@ -1899,30 +1906,56 @@ window.DarDailyGames = (function () {
     const myIdx = rows.findIndex(r => r.memberName === me);
     const showPinnedMe = !isExpanded && myIdx >= 3;
 
+    const renderDots = (count, isCrown) => {
+      let dots = '';
+      for (let i = 0; i < 5; i++) {
+        const cls = i < count ? (isCrown ? 'is-crown' : 'is-done') : 'is-empty';
+        dots += `<span class="streak-dot ${cls}"></span>`;
+      }
+      return dots;
+    };
+
     const renderRow = (r, idx) => {
       const isMe = r.memberName === me;
+      const isCrown = r.status === 'active_today' && r.doneTodayCount >= 5;
       let statusBadge = '';
+      let progressBadge = '';
       let subText = '';
+      let dotsHtml = '';
+
       if (r.status === 'active_today') {
         statusBadge = `<span class="streak-pill-active">🔥 ${r.current} ${r.current === 1 ? 'يوم' : r.current === 2 ? 'يومان' : 'أيام'}</span>`;
-        subText = `لعب اليوم (${r.doneTodayCount}/5 تحديات) • أعلى ستريك: ${r.best}`;
+        if (isCrown) {
+          progressBadge = `<span class="streak-crown-badge">👑 5/5 كامل</span>`;
+          subText = `أكمل كل التحديات اليوم • أعلى ستريك: ${r.best}`;
+        } else {
+          const left = Math.max(0, 5 - r.doneTodayCount);
+          progressBadge = `<span class="streak-progress-badge">${r.doneTodayCount}/5 اليوم</span>`;
+          subText = r.doneTodayCount === 1
+            ? `حفظ ستريكه بلعبة واحدة • باقي ${left} للتاج 👑`
+            : `باقي ${left === 1 ? 'لعبة واحدة' : left === 2 ? 'لعبتين' : left + ' ألعاب'} لتاج اليوم 👑`;
+        }
+        dotsHtml = `<div class="streak-dots-row">${renderDots(r.doneTodayCount, isCrown)}<span class="text-xs text-muted" style="font-size:10.5px;margin-right:3px;">${subText}</span></div>`;
       } else if (r.status === 'pending_today') {
-        statusBadge = `<span class="streak-pill-pending">⏳ ${r.current} ${r.current === 1 ? 'يوم' : 'أيام'} (باقي اليوم)</span>`;
-        subText = `لعب أمس ولم يلعب اليوم بعد — قبل ينقطع! • الأعلى: ${r.best}`;
+        statusBadge = `<span class="streak-pill-pending">⏳ ${r.current} ${r.current === 1 ? 'يوم' : 'أيام'}</span>`;
+        progressBadge = `<span class="badge badge-info" style="font-size:9.5px;padding:1px 6px;">0/5 اليوم</span>`;
+        dotsHtml = `<div class="streak-dots-row">${renderDots(0, false)}<span class="text-xs text-muted" style="font-size:10.5px;margin-right:3px;">ما لعب اليوم بعد (قبل 12 ص) • الأعلى: ${r.best}</span></div>`;
       } else {
         const missLbl = r.missedDays === 1 ? 'قطع يوم واحد' : r.missedDays === 2 ? 'قطع يومين' : `قطع ${r.missedDays} أيام`;
         statusBadge = `<span class="streak-pill-broken">💔 انقطع (${missLbl})</span>`;
-        subText = `آخر لعب: ${DarState.formatDateAr(r.lastDate)} • أعلى ستريك: ${r.best}`;
+        dotsHtml = `<div class="text-xs text-muted" style="font-size:10.5px;margin-top:3px;">آخر لعب: ${DarState.formatDateAr(r.lastDate)} • أعلى ستريك: ${r.best}</div>`;
       }
+
       return `
-        <div class="game-podium-row ${r.status === 'active_today' && idx === 0 ? 'rank-1' : ''} ${isMe ? 'is-me-row' : ''}">
+        <div class="game-podium-row ${isCrown ? 'streak-row-crown' : (r.status === 'active_today' && idx === 0 ? 'rank-1' : '')} ${isMe ? 'is-me-row' : ''}">
           <div style="min-width:0;flex:1;">
             <div style="font-weight:700;color:var(--se-navy-900);display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <span class="rank-num-chip">${idx + 1}</span>
               <span>${DarState.esc(r.displayName)}</span>
+              ${progressBadge}
               ${isMe ? '<span class="badge badge-info" style="font-size:9.5px;padding:1px 6px;">أنت</span>' : ''}
             </div>
-            <div class="text-xs text-muted" style="font-size:10.5px;margin-top:2px;">${subText}</div>
+            ${dotsHtml}
           </div>
           <div style="flex-shrink:0;">${statusBadge}</div>
         </div>
@@ -1930,13 +1963,14 @@ window.DarDailyGames = (function () {
     };
 
     return `
-      <div class="card card-compact stack-sm" style="border:1.5px solid #FDE68A;background:linear-gradient(180deg,#FFFDF7 0%,#FFFFFF 100%);">
+      <div class="dar-section-band band-warm">
         <div class="row-between" style="flex-wrap:wrap;gap:6px;">
           <div>
             <h4 style="margin:0;font-size:15px;font-weight:800;color:var(--se-navy-900);">🔥 ستريك العائلة اليومي</h4>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">تابع المستمرين، المنتظرين اليوم، ومن قطع يوم</p>
+            <p class="text-xs" style="margin:2px 0 0;color:#78350F;line-height:1.45;">لعبة يومية واحدة تحفظ ستريكك • وأكمل الـ 5 ألعاب لتحصل على <strong>👑 تاج اليوم الكامل</strong></p>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            ${crownCount ? `<span class="streak-mini-stat crown">👑 ${crownCount}</span>` : ''}
             <span class="streak-mini-stat active">🔥 ${activeCount}</span>
             ${pendingCount ? `<span class="streak-mini-stat pending">⏳ ${pendingCount}</span>` : ''}
             ${brokenCount ? `<span class="streak-mini-stat broken">💔 ${brokenCount}</span>` : ''}

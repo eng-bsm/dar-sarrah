@@ -1576,11 +1576,16 @@
   font-weight: 700;
 }
 
-/* ================= Separated Games Sections ================= */
+/* ================= Separated Games Sections (v54 Soft Surface) ================= */
 .games-section-box {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
+  padding: 14px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #F7FAFE 0%, #EDF3FA 100%);
+  border: 1px solid #D7E2F0;
+  box-shadow: 0 6px 18px -15px rgba(0, 31, 94, 0.2);
 }
 
 .games-section-head {
@@ -2365,16 +2370,16 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   color: #FFFFFF;
 }
 
-/* Calm 60-30-10 Focus Cards */
+/* Calm 60-30-10 Focus Cards — Soft Tinted Section Surfaces (v54) */
 .calm-focus-card {
-  background: #FFFFFF;
-  border: 1px solid var(--border-subtle);
+  background: #F6F9FD;
+  border: 1px solid #D8E2F0;
   border-radius: 20px;
-  padding: 15px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 11px;
-  box-shadow: 0 6px 20px -16px rgba(0, 31, 94, 0.25);
+  box-shadow: 0 6px 18px -14px rgba(0, 31, 94, 0.22);
   position: relative;
   overflow: hidden;
 }
@@ -2388,12 +2393,37 @@ body.mom-mode.mom-xl .nav-item { font-size: 17px; }
   height: 3.5px;
 }
 
+.calm-focus-card.tone-mom {
+  background: linear-gradient(180deg, #FFFDF5 0%, #FEF6E2 100%);
+  border-color: #FDE68A;
+}
+
 .calm-focus-card.tone-mom::before {
   background: linear-gradient(90deg, #F59E0B, #FCD34D);
 }
 
+.calm-focus-card.tone-qatta {
+  background: linear-gradient(180deg, #F4F9FF 0%, #E8F2FF 100%);
+  border-color: #BFDBFE;
+}
+
 .calm-focus-card.tone-qatta::before {
   background: linear-gradient(90deg, var(--se-navy-900), var(--se-blue-600), #00B5E2);
+}
+
+.calm-focus-card.tone-news {
+  background: linear-gradient(180deg, #F6F8FC 0%, #ECF1F8 100%);
+  border-color: #CFDCEB;
+}
+
+.calm-focus-card.tone-news::before {
+  background: linear-gradient(90deg, #334C7E, #0066CC, #00B5E2);
+}
+
+.calm-focus-card .calm-mom-row,
+.calm-focus-card .calm-empty-line,
+.calm-focus-card .qatta-card {
+  background: #FFFFFF;
 }
 
 .calm-focus-head {
@@ -5902,3 +5932,205 @@ body.mom-mode .bottom-nav {
   text-align: center;
   line-height: 1.5;
 }
+
+/* ==================== v54 Royal Option (أ) Home Celebration Card ==================== */
+.cel-home-royal-optA {
+  position: relative;
+  width: 100%;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1.5px solid rgba(245, 208, 122, 0.58);
+  background: linear-gradient(135deg, #001338 0%, #002366 56%, #0B3A82 100%);
+  color: #FFFFFF;
+  cursor: pointer;
+  box-shadow: 0 16px 34px -14px rgba(0, 19, 56, 0.58), inset 0 1px 0 rgba(253, 224, 71, 0.25);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.cel-home-royal-optA:active {
+  transform: scale(0.99);
+}
+.cel-home-royal-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 14% 16%, rgba(245, 196, 81, 0.26), transparent 46%),
+    linear-gradient(180deg, rgba(0, 16, 48, 0.36) 0%, rgba(0, 20, 62, 0.72) 48%, rgba(0, 13, 42, 0.93) 100%);
+  z-index: 1;
+}
+.cel-theme-emerald .cel-home-royal-overlay {
+  background:
+    radial-gradient(circle at 14% 16%, rgba(245, 196, 81, 0.24), transparent 46%),
+    linear-gradient(180deg, rgba(4, 47, 46, 0.38) 0%, rgba(6, 78, 59, 0.76) 48%, rgba(2, 44, 34, 0.94) 100%);
+}
+.cel-theme-gold .cel-home-royal-overlay {
+  background:
+    radial-gradient(circle at 14% 16%, rgba(253, 224, 71, 0.30), transparent 48%),
+    linear-gradient(180deg, rgba(69, 26, 3, 0.40) 0%, rgba(120, 53, 15, 0.76) 48%, rgba(45, 17, 2, 0.94) 100%);
+}
+.cel-home-royal-body {
+  position: relative;
+  z-index: 2;
+  padding: 13px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cel-home-royal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cel-royal-cta {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(245, 208, 122, 0.22);
+  border: 1px solid rgba(253, 224, 71, 0.52);
+  color: #FEF3C7;
+  font-size: 11px;
+  font-weight: 800;
+  backdrop-filter: blur(8px);
+}
+.cel-home-royal-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.cel-home-royal-title {
+  font-size: 19px;
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.25;
+  text-shadow: 0 2px 10px rgba(0, 10, 35, 0.65);
+}
+.cel-home-royal-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: #FDE68A;
+  line-height: 1.45;
+  text-shadow: 0 1px 6px rgba(0, 10, 35, 0.55);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+.cel-home-cd-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+.cel-home-cd-cell {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(245, 208, 122, 0.38);
+  border-radius: 13px;
+  padding: 7px 4px 6px;
+  text-align: center;
+  backdrop-filter: blur(8px);
+}
+.cel-home-cd-num {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #FEF3C7;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 6px rgba(0, 10, 35, 0.45);
+}
+.cel-home-cd-lbl {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* ==================== v54 Soft Section Bands Across All Views ==================== */
+.dar-section-band {
+  border-radius: 20px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid #D8E2F0;
+  background: linear-gradient(180deg, #F6F9FD 0%, #EDF2FA 100%);
+}
+.dar-section-band.band-warm {
+  background: linear-gradient(180deg, #FFFDF5 0%, #FEF6DF 100%);
+  border-color: #FDE68A;
+}
+.dar-section-band.band-sky {
+  background: linear-gradient(180deg, #F4F9FF 0%, #E8F2FF 100%);
+  border-color: #BFDBFE;
+}
+.dar-section-band.band-mint {
+  background: linear-gradient(180deg, #F2FCF7 0%, #E5F8EE 100%);
+  border-color: #A7F3D0;
+}
+.dar-section-band.band-violet {
+  background: linear-gradient(180deg, #F8F5FF 0%, #EFEAFF 100%);
+  border-color: #DDD6FE;
+}
+
+/* ==================== v54 Family Streaks Crown & 5-Dots ==================== */
+.streak-mini-stat.crown {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #F59E0B;
+}
+.streak-row-crown {
+  background: linear-gradient(135deg, #FFFDF4 0%, #FEF7DC 100%) !important;
+  border-color: #F59E0B !important;
+}
+.streak-crown-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #F59E0B, #D97706);
+  color: #FFFFFF;
+  white-space: nowrap;
+}
+.streak-progress-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #FFEDD5;
+  color: #C2410C;
+  white-space: nowrap;
+}
+.streak-dots-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.streak-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.streak-dot.is-crown {
+  background: linear-gradient(135deg, #F59E0B, #D97706);
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.25);
+}
+.streak-dot.is-done {
+  background: #EA580C;
+}
+.streak-dot.is-empty {
+  background: #E2E8F0;
+  border: 1px solid #CBD5E1;
+}
+

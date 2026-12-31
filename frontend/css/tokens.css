@@ -86,10 +86,10 @@
   --gold-50:  var(--se-blue-50);
 
   /* Clean Surfaces */
-  --bg-canvas: #F0F2F5;
+  --bg-canvas: #EBF0F7;
   --bg-surface: #FFFFFF;
-  --bg-muted: #E8EDF5;
-  --bg-subtle: #F5F7FB;
+  --bg-muted: #E4EBF5;
+  --bg-subtle: #F4F7FC;
 
   /* Semantic Status */
   --success-700: #047857;

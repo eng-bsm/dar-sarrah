@@ -456,19 +456,29 @@ window.DarViews.Home = (function () {
           : `<div class="calm-empty-line">✅ لا توجد قطات مفتوحة حالياً — جميع الالتزامات مسددة</div>`}
       </section>
 
-      <!-- 4. بوابة آخر خبر متاح لك حسب مجلسك (تتلوّن بوضوح عند وجود خبر جديد غير مقروء) -->
+      <!-- 4. بوابة آخر خبر متاح لك حسب مجلسك داخل قسم مستقل هادئ -->
       ${latestNews ? `
-        <button class="calm-news-strip ${isLatestNewsUnread ? 'is-unread' : ''}" onclick="DarState.markMemoryRead('${DarState.esc(latestNews.id)}');DarApp.updateNavBadges();DarViews.DarHub.setMajlisTab('${DarState.esc(latestNews.majlis || 'all')}');DarApp.switchTab('news');">
-          <span class="calm-news-ico" style="font-size:19px;flex-shrink:0;">${latestNews.kind === 'مولود' ? '🍼' : latestNews.kind === 'ذكرى زواج' ? '💍' : latestNews.kind === 'تخرج' ? '🎓' : latestNews.majlis === 'female' ? '🌸' : latestNews.majlis === 'male' ? '☕' : '🌿'}</span>
-          <div style="flex:1;min-width:0;text-align:right;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
-              ${isLatestNewsUnread ? `<span class="news-unread-pill">✨ خبر جديد${unreadNewsCount > 1 ? ` (+${unreadNewsCount - 1})` : ''}</span>` : ''}
-              <span class="text-xs ${isLatestNewsUnread ? 'news-unread-meta' : 'text-muted'}">${latestNews.majlis === 'male' ? 'مجلس الرجال' : latestNews.majlis === 'female' ? 'مجلس البنات' : 'ساحة الدار'} • ${DarState.esc(DarState.displayName(latestNews.authorName))}</span>
+        <section class="calm-focus-card tone-news">
+          <div class="calm-focus-head">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span class="calm-focus-emoji">📰</span>
+              <h2 class="section-title" style="font-size:16px;">أحدث أخبار الدار</h2>
+              ${unreadNewsCount > 0 ? `<span class="badge badge-gold" style="font-size:11px;">+${unreadNewsCount} جديد</span>` : ''}
             </div>
-            <div class="text-sm font-bold ${isLatestNewsUnread ? 'news-unread-title' : ''}" style="color:${isLatestNewsUnread ? '#78350F' : 'var(--se-navy-900)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(latestNews.title)}</div>
+            <button class="section-action" onclick="DarApp.switchTab('news')">المجالس ←</button>
           </div>
-          <span class="text-xs font-bold" style="color:${isLatestNewsUnread ? '#B45309' : 'var(--se-blue-600)'};flex-shrink:0;">${isLatestNewsUnread ? 'اقرأ الآن ←' : 'المجالس ←'}</span>
-        </button>
+          <button class="calm-news-strip ${isLatestNewsUnread ? 'is-unread' : ''}" onclick="DarState.markMemoryRead('${DarState.esc(latestNews.id)}');DarApp.updateNavBadges();DarViews.DarHub.setMajlisTab('${DarState.esc(latestNews.majlis || 'all')}');DarApp.switchTab('news');">
+            <span class="calm-news-ico" style="font-size:19px;flex-shrink:0;">${latestNews.kind === 'مولود' ? '🍼' : latestNews.kind === 'ذكرى زواج' ? '💍' : latestNews.kind === 'تخرج' ? '🎓' : latestNews.majlis === 'female' ? '🌸' : latestNews.majlis === 'male' ? '☕' : '🌿'}</span>
+            <div style="flex:1;min-width:0;text-align:right;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
+                ${isLatestNewsUnread ? `<span class="news-unread-pill">✨ خبر جديد${unreadNewsCount > 1 ? ` (+${unreadNewsCount - 1})` : ''}</span>` : ''}
+                <span class="text-xs ${isLatestNewsUnread ? 'news-unread-meta' : 'text-muted'}">${latestNews.majlis === 'male' ? 'مجلس الرجال' : latestNews.majlis === 'female' ? 'مجلس البنات' : 'ساحة الدار'} • ${DarState.esc(DarState.displayName(latestNews.authorName))}</span>
+              </div>
+              <div class="text-sm font-bold ${isLatestNewsUnread ? 'news-unread-title' : ''}" style="color:${isLatestNewsUnread ? '#78350F' : 'var(--se-navy-900)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(latestNews.title)}</div>
+            </div>
+            <span class="text-xs font-bold" style="color:${isLatestNewsUnread ? '#B45309' : 'var(--se-blue-600)'};flex-shrink:0;">${isLatestNewsUnread ? 'اقرأ الآن ←' : 'المجالس ←'}</span>
+          </button>
+        </section>
       ` : ''}
     `;
   }

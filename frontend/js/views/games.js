@@ -1808,44 +1808,121 @@ window.DarViews.Games = (function () {
   }
 
   // =========================================================================
-  // 4) تحدي الكلمة اليومي (Arabic 5-Letter Wordle + WhatsApp Grid Share!)
+  // 4) تحدي الكلمة اليومي — v54 Anti-Cheat Per-Member Wordle + Admin Word Bank
   // =========================================================================
-  const DAILY_WORDS = [
-    'عائلة', 'الدار', 'الخير', 'البركة', 'سعادة', 'مبروك', 'تفاؤل', 'محبةة', 'كريمة',
-    'رحلات', 'قهوةة', 'ضيافة', 'تواصل', 'جمعات', 'هدايا', 'ذكريا', 'الوالد', 'الوطن',
-    'الرياض', 'سلامة', 'نجاحا', 'تحديا', 'امانة', 'وفاءا', 'حكمةة', 'شجاعة', 'مروءة',
-    'نخيلن', 'سحابة', 'نجوما', 'قمرنا', 'شمسنا'
-  ].map(w => w.replace(/ةة/g, 'ات').slice(0, 5)).filter(w => w.length === 5);
+  const WORDLE_BANK_B64 = '2LnYp9im2YTYqXzYp9mE2K/Yp9ixfNin2YTYrtmK2LF82LPYudin2K/YqXzZhdio2LHZiNmDfNiq2YHYp9ik2YR82YPYsdmK2YXYqXzYsdit2YTYp9iqfNi22YrYp9mB2Kl82KrZiNin2LXZhHzYrNmF2LnYp9iqfNmH2K/Yp9mK2Kd82KfZhNmI2LfZhnzYs9mE2KfZhdipfNi02KzYp9i52Kl82YXYsdmI2KHYqXzYs9it2KfYqNipfNio2LTYp9ix2Kl82YPYsdin2YXYqXzYo9mF2KfZhtipfNio2LPYp9i32Kl82YXZhtin2LLZhHzZhdis2KfZhNizfNmB2YbYrNin2YZ82YXYqNiu2LHYqXzYs9mB2YrZhtipfNit2K/ZitmC2Kl82YXYr9ix2LPYqXzZhdmD2KrYqNipfNi12K3Ysdin2KF82YbYrtmK2YTYqXzYp9io2KrYs9mFfNiq2LnYp9mI2YZ82LXYr9in2YLYqXzYo9i12KfZhNipfNmI2YTZitmF2Kl82LnYstmK2YXYqXzYstmK2KfYsdipfNil2K3Ys9in2YZ82YXYutmB2LHYqXzZh9iv2KfZitipfNi52KjYp9iv2Kl82KrZhNin2YjYqXzYsdmF2LbYp9mGfNin2YTYudmK2K982YHYp9mG2YjYs3zZhtiz2KfYptmFfNi02KrZiNmK2Kl82LXZitmB2YrYqXzYp9mE2LTZhdizfNin2YTZgtmF2LF82KfZhNio2K3YsXzYp9mE2YbZh9ixfNin2YTYs9mK2YR82KfZhNmF2LfYsXzYp9mE2KjYsdmCfNin2YTYsdi52K982KfZhNi62YrZhXzYp9mE2YHYrNixfNin2YTYuNmH2LF82KfZhNi52LXYsXzYp9mE2YTZitmEfNin2YTYtdio2K182KfZhNi22K3ZiXzYp9mE2LnZhdixfNin2YTZgtmE2Kh82KfZhNix2YjYrXzYp9mE2LnZgtmEfNin2YTYrdmE2YV82KfZhNij2YXZhHzYp9mE2YHYsditfNin2YTZhtmI2LF82KfZhNi52YTZhXzYp9mE2KPYr9iofNin2YTYtNi52LF82KfZhNi12KjYsXzYp9mE2LTZg9ixfNin2YTYrdmF2K982KfZhNiw2YPYsXzYp9mE2YbYtdixfNin2YTZgdmI2LJ82KXZhtis2KfYsnzYpdio2K/Yp9i5fNiq2LfZiNmK2LF82KrZgtmG2YrYqXzYqNix2YXYrNipfNmF2YbYtdin2Kp82KrYt9io2YrZgnzYsdiz2KfZhNipfNin2K3YqtmB2YR82KrZh9mG2KbYqXzZhdio2KfYsdmDfNij2YHYsdin2K182LPYudmI2K/ZinzYp9mE2K7YqNixfNis2YrYstin2YZ82KrZhdix2KfYqnzZg9mE2YrYrNinfNit2YbZitmG2Yp82LnYuNmK2YXYqXzZhti42KfZgdipfNmF2YbYuNmI2LF82YXYrdi42YjYuHzYuNin2YfYsdipfNi32KjZiti52Kl82LfYp9im2LHYqXzYs9mK2KfYsdipfNmB2YbYp9iv2YJ82KPYs9mI2KfZgnzZhdiq2KfYrNixfNmF2LnYp9ix2LZ82YXZgtmE2YLZhHzZhdix2YLZiNmCfNmG2LnZhtin2Ll82YTZitmF2YjZhnzYsdmF2KfZhtipfNiq2YHYp9it2Kl82YXYstix2LnYqXzYqNiz2KrYp9mGfNix2YrYrdin2YZ82K7Ystin2YXZiXzZhNik2YTYpNipfNmF2LHYrNin2YZ82YrYp9mC2YjYqnzYp9mE2YXYp9izfNi52KjYp9mK2Kl82K3ZgtmK2KjYqXzZhti42KfYsdipfNmF2YHYqtin2K182LPYrNin2K/YqXzZiNiz2KfYr9ipfNiz2KrYp9ix2Kl82YXYtdio2KfYrXzYt9in2YjZhNipfNij2LHZitmD2Kl82KjZiNin2KjYqXzZhtin2YHYsNipfNmF2YTYp9i52Kh82KjYt9mI2YTYqXzYrNin2KbYstipfNi12K/Yp9ix2Kl82LLZhdmE2KfYoXzYo9it2KjYp9iofNil2K7ZiNin2YZ82KPYrtmI2KfYqnzYo9io2YbYp9ihfNij2K3Zgdin2K982YjYp9mE2K/YqXzYo9i52YXYp9mFfNij2K7ZiNin2YR82KzZitix2KfZhnzYs9mF2KfYsdipfNmI2YbYp9iz2Kl82LbYrdmD2KfYqnzYqNiz2YXYp9iqfNix2YjYp9mK2Kl82K3Zg9in2YrYqXzYo9mF2KvYp9mEfNij2YTYutin2LJ82YHYstmI2LHYqXzYsNin2YPYsdipfNiz2KfYudin2Kp82LPZhtmI2KfYqnzYtdin2LHZiNiufNmF2YrZhtin2KF82KzYstmK2LHYqXzZg9ir2KjYp9mGfNij2LTYrNin2LF82KPYuti12KfZhnzYo9mI2LHYp9mCfNij2LLZh9in2LF82K3Zhdin2YXYqXzYqNmE2KfYqNmEfNmB2LHYp9i02Kl82LrYstmE2KfZhnzYo9ix2KfZhtiofNiv2YTZgdmK2YZ82K3Zitiq2KfZhnzZhdik2KrZhdixfNmF2LTYsdmI2Ll82KPZh9iv2KfZgXzYqtin2LHZitiufNit2LbYp9ix2Kl82KvZgtin2YHYqXzZhdi52LHZgdipfNmF2YfYp9ix2Kl82YLYr9ix2KfYqnzYpdix2KfYr9ipfNil2K7ZhNin2LV82KrZgtiv2YrYsXzYs9mD2YrZhtipfNi52KfZgdmK2Kl82KjYsdmD2KfYqnzYrtmK2LHYp9iqfNiq2YjZgdmK2YJ82KrZitiz2YrYsXzYsdi22YjYp9mGfNmB2LHYr9mI2LN82K/YudmI2KfYqnzYtdmE2YjYp9iqfNiq2LPYqNmK2K182KrZh9mE2YrZhHzYqtmD2KjZitixfNiq2LPYp9mF2K182KrYsNmD2LHYqXzZhdmG2KrYrNi5fNmF2LfYp9i52YV82YXZgtin2YfZinzZhdiu2KfYqNiyfNmB2LfZitix2Kl82KjYs9mD2YjYqnzZhNin2KrZitmHfNmF2LTYsdmI2Kh82LnYs9mK2LHZinzZhtis2LHYp9mGfNin2YTYudmE2Kd82K/Ysdi52YrYqXzZhdmI2KfYs9mFfNix2KjZiti52Yp82YbYs9mG2KfYs3zYrNmF2LHZitipfNmF2LbYutmI2Ld82YXYudi12YjYqHzYs9mF2KjZiNizfNmD2YbYp9mB2Kl82YfYsdmK2LPYqXzYrNix2YrYtNipfNmC2LHYtdin2YZ82YXYrdmB2YjZgXzZhdiz2KfZgdixfNi32LHZitmC2YN82YXZhtin2LjYsXzYo9mG2YfYp9ixfNiz2YjYp9it2YR82YXZiNin2YbYpnzZhdi52KfZhNmFfNmF2KrYp9it2YF82YXYs9in2KzYr3zZhdmG2KfYsdipfNmF2K3Ysdin2Kh82YXYptiw2YbYqXzYo9iw2YPYp9ixfNij2YjYsdin2K982YXZiNmH2KjYqXzZhNio2KfZgtipfNij2YbYp9mC2Kl82YHYrtin2YXYqXzYsdmK2KfYr9ipfNmC2YrYp9iv2Kl82KXYr9in2LHYqXzYqtmG2LjZitmFfNiq2LHYqtmK2Kh82KXYqtmC2KfZhnzYrdmF2KfZitipfNix2LnYp9mK2Kl82LnZhtin2YrYqXzYqtix2KfYqNi3fNiq2YTYp9it2YV82YHYp9im2K/YqXzZhdmG2YHYudipfNiq2KzYp9ix2Kl82LXZhtin2LnYqXzYstix2KfYudipfNiv2LHYp9iz2Kl82KzYp9mF2LnYqXzYtNmH2KfYr9ipfNiq2LHZgtmK2Kl82YjYuNmK2YHYqXzYr9mK2YjYp9mG';
+  let decodedWordleBankCache = null;
 
-  const CLEAN_5_WORDS = [
-    'عائلة', 'الدار', 'الخير', 'سعادة', 'مبروك', 'تفاؤل', 'كريمة', 'رحلات',
-    'ضيافة', 'تواصل', 'جمعات', 'هدايا', 'الوطن', 'سلامة', 'شجاعة', 'مروءة',
-    'سحابة', 'بشارة', 'كرامة', 'أمانة', 'بساطة', 'منازل', 'مجالس', 'فنجان',
-    'مبخرة', 'استرح', 'سفينة', 'حديقة', 'مدرسة', 'مكتبة', 'صحراء', 'نخيلة',
-    'ابتسم', 'تعاون', 'صداقة', 'أصالة', 'وليمة', 'عزيمة', 'زيارة', 'إحسان',
-    'مغفرة', 'هداية', 'عبادة', 'تلاوة', 'رمضان', 'العيد', 'فانوس', 'نسائم',
-    'شتوية', 'صيفية', 'الشمس', 'القمر', 'البحر', 'النهر', 'السيل', 'المطر',
-    'البرق', 'الرعد', 'الغيم', 'الفجر', 'الظهر', 'العصر', 'الليل', 'الصبح',
-    'الضحى', 'العمر', 'القلب', 'الروح', 'العقل', 'الحلم', 'الأمل', 'الفرح',
-    'النور', 'العلم', 'الأدب', 'الشعر', 'الصبر', 'الشكر', 'الحمد', 'الذكر',
-    'النصر', 'الفوز', 'إنجاز', 'إبداع', 'تطوير', 'تقنية', 'برمجة', 'منصات',
-    'تطبيق', 'رسالة', 'احتفل', 'تهنئة', 'مبارك', 'أفراح', 'سعودي', 'الخبر',
-    'جيزان', 'تمرات', 'كليجا', 'حنيني', 'عظيمة', 'نظافة', 'منظور', 'محظوظ',
-    'ظاهرة', 'طبيعة', 'طائرة', 'سيارة', 'فنادق', 'أسواق', 'متاجر', 'معارض'
-  ].filter(w => w.length === 5);
+  function decodeB64Utf8(b64) {
+    try {
+      const bin = atob(String(b64 || ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8').decode(bytes);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function encodeB64Utf8(str) {
+    try {
+      const bytes = new TextEncoder().encode(String(str || ''));
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function getBuiltInWordleBank() {
+    if (decodedWordleBankCache) return decodedWordleBankCache;
+    const raw = decodeB64Utf8(WORDLE_BANK_B64);
+    const list = raw ? raw.split('|').filter(w => w.length === 5) : ['عائلة', 'الدار', 'الخير', 'سعادة', 'مبروك'];
+    decodedWordleBankCache = list;
+    return list;
+  }
+
+  function getWordleConfig() {
+    const def = { mode: 'per_member', salt: 'ds54', todayDate: '', todayWord: '', customWords: [], customOnly: false };
+    try {
+      const raw = DarState.getSetting('اعدادات_ووردل', '');
+      if (!raw) return def;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return def;
+      let customWords = [];
+      if (parsed.cwB64) {
+        customWords = decodeB64Utf8(parsed.cwB64).split('|').filter(w => /^[\u0621-\u064A]{5}$/.test(w));
+      } else if (Array.isArray(parsed.customWords)) {
+        customWords = parsed.customWords.filter(w => /^[\u0621-\u064A]{5}$/.test(w));
+      }
+      const todayWord = parsed.twB64 ? decodeB64Utf8(parsed.twB64).trim() : String(parsed.todayWord || '').trim();
+      return {
+        mode: parsed.mode === 'unified' ? 'unified' : 'per_member',
+        salt: String(parsed.salt || 'ds54'),
+        todayDate: String(parsed.todayDate || ''),
+        todayWord: /^[\u0621-\u064A]{5}$/.test(todayWord) ? todayWord : '',
+        customWords: Array.from(new Set(customWords)),
+        customOnly: Boolean(parsed.customOnly)
+      };
+    } catch (e) {
+      return def;
+    }
+  }
+
+  function fnv1aHash(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
 
   function getTodayKey() {
     if (window.DarAPI && DarAPI.getSaudiDateKey) return DarAPI.getSaudiDateKey(0);
     return new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
   }
-  function getTodayWord() {
-    const parts = getTodayKey().split('-').map(Number);
-    const dayNum = Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
-    return CLEAN_5_WORDS[Math.abs(dayNum) % CLEAN_5_WORDS.length];
+
+  function getWordlePool(cfg = getWordleConfig()) {
+    const builtIn = getBuiltInWordleBank();
+    if (cfg.customWords.length) {
+      if (cfg.customOnly) return cfg.customWords;
+      return Array.from(new Set(cfg.customWords.concat(builtIn)));
+    }
+    return builtIn;
   }
+
+  function getTodayWord(memberOverride = '') {
+    const today = getTodayKey();
+    const cfg = getWordleConfig();
+    // 1) Admin explicit override word for today (takes priority for special days!)
+    if (cfg.todayDate === today && cfg.todayWord && cfg.todayWord.length === 5) {
+      return cfg.todayWord;
+    }
+    const pool = getWordlePool(cfg);
+    const parts = today.split('-').map(Number);
+    const dayNum = Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
+
+    // 2) Unified mode (if Admin explicitly switches everyone to same word)
+    if (cfg.mode === 'unified') {
+      const idx = fnv1aHash(`${dayNum}|${cfg.salt}|all`) % pool.length;
+      return pool[idx];
+    }
+
+    // 3) Default Anti-Cheat Per-Member Mode: unique daily word per member with no consecutive repeats
+    const member = String(memberOverride || (DarState.state.currentUser ? DarState.state.currentUser.name : 'guest')).trim();
+    const base = fnv1aHash(`${member}|${cfg.salt}`);
+    let step = 37;
+    while (pool.length > 1 && (pool.length % step === 0)) step += 2;
+    const idx = (base + Math.abs(dayNum) * step) % pool.length;
+    return pool[idx];
+  }
+
   function wordleStorageKey() {
     const u = DarState.state.currentUser ? DarState.state.currentUser.name : 'guest';
-    return `darWordle_${u}_${getTodayKey()}`;
+    const wHash = (fnv1aHash(getTodayWord()) % 9973).toString(36);
+    return `darWordle_${u}_${getTodayKey()}_${wHash}`;
   }
   function loadWordleState() {
     const key = wordleStorageKey();
@@ -1875,9 +1952,107 @@ window.DarViews.Games = (function () {
     return res;
   }
 
+  function openWordleAdminSheet() {
+    if (!DarState.isAdmin()) return;
+    const cfg = getWordleConfig();
+    const today = getTodayKey();
+    const isTodayOverrideActive = cfg.todayDate === today && Boolean(cfg.todayWord);
+    const pool = getWordlePool(cfg);
+    DarUI.openSheet({
+      title: '⚙️ إدارة كلمات «تحدي الكلمة اليومي»',
+      subtitle: 'تحكّم بمنع الغش + بنك كلماتك الخاص (5 حروف)',
+      html: `
+        <div class="stack-md">
+          <div class="card card-compact stack-sm" style="background:#EFF6FF;border-color:#BFDBFE;">
+            <div class="text-xs font-extrabold" style="color:var(--se-navy-900);">🔒 وضع توزيع الكلمات اليومي</div>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:700;">
+              <input type="radio" name="wMode" value="per_member" ${cfg.mode === 'per_member' ? 'checked' : ''} />
+              <span>🔒 كلمة مختلفة لكل عضو يومياً (مانع للغش — موصى به)</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:700;">
+              <input type="radio" name="wMode" value="unified" ${cfg.mode === 'unified' ? 'checked' : ''} />
+              <span>🎯 كلمة موحّدة لجميع العائلة يومياً</span>
+            </label>
+          </div>
+
+          <div class="field">
+            <label class="field-label">🎯 تحديد كلمة خاصة لليوم فقط (${today}) — اختياري</label>
+            <div style="display:flex;gap:6px;">
+              <input id="wTodayOverride" class="input" maxlength="5" placeholder="مثال: سعادة (5 حروف)" value="${isTodayOverrideActive ? DarState.esc(cfg.todayWord) : ''}" style="flex:1;" />
+              ${isTodayOverrideActive ? `<button type="button" class="btn btn-soft btn-sm" onclick="document.getElementById('wTodayOverride').value=''">مسح</button>` : ''}
+            </div>
+            <div class="text-xs text-muted" style="margin-top:3px;">إذا كتبت كلمة هنا بتصير هي كلمة اليوم للجميع (مناسبة للمناسبات الخاصة)، وإذا تركتها فاضية يمشي التوزيع التلقائي.</div>
+          </div>
+
+          <div class="field">
+            <label class="field-label">📝 بنك كلمات بسام الخاص (كلمات من 5 حروف — افصلها بمسافة أو سطر)</label>
+            <textarea id="wCustomWords" class="textarea" rows="4" placeholder="مثال: سعادة، مبروك، ضيافة، كليجا، حنيني...">${DarState.esc(cfg.customWords.join('، '))}</textarea>
+            <label style="display:flex;align-items:center;gap:7px;margin-top:6px;cursor:pointer;font-size:12.5px;font-weight:700;color:var(--se-navy-900);">
+              <input type="checkbox" id="wCustomOnly" ${cfg.customOnly ? 'checked' : ''} />
+              <span>السحب من كلماتي الخاصة فقط (بدل دمجها مع البنك الأساسي ${getBuiltInWordleBank().length} كلمة)</span>
+            </label>
+            <div class="text-xs text-muted" style="margin-top:4px;">حجم البنك النشط حالياً: <strong>${pool.length} كلمة</strong> • كلماتك المضافة: <strong>${cfg.customWords.length}</strong></div>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" style="flex:1;" onclick="DarViews.Games.saveWordleAdminConfig(false)">💾 حفظ الإعدادات</button>
+            <button type="button" class="btn btn-soft btn-sm" onclick="DarViews.Games.saveWordleAdminConfig(true)" title="تغيير مفتاح التوزيع لتبديل الكلمات فوراً">🔀 خلط التوزيع</button>
+          </div>
+        </div>
+      `
+    });
+  }
+
+  async function saveWordleAdminConfig(reshuffle = false) {
+    if (!DarState.isAdmin()) return;
+    const prev = getWordleConfig();
+    const modeEl = document.querySelector('input[name="wMode"]:checked');
+    const mode = modeEl ? modeEl.value : prev.mode;
+    const todayRaw = String((document.getElementById('wTodayOverride') || {}).value || '').trim().replace(/[\u064B-\u065F\u0670\s]/g, '');
+    if (todayRaw && !/^[\u0621-\u064A]{5}$/.test(todayRaw)) {
+      DarUI.toast('كلمة اليوم الخاصة يجب أن تتكون من 5 حروف عربية بالضبط');
+      return;
+    }
+    const customText = String((document.getElementById('wCustomWords') || {}).value || '');
+    const tokens = customText
+      .split(/[\s،,;|\/\n\r]+/)
+      .map(w => w.trim().replace(/[\u064B-\u065F\u0670]/g, ''))
+      .filter(Boolean);
+    const validCustom = Array.from(new Set(tokens.filter(w => /^[\u0621-\u064A]{5}$/.test(w))));
+    const skipped = tokens.filter(w => !/^[\u0621-\u064A]{5}$/.test(w));
+    const customOnly = Boolean((document.getElementById('wCustomOnly') || {}).checked);
+    if (customOnly && !validCustom.length) {
+      DarUI.toast('أضف كلمة واحدة من 5 حروف على الأقل لتفعيل «كلماتي الخاصة فقط»');
+      return;
+    }
+
+    const nextPayload = {
+      mode,
+      salt: reshuffle ? ('ds' + Date.now().toString(36).slice(-4)) : prev.salt,
+      todayDate: todayRaw ? getTodayKey() : '',
+      twB64: todayRaw ? encodeB64Utf8(todayRaw) : '',
+      cwB64: validCustom.length ? encodeB64Utf8(validCustom.join('|')) : '',
+      customOnly
+    };
+    try {
+      await DarAPI.saveSettings({ 'اعدادات_ووردل': JSON.stringify(nextPayload) });
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast(skipped.length
+        ? `✓ تم الحفظ (${validCustom.length} كلمة مخصصة — تم تجاهل ${skipped.length} ليست من 5 حروف)`
+        : (reshuffle ? '🔀 تم خلط توزيع الكلمات وحفظ الإعدادات ✓' : '✓ تم حفظ إعدادات تحدي الكلمة اليومي'));
+      render();
+    } catch (e) {
+      DarUI.toast(e.message || 'تعذر حفظ إعدادات الكلمات');
+    }
+  }
+
   function renderWordle() {
+    const cfg = getWordleConfig();
     const target = getTodayWord();
     const ws = loadWordleState();
+    const isAdmin = DarState.isAdmin();
+    const isPerMember = cfg.mode === 'per_member' && !(cfg.todayDate === getTodayKey() && cfg.todayWord);
     const keyStatus = {};
     ws.guesses.forEach(g => {
       const ev = evalGuess(g, target);
@@ -1909,16 +2084,21 @@ window.DarViews.Games = (function () {
       ['ئ', 'ء', 'ؤ', 'ر', 'ى', 'ز', 'و', 'د', 'ط', 'ظ', 'ذ']
     ];
 
-    const cloudDoneWordle = !DarState.isAdmin() && ws.status === 'playing' && window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud('wordle');
+    const cloudDoneWordle = !isAdmin && ws.status === 'playing' && window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud('wordle');
 
     return `
       <div class="card stack-md">
-        <div class="row-between">
+        <div class="row-between" style="flex-wrap:wrap;gap:6px;">
           <div>
             <h3 style="margin:0;font-size:17px;font-weight:800;">تحدي الكلمة اليومي</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">خمن كلمة اليوم من 5 حروف في 6 محاولات</p>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">
+              ${isPerMember ? '🔒 كلمتك اليوم خاصة بك (تختلف عن باقي الأعضاء منعاً للغش!)' : 'خمن كلمة اليوم من 5 حروف في 6 محاولات'}
+            </p>
           </div>
-          <span class="badge badge-gold">${getTodayKey()}</span>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            ${isAdmin ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarViews.Games.openWordleAdminSheet()">⚙️ إدارة الكلمات</button>` : ''}
+            <span class="badge badge-gold">${getTodayKey()}</span>
+          </div>
         </div>
 
         ${cloudDoneWordle ? `
@@ -1933,7 +2113,7 @@ window.DarViews.Games = (function () {
           ${ws.status !== 'playing' ? `
             <div class="card card-compact stack-sm" style="text-align:center;background:${ws.status === 'won' ? 'var(--success-100)' : 'var(--warning-100)'};">
               <p class="font-extrabold" style="margin:0;">
-                ${ws.status === 'won' ? `كفو! كشفت كلمة اليوم في ${ws.guesses.length} محاولات 🎉` : `حظ أوفر غداً! كلمة اليوم كانت: «${target}»`}
+                ${ws.status === 'won' ? `كفو! كشفت كلمتك اليوم في ${ws.guesses.length} محاولات 🎉` : `حظ أوفر غداً! كلمتك اليوم كانت: «${target}»`}
               </p>
               <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Games.shareWordleWhatsapp()">
                 ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة (بدون حرق!)
@@ -1997,7 +2177,7 @@ window.DarViews.Games = (function () {
     const grid = ws.guesses.map(g =>
       evalGuess(g, target).map(x => x === 'correct' ? '🟩' : x === 'present' ? '🟨' : '⬜').join('')
     ).join('\n');
-    const msg = `تحدي الكلمة اليومي — دار سَرَّة 🌿\nالنتيجة: ${ws.status === 'won' ? ws.guesses.length : 'X'}/6\n${grid}\nجرّب تتفوق عليّ:\n${window.DAR_CONFIG.APP_URL}`;
+    const msg = `تحدي الكلمة اليومي — دار سَرَّة 🌿\nالنتيجة: ${ws.status === 'won' ? ws.guesses.length : 'X'}/6\n${grid}\nجرّب تتفوق عليّ (لكل عضو كلمته الخاصة!):\n${window.DAR_CONFIG.APP_URL}`;
     DarUI.openWhatsappShare(msg);
   }
 
@@ -2577,6 +2757,9 @@ window.DarViews.Games = (function () {
     closeInsanRoom,
     wordleKey,
     shareWordleWhatsapp,
+    openWordleAdminSheet,
+    saveWordleAdminConfig,
+    getTodayWord,
     reset2048,
     save2048Score,
     startSnake,

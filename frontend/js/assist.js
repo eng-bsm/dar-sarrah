@@ -227,6 +227,14 @@ window.DarAssist = (function () {
 
     sendSignal('ring', payload);
     saveSessionSetting(payload);
+    if (window.DarAPI && DarAPI.sendWebPush) {
+      DarAPI.sendWebPush({
+        title: '💛 الوالدة تناديك الآن!',
+        body: 'اضغط لفتح مرآة شاشتها ومساعدتها بالصوت واليد المضيئة',
+        tab: 'home',
+        targetMembers: ['بسام']
+      });
+    }
     if (window.DarUI && DarUI.playSound) DarUI.playSound('correct');
     renderOverlay(true);
   }

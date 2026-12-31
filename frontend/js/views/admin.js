@@ -225,6 +225,12 @@ window.DarViews.Admin = (function () {
     const dailyPublic = window.DarDailyGames ? DarDailyGames.isPublicLive() : false;
 
     const engDateKey = DarAPI.getSaudiDateKey ? DarAPI.getSaudiDateKey(engageOffsetDays) : new Date().toISOString().slice(0, 10);
+    if (DarAPI.fetchDailyEngagement && (!window.__darEngFetched || window.__darEngFetched !== engDateKey)) {
+      window.__darEngFetched = engDateKey;
+      DarAPI.fetchDailyEngagement(engDateKey).then(loaded => {
+        if (loaded && DarState.state.activeTab === 'more') render();
+      }).catch(() => {});
+    }
     const engRows = DarAPI.getDailyEngagementReport ? DarAPI.getDailyEngagementReport(engDateKey) : [];
     const engActiveNames = new Set(engRows.map(r => r.memberName));
     const engInactive = members.filter(m => !engActiveNames.has(m.name));

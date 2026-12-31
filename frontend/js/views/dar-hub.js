@@ -1246,50 +1246,86 @@ window.DarViews.DarHub = (function () {
     `;
   }
 
-  // Option (أ): Sleek Crown Celebration Carousel at the very top of Home
+  // Option (أ) — Royal Luxury Compact Countdown Card at top of Home (Admin-only while in preview)
   function renderHomeCelebrationCarouselHtml() {
     const list = DarState.getVisibleCelebrations ? DarState.getVisibleCelebrations() : [];
     if (!list.length) return '';
     if (activeCelSlide >= list.length) activeCelSlide = 0;
     const cel = list[activeCelSlide];
     const p = computeCountdownParts(cel.targetDate);
-    const isPreview = cel.visibility === 'admin_only';
+    const isPreview = cel.visibility === 'admin_only' || (DarState.getNewsV40Mode && DarState.getNewsV40Mode() === 'admin_only');
+    const isAdmin = DarState.isPrimaryAdmin && DarState.isPrimaryAdmin();
     const themeCls = getCelThemeClass(cel.theme);
     const fontCls = getCelFontClass(cel.titleFont);
+    const isCalFont = cel.titleFont === 'ruqaa' || cel.titleFont === 'amiri';
     const cid = DarState.esc(cel.id);
+    const blessingsCount = Array.isArray(cel.blessings) ? cel.blessings.length : 0;
+    const guestbookCount = Array.isArray(cel.guestbook) ? cel.guestbook.length : 0;
 
     ensureCelebrationTicker();
 
     return `
       <div class="cel-carousel-wrap">
-        <button type="button" class="cel-home-teaser is-crown ${themeCls}"
+        <div class="cel-home-royal-optA ${themeCls}" role="button" tabindex="0"
           ontouchstart="DarViews.DarHub.onCelSwipeStart(event)"
           ontouchend="DarViews.DarHub.onCelSwipeEnd(event)"
           onclick="DarViews.DarHub.openCelebrationModal('${cid}')">
-          ${cel.imageUrl ? `<img src="${DarState.esc(cel.imageUrl)}" alt="" class="cel-home-teaser-bg" loading="lazy" />` : ''}
-          <div class="cel-home-teaser-overlay"></div>
-          <div class="cel-home-teaser-inner">
-            ${cel.portraitUrl ? `
-              <div class="cel-portrait-medallion sm">
-                <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" style="${getCelPortraitImgStyle(cel)}" />
-              </div>
-            ` : ''}
-            <div style="min-width:0;text-align:right;flex:1;">
+          ${cel.imageUrl ? `<img src="${DarState.esc(cel.imageUrl)}" alt="" class="cel-hero-bg" loading="lazy" />` : ''}
+          <div class="cel-home-royal-overlay"></div>
+          <div class="cel-home-royal-body">
+            <div class="cel-home-royal-top">
               <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                <span class="cel-mini-badge">${DarState.esc(cel.badge)}</span>
-                ${isPreview ? '<span class="cel-mini-badge preview">🧪 معاينة</span>' : ''}
-                ${list.length > 1 ? `<span style="font-size:10.5px;color:rgba(255,255,255,0.78);font-weight:700;">${activeCelSlide + 1}/${list.length}</span>` : ''}
+                <span class="cel-royal-pill">${DarState.esc(cel.badge)}${list.length > 1 ? ` • ${activeCelSlide + 1}/${list.length}` : ''}</span>
+                ${isPreview ? '<span class="cel-royal-pill" style="background:rgba(245,158,11,0.30);color:#FEF3C7;border-color:rgba(253,224,71,0.6);">🧪 معاينة لك فقط</span>' : ''}
               </div>
-              <div class="cel-home-title ${fontCls}" style="${cel.titleFont === 'ruqaa' || cel.titleFont === 'amiri' ? 'font-size:19px;' : ''}">${DarState.esc(cel.title)}</div>
-              <div class="cel-home-sub">${cel.dateConfirmed ? DarState.formatDateAr(cel.targetDate) : 'اضغط للعدّاد الكامل ودفتر التهاني 💌'}</div>
+              <div style="display:flex;align-items:center;gap:5px;">
+                ${isAdmin ? `<button type="button" class="cel-edit-pill" onclick="event.stopPropagation();DarViews.DarHub.openCelebrationsManagerSheet()" title="إدارة المناسبات">⚙️ إدارة</button>` : ''}
+                <span class="cel-royal-cta">التهاني ${blessingsCount + guestbookCount > 0 ? `(${blessingsCount + guestbookCount})` : ''} ←</span>
+              </div>
             </div>
-            <div class="cel-home-days-box">
-              ${p.arrived
-                ? '<strong style="font-size:18px;">🎉</strong><span>اليوم</span>'
-                : `<strong data-cel-cd="days" data-cel-id="${cid}">${p.days}</strong><span>يوم</span>`}
+
+            <div class="cel-home-royal-head">
+              ${cel.portraitUrl ? `
+                <div class="cel-portrait-medallion sm">
+                  <img src="${DarState.esc(cel.portraitUrl)}" alt="${DarState.esc(cel.portraitLabel || cel.title)}" style="${getCelPortraitImgStyle(cel)}" />
+                </div>
+              ` : ''}
+              <div style="min-width:0;flex:1;text-align:right;">
+                <div class="cel-home-royal-title ${fontCls}" style="${isCalFont ? 'font-size:23px;' : ''}">${DarState.esc(cel.title)}</div>
+                <div class="cel-home-royal-sub">
+                  ${cel.dateConfirmed && cel.targetDate
+                    ? `📅 ${DarState.esc(DarState.formatDateAr(cel.targetDate))}${cel.location ? ' • 📍 ' + DarState.esc(cel.location) : ''}`
+                    : DarState.esc(cel.subtitle || 'بارك الله لهما وبارك عليهما وجمع بينهما في خير 💛')}
+                </div>
+              </div>
             </div>
+
+            ${p.arrived ? `
+              <div class="cel-royal-pill" style="justify-content:center;width:100%;font-size:13px;padding:8px 12px;">
+                🎉 حان موعد الفرحة — بارك الله لهما وبارك عليهما 💍
+              </div>
+            ` : `
+              <div class="cel-home-cd-grid" aria-label="العد التنازلي للمناسبة">
+                <div class="cel-home-cd-cell">
+                  <span class="cel-home-cd-num" data-cel-cd="days" data-cel-id="${cid}">${p.days}</span>
+                  <span class="cel-home-cd-lbl">يوم</span>
+                </div>
+                <div class="cel-home-cd-cell">
+                  <span class="cel-home-cd-num" data-cel-cd="hours" data-cel-id="${cid}">${String(p.hours).padStart(2, '0')}</span>
+                  <span class="cel-home-cd-lbl">ساعة</span>
+                </div>
+                <div class="cel-home-cd-cell">
+                  <span class="cel-home-cd-num" data-cel-cd="mins" data-cel-id="${cid}">${String(p.mins).padStart(2, '0')}</span>
+                  <span class="cel-home-cd-lbl">دقيقة</span>
+                </div>
+                <div class="cel-home-cd-cell">
+                  <span class="cel-home-cd-num" data-cel-cd="secs" data-cel-id="${cid}">${String(p.secs).padStart(2, '0')}</span>
+                  <span class="cel-home-cd-lbl">ثانية</span>
+                </div>
+              </div>
+            `}
           </div>
-        </button>
+        </div>
         ${renderCarouselNavHtml(list)}
       </div>
     `;
@@ -2238,8 +2274,6 @@ window.DarViews.DarHub = (function () {
     ` : '';
 
     return `
-      ${renderV40PreviewBannerHtml()}
-
       <!-- شريط التبديل بين المجالس المسموحة فقط -->
       <div class="majlis-tabs-bar" role="tablist" aria-label="مجالس وأخبار دار سَرَّة">
         ${tabs.map(t => `
@@ -2251,8 +2285,6 @@ window.DarViews.DarHub = (function () {
           </button>
         `).join('')}
       </div>
-
-      ${activeMajlisTab === 'all' ? renderCelebrationHeroHtml() : ''}
 
       <!-- بطاقة تعريف المجلس + زر النشر -->
       <div class="majlis-hero-card tone-${activeMajlisTab}">

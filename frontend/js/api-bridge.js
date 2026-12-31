@@ -213,7 +213,7 @@ window.DarAPI = (function () {
         sbClient.from('polls').select('*').order('created_at', { ascending: false }),
         sbClient.from('game_scores').select('*'),
         sbClient.from('game_rooms').select('*'),
-        sbClient.from('app_settings').select('*')
+        sbClient.from('app_settings').select('*').not('key', 'like', 'stat_%')
       ]);
 
       const settings = Object.assign({}, window.DAR_CONFIG.DEFAULTS);
@@ -533,6 +533,13 @@ window.DarAPI = (function () {
       if (momRequestId) {
         await sbClient.from('mom_requests').update({ has_qatta: true, linked_qatta_code: code, status: 'قيد التنفيذ' }).eq('id', momRequestId);
       }
+      sendWebPush({
+        title: `💳 قطّة جديدة: ${title}`,
+        body: `فتحها ${DarState.displayName(creator)} بمبلغ ${DarState.formatMoney(amount)} ريال`,
+        tab: 'qattat',
+        excludeMember: creator,
+        targetMembers: Array.isArray(participants) && participants.length ? participants : []
+      });
       return { ok: true, code };
     }
 
@@ -733,6 +740,12 @@ window.DarAPI = (function () {
         created_by_name: createdByName
       });
       if (error) throw new Error(error.message);
+      sendWebPush({
+        title: `💛 طلب جديد للوالدة: ${title}`,
+        body: `أضافه ${DarState.displayName(createdByName)} — من سبق لبق 🌿`,
+        tab: 'mom',
+        excludeMember: createdByName
+      });
       return { ok: true };
     }
     const extra = DarState.loadExtraLocal();
@@ -1021,6 +1034,14 @@ window.DarAPI = (function () {
         kind, title, body: encodedBody, event_date: eventDate, is_annual: Boolean(isAnnual), image_url: imageUrl, author_name: authorName
       });
       if (error) throw new Error(error.message);
+      const majLabel = majlis === 'male' ? 'مجلس الرجال' : majlis === 'female' ? 'مجلس البنات' : 'ساحة الدار';
+      sendWebPush({
+        title: `📰 خبر جديد في ${majLabel}`,
+        body: `${DarState.displayName(authorName)}: ${title}`,
+        tab: 'news',
+        excludeMember: authorName,
+        targetMembers: getEligiblePushTargetsForMajlis(majlis)
+      });
       return { ok: true };
     }
     const extra = DarState.loadExtraLocal();
@@ -1088,6 +1109,31 @@ window.DarAPI = (function () {
     if (isSupabase()) {
       const { error } = await sbClient.from('memories').update({ comments }).eq('id', memoryId);
       if (error) throw new Error(error.message);
+      try {
+        const targets = new Set();
+        const eligible = new Set(getEligiblePushTargetsForMajlis(mem.majlis || 'all'));
+        if (mem.authorName && mem.authorName !== user) targets.add(mem.authorName);
+        if (entry.replyTo && entry.replyTo.author && entry.replyTo.author !== user) targets.add(entry.replyTo.author);
+        const allMembers = (DarState.state.data && DarState.state.data.members) || [];
+        allMembers.forEach(m => {
+          if (!m || !m.name || m.name === user) return;
+          const dn = DarState.displayName(m.name);
+          if ((entry.text.includes('@' + m.name) || (dn && entry.text.includes('@' + dn))) && (!eligible.size || eligible.has(m.name))) {
+            targets.add(m.name);
+          }
+        });
+        const filteredTargets = Array.from(targets).filter(n => !eligible.size || eligible.has(n));
+        if (filteredTargets.length) {
+          const isReply = Boolean(entry.replyTo && entry.replyTo.author);
+          sendWebPush({
+            title: isReply ? `↩️ رد جديد من ${DarState.displayName(user)}` : `💬 تعليق جديد من ${DarState.displayName(user)}`,
+            body: entry.text ? entry.text.slice(0, 90) : (entry.audioUrl ? '🎙️ رسالة صوتية جديدة' : `على «${mem.title}»`),
+            tab: 'news',
+            excludeMember: user,
+            targetMembers: filteredTargets
+          });
+        }
+      } catch (e) {}
       return;
     }
     const extra = DarState.loadExtraLocal();
@@ -1240,6 +1286,45 @@ window.DarAPI = (function () {
     } catch (e) {
       return { ok: false };
     }
+  }
+
+  function getEligiblePushTargetsForMajlis(majlis = 'all') {
+    const clean = String(majlis || 'all');
+    if (clean !== 'male' && clean !== 'female') return [];
+    const members = (DarState.state.data && DarState.state.data.members) || [];
+    const targets = [];
+    members.forEach(m => {
+      if (!m || !m.name) return;
+      const scope = DarState.getMemberMajlisScope ? DarState.getMemberMajlisScope(m.name) : '';
+      const prof = DarState.getMemberProfile ? DarState.getMemberProfile(m.name) : {};
+      if (scope === 'both' || prof.gender === clean || DarState.isPrimaryAdmin(m) || DarState.isMomAccount(m)) {
+        targets.push(m.name);
+      }
+    });
+    return targets;
+  }
+
+  function sendWebPush({ title, body, tab = 'home', excludeMember = '', targetMembers = [] } = {}) {
+    try {
+      const cfg = DarState.getSupabaseConfig ? DarState.getSupabaseConfig() : null;
+      if (!cfg || !cfg.url || !cfg.anonKey || !isSupabase()) return;
+      const endpoint = `${String(cfg.url).replace(/\/+$/, '')}/functions/v1/send-push`;
+      fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': cfg.anonKey,
+          'Authorization': `Bearer ${cfg.anonKey}`
+        },
+        body: JSON.stringify({
+          title: String(title || 'دار سَرَّة 🌿'),
+          body: String(body || 'لديك مستجد جديد في دار سَرَّة'),
+          tab: String(tab || 'home'),
+          excludeMember: String(excludeMember || ''),
+          targetMembers: Array.isArray(targetMembers) ? targetMembers : []
+        })
+      }).catch(() => {});
+    } catch (e) {}
   }
 
   // ================= v40/v41 Preview Mode & Multi-Celebrations Countdown (مناسبات الدار) =================
@@ -1891,6 +1976,9 @@ window.DarAPI = (function () {
     }
   }
 
+  const dailyEngagementCache = {};
+  let dailyEngagementTableState = 'unknown'; // 'unknown' | 'ready' | 'missing'
+
   async function recordDailyEngagement({ addVisit = 0, addSeconds = 0, activeTab = 'home' } = {}) {
     const user = DarState.state.currentUser;
     if (!user || !user.name) return;
@@ -1900,24 +1988,49 @@ window.DarAPI = (function () {
     let prev = { visits: 0, seconds: 0, lastSeen: '', tabs: {}, mode: ci.mode, platform: ci.platform, usedApp: ci.mode === 'app' };
 
     try {
+      const cached = dailyEngagementCache[dateKey] && dailyEngagementCache[dateKey][user.name];
+      if (cached) prev = Object.assign(prev, cached);
       const rawExisting = DarState.state.data.settings && DarState.state.data.settings[key];
       if (rawExisting) prev = Object.assign(prev, JSON.parse(rawExisting));
+
       if (isSupabase()) {
-        const { data } = await sbClient.from('app_settings').select('value').eq('key', key).maybeSingle();
-        if (data && data.value) {
-          const remote = JSON.parse(data.value);
-          prev.visits = Math.max(prev.visits, Number(remote.visits || 0));
-          prev.seconds = Math.max(prev.seconds, Number(remote.seconds || 0));
-          prev.tabs = Object.assign({}, remote.tabs || {}, prev.tabs || {});
-          prev.usedApp = Boolean(prev.usedApp || remote.usedApp || remote.mode === 'app');
+        if (dailyEngagementTableState !== 'missing') {
+          const { data, error } = await sbClient
+            .from('daily_engagement')
+            .select('visits, seconds, tabs, mode, platform, used_app, last_seen')
+            .eq('date_key', dateKey)
+            .eq('member_name', user.name)
+            .maybeSingle();
+          if (error && /42P01|does not exist|schema cache/i.test(String(error.message || ''))) {
+            dailyEngagementTableState = 'missing';
+          } else if (!error) {
+            dailyEngagementTableState = 'ready';
+            if (data) {
+              prev.visits = Math.max(prev.visits, Number(data.visits || 0));
+              prev.seconds = Math.max(prev.seconds, Number(data.seconds || 0));
+              prev.tabs = Object.assign({}, data.tabs || {}, prev.tabs || {});
+              prev.usedApp = Boolean(prev.usedApp || data.used_app || data.mode === 'app');
+            }
+          }
+        }
+        if (dailyEngagementTableState === 'missing') {
+          const { data } = await sbClient.from('app_settings').select('value').eq('key', key).maybeSingle();
+          if (data && data.value) {
+            const remote = JSON.parse(data.value);
+            prev.visits = Math.max(prev.visits, Number(remote.visits || 0));
+            prev.seconds = Math.max(prev.seconds, Number(remote.seconds || 0));
+            prev.tabs = Object.assign({}, remote.tabs || {}, prev.tabs || {});
+            prev.usedApp = Boolean(prev.usedApp || remote.usedApp || remote.mode === 'app');
+          }
         }
       }
     } catch (e) {}
 
+    const nowIso = new Date().toISOString();
     const next = {
       visits: Math.max(1, Number(prev.visits || 0) + Number(addVisit || 0)),
       seconds: Number(prev.seconds || 0) + Math.max(0, Math.round(Number(addSeconds || 0))),
-      lastSeen: new Date().toISOString(),
+      lastSeen: nowIso,
       tabs: Object.assign({}, prev.tabs || {}),
       mode: ci.mode,
       platform: ci.platform,
@@ -1927,37 +2040,121 @@ window.DarAPI = (function () {
       next.tabs[activeTab] = Number(next.tabs[activeTab] || 0) + Math.max(1, Math.round(Number(addSeconds || 0)));
     }
 
-    const serialized = JSON.stringify(next);
-    DarState.state.data.settings[key] = serialized;
+    dailyEngagementCache[dateKey] = dailyEngagementCache[dateKey] || {};
+    dailyEngagementCache[dateKey][user.name] = next;
+
     if (isSupabase()) {
+      if (dailyEngagementTableState !== 'missing') {
+        try {
+          const { error } = await sbClient.from('daily_engagement').upsert({
+            date_key: dateKey,
+            member_name: user.name,
+            visits: next.visits,
+            seconds: next.seconds,
+            tabs: next.tabs,
+            mode: next.mode,
+            platform: next.platform,
+            used_app: next.usedApp,
+            last_seen: nowIso,
+            updated_at: nowIso
+          }, { onConflict: 'date_key,member_name' });
+          if (error && /42P01|does not exist|schema cache/i.test(String(error.message || ''))) {
+            dailyEngagementTableState = 'missing';
+          } else if (!error) {
+            dailyEngagementTableState = 'ready';
+            return;
+          }
+        } catch (e) {}
+      }
+      // Graceful fallback until v54_full_setup.sql is executed
       try {
-        await sbClient.from('app_settings').upsert({ key, value: serialized, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+        const serialized = JSON.stringify(next);
+        DarState.state.data.settings[key] = serialized;
+        await sbClient.from('app_settings').upsert({ key, value: serialized, updated_at: nowIso }, { onConflict: 'key' });
       } catch (e) {}
+    } else {
+      DarState.state.data.settings[key] = JSON.stringify(next);
     }
   }
 
+  async function fetchDailyEngagement(dateKey = getSaudiDateKey(0)) {
+    if (!isSupabase()) return false;
+    try {
+      if (dailyEngagementTableState !== 'missing') {
+        const { data, error } = await sbClient
+          .from('daily_engagement')
+          .select('*')
+          .eq('date_key', dateKey);
+        if (error && /42P01|does not exist|schema cache/i.test(String(error.message || ''))) {
+          dailyEngagementTableState = 'missing';
+        } else if (!error && Array.isArray(data)) {
+          dailyEngagementTableState = 'ready';
+          const bucket = {};
+          data.forEach(r => {
+            if (!r || !r.member_name) return;
+            bucket[r.member_name] = {
+              visits: Number(r.visits || 0),
+              seconds: Number(r.seconds || 0),
+              lastSeen: r.last_seen || r.updated_at || '',
+              tabs: r.tabs || {},
+              mode: r.mode || 'web',
+              platform: r.platform || 'desktop',
+              usedApp: Boolean(r.used_app || r.mode === 'app')
+            };
+          });
+          dailyEngagementCache[dateKey] = bucket;
+          return true;
+        }
+      }
+      // Fallback: fetch only that single date's stat_* keys from app_settings
+      const prefix = `stat_${dateKey}_`;
+      const { data } = await sbClient.from('app_settings').select('key, value').like('key', `${prefix}%`);
+      if (Array.isArray(data)) {
+        const bucket = {};
+        data.forEach(r => {
+          if (!r || !r.key || !r.key.startsWith(prefix)) return;
+          const memberName = r.key.slice(prefix.length);
+          try {
+            const parsed = JSON.parse(r.value);
+            bucket[memberName] = parsed;
+            DarState.state.data.settings[r.key] = r.value;
+          } catch (e) {}
+        });
+        dailyEngagementCache[dateKey] = bucket;
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function getDailyEngagementReport(dateKey = getSaudiDateKey(0)) {
-    const settings = DarState.state.data.settings || {};
+    const merged = {};
+    const settings = (DarState.state.data && DarState.state.data.settings) || {};
     const prefix = `stat_${dateKey}_`;
-    const rows = [];
     Object.keys(settings).forEach(k => {
       if (!k.startsWith(prefix)) return;
       const memberName = k.slice(prefix.length);
-      try {
-        const parsed = JSON.parse(settings[k]);
-        const tabs = parsed.tabs || {};
-        const topTab = Object.entries(tabs).sort((a, b) => b[1] - a[1])[0]?.[0] || 'home';
-        rows.push({
-          memberName,
-          visits: Number(parsed.visits || 0),
-          seconds: Number(parsed.seconds || 0),
-          lastSeen: parsed.lastSeen || '',
-          topTab,
-          mode: parsed.mode || 'web',
-          platform: parsed.platform || 'desktop',
-          usedApp: Boolean(parsed.usedApp || parsed.mode === 'app')
-        });
-      } catch (e) {}
+      try { merged[memberName] = JSON.parse(settings[k]); } catch (e) {}
+    });
+    const cached = dailyEngagementCache[dateKey] || {};
+    Object.keys(cached).forEach(memberName => {
+      merged[memberName] = cached[memberName];
+    });
+    const rows = [];
+    Object.entries(merged).forEach(([memberName, parsed]) => {
+      if (!parsed || typeof parsed !== 'object') return;
+      const tabs = parsed.tabs || {};
+      const topTab = Object.entries(tabs).sort((a, b) => b[1] - a[1])[0]?.[0] || 'home';
+      rows.push({
+        memberName,
+        visits: Number(parsed.visits || 0),
+        seconds: Number(parsed.seconds || 0),
+        lastSeen: parsed.lastSeen || '',
+        topTab,
+        mode: parsed.mode || 'web',
+        platform: parsed.platform || 'desktop',
+        usedApp: Boolean(parsed.usedApp || parsed.mode === 'app')
+      });
     });
     return rows.sort((a, b) => (b.seconds - a.seconds) || (b.visits - a.visits));
   }
@@ -2538,6 +2735,7 @@ window.DarAPI = (function () {
     updateMemoryMeta,
     deleteMemory,
     savePushSubscription,
+    sendWebPush,
     setNewsV40Mode,
     saveCelebrationConfig,
     deleteCelebrationItem,
@@ -2563,6 +2761,7 @@ window.DarAPI = (function () {
     getMemberStreaks,
     saveMemberStreaks,
     recordDailyEngagement,
+    fetchDailyEngagement,
     getDailyEngagementReport,
     updateMember,
     resetMemberPin,
