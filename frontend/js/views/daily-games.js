@@ -348,10 +348,11 @@ window.DarDailyGames = (function () {
         </linearGradient>
       </defs>
       <rect width="360" height="360" fill="url(#g)"/>
-      <circle cx="290" cy="70" r="90" fill="${accent}" opacity="0.18"/>
-      <circle cx="65" cy="295" r="110" fill="${accent}" opacity="0.14"/>
+      <circle cx="290" cy="75" r="105" fill="${accent}" opacity="0.18"/>
+      <circle cx="65" cy="295" r="120" fill="${accent}" opacity="0.14"/>
+      <circle cx="110" cy="90" r="55" fill="#FFFFFF" opacity="0.06"/>
       <path d="M0,255 C90,215 190,295 360,235 L360,360 L0,360 Z" fill="${accent}" opacity="0.22"/>
-      <rect x="24" y="24" width="312" height="312" rx="28" fill="none" stroke="${accent}" stroke-width="3" opacity="0.45"/>
+      <path d="M0,120 C110,165 230,75 360,130 L360,0 L0,0 Z" fill="#FFFFFF" opacity="0.06"/>
       <text x="180" y="168" font-size="96" text-anchor="middle" dominant-baseline="middle">${emoji}</text>
       <text x="180" y="252" font-family="sans-serif" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle">${title}</text>
       <text x="180" y="288" font-family="sans-serif" font-size="16" font-weight="600" fill="${accent}" text-anchor="middle">${sub}</text>
