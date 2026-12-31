@@ -726,7 +726,11 @@ window.DarApp = (function () {
   async function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      swReg = await navigator.serviceWorker.register('./sw.js?v=20261224v49');
+      const swVer = (window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION) || '20261231v58';
+      swReg = await navigator.serviceWorker.register(`./sw.js?v=${encodeURIComponent(swVer)}`);
+      if (swReg && typeof swReg.update === 'function') {
+        swReg.update().catch(() => {});
+      }
       navigator.serviceWorker.addEventListener('message', ev => {
         if (ev.data && ev.data.type === 'DAR_NOTIF_CLICK' && ev.data.data) {
           navigateToActivity(ev.data.data);
@@ -825,19 +829,24 @@ window.DarApp = (function () {
   async function subscribeWebPush() {
     try {
       const vapidKey = (DarState.getSetting && DarState.getSetting('VAPID_PUBLIC_KEY', '')) || (window.DAR_CONFIG && window.DAR_CONFIG.VAPID_PUBLIC_KEY) || '';
-      if (!vapidKey || !('serviceWorker' in navigator) || !('PushManager' in window)) return { ok: false, reason: 'not_configured' };
-      if (!('Notification' in window) || Notification.permission !== 'granted') return { ok: false, reason: 'no_permission' };
-      const reg = swReg || await navigator.serviceWorker.ready;
-      if (!reg || !reg.pushManager) return { ok: false, reason: 'no_push_manager' };
+      if (!vapidKey || !('serviceWorker' in navigator) || !('PushManager' in window)) return { ok: false, error: 'not_configured' };
+      if (!('Notification' in window) || Notification.permission !== 'granted') return { ok: false, error: 'no_permission' };
+      const reg = await navigator.serviceWorker.ready;
+      swReg = reg;
+      if (!reg || !reg.pushManager) return { ok: false, error: 'no_push_manager' };
+      const expectedKey = urlBase64ToUint8Array(vapidKey.trim());
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidKey.trim())
+          applicationServerKey: expectedKey
         });
       }
       if (sub && window.DarAPI && DarAPI.savePushSubscription) {
-        await DarAPI.savePushSubscription(sub);
+        const saveRes = await DarAPI.savePushSubscription(sub);
+        if (saveRes && !saveRes.ok) {
+          return { ok: false, error: saveRes.error || 'db_save_failed' };
+        }
       }
       return { ok: true, sub };
     } catch (e) {
@@ -904,13 +913,16 @@ window.DarApp = (function () {
       });
       if (pushRes && pushRes.ok && Number(pushRes.sent || 0) > 0) {
         DarUI.playSound('correct');
-        DarUI.toast('✅ تم إرسال إشعار الخلفية الحقيقي من السيرفر إلى جهازك!');
+        DarUI.toast(`✅ وصل إشعار الخلفية الحقيقي من السيرفر (${pushRes.sent} جهاز)!`);
         return;
       }
+      const reason = (pushRes && pushRes.error) ? pushRes.error : `sent=${pushRes ? pushRes.sent : 0}`;
+      DarUI.toast(`⚠️ تنبيه السيرفر لم يُرسل (${reason})`);
+      return;
     }
-    sendBrowserNotification('🔔 إشعار تجريبي من دار سَرَّة', 'الإشعار المحلي يعمل ✓ (أكمل خطوات send-push في Supabase لإشعارات الخلفية)', { tab: 'home', key: `test_${Date.now()}` });
-    DarUI.playSound('correct');
-    DarUI.toast('تم إرسال إشعار محلي ✓ (بانتظار تفعيل send-push في Supabase)');
+    const subErr = (subRes && subRes.error) ? subRes.error : 'unknown';
+    sendBrowserNotification('🔔 إشعار محلي من دار سَرَّة', `تعذر حفظ اشتراك الخلفية: ${subErr}`, { tab: 'home', key: `test_${Date.now()}` });
+    DarUI.toast(`⚠️ تعذر تسجيل جهازك للخلفية: ${subErr}`);
   }
 
   let deferredInstallPrompt = null;

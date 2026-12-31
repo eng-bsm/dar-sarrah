@@ -1,5 +1,5 @@
 {
-  "version": "20261231v57",
-  "label": "v57",
-  "notes": "ربط إشعارات الخلفية بدالة swift-action في Supabase بنجاح"
+  "version": "20261231v58",
+  "label": "v58",
+  "notes": "ترقية Service Worker لإشعارات الخلفية وإصلاح حفظ اشتراك الجهاز في Supabase"
 }

@@ -53,8 +53,10 @@ CREATE TABLE IF NOT EXISTS public.push_subscriptions (
 CREATE INDEX IF NOT EXISTS idx_push_subs_member ON public.push_subscriptions(member_name);
 
 ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "dar_push_select" ON public.push_subscriptions;
 DROP POLICY IF EXISTS "dar_push_insert" ON public.push_subscriptions;
 DROP POLICY IF EXISTS "dar_push_update" ON public.push_subscriptions;
+CREATE POLICY "dar_push_select" ON public.push_subscriptions FOR SELECT USING (true);
 CREATE POLICY "dar_push_insert" ON public.push_subscriptions FOR INSERT WITH CHECK (true);
 CREATE POLICY "dar_push_update" ON public.push_subscriptions FOR UPDATE USING (true) WITH CHECK (true);
 -- القراءة والحذف محصورة بدالة send-push عبر Service Role فقط
