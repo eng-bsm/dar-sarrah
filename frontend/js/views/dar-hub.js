@@ -3819,33 +3819,43 @@ window.DarViews.DarHub = (function () {
     const cached = getCachedVoiceTranscript(cacheKey);
     const safeKey = DarState.esc(cacheKey);
     const safeUrl = encodeURIComponent(audioUrl);
+    const busy = Boolean(voiceTransPending[cacheKey]);
+    const canEdit = DarState.isAdmin() || DarState.isDeputyAdmin();
     if (cached) {
       return `
         <div class="voice-transcript-wrap">
           <div class="voice-transcript-box">
-            <div class="voice-transcript-head">📝 نص الصوت <span class="badge badge-navy" style="font-size:9.5px;padding:1px 6px;">BSM Ai</span></div>
+            <div class="voice-transcript-head">
+              <span>📝 نص الصوت</span>
+              <div style="display:flex;align-items:center;gap:5px;">
+                ${canEdit ? `
+                  <button type="button" class="btn btn-soft btn-xs" style="padding:2px 7px;font-size:10.5px;min-height:24px;" onclick="DarViews.DarHub.openEditVoiceTranscriptSheet('${safeKey}')">✏️ تعديل</button>
+                  <button type="button" class="btn btn-soft btn-xs" style="padding:2px 7px;font-size:10.5px;min-height:24px;" ${busy ? 'disabled' : ''} title="إعادة التفريغ بالذكاء الاصطناعي" onclick="DarViews.DarHub.transcribePostAudio('${safeKey}', '${safeUrl}', true)">${busy ? '⏳' : '🔄'}</button>
+                ` : ''}
+                <span class="badge badge-navy" style="font-size:9.5px;padding:1px 6px;">BSM Ai</span>
+              </div>
+            </div>
             <p class="voice-transcript-text">${DarState.esc(cached)}</p>
           </div>
         </div>
       `;
     }
-    const busy = Boolean(voiceTransPending[cacheKey]);
     return `
       <div class="voice-transcript-wrap">
-        <button type="button" class="voice-transcript-btn" ${busy ? 'disabled' : ''} onclick="DarViews.DarHub.transcribePostAudio('${safeKey}', '${safeUrl}')">
+        <button type="button" class="voice-transcript-btn" ${busy ? 'disabled' : ''} onclick="DarViews.DarHub.transcribePostAudio('${safeKey}', '${safeUrl}', false)">
           ${busy ? '⏳ جارٍ تفريغ الصوت بالذكاء الاصطناعي...' : '📝 اقرأ الصوت كنص (BSM Ai)'}
         </button>
       </div>
     `;
   }
 
-  async function transcribePostAudio(cacheKey, encodedUrl) {
+  async function transcribePostAudio(cacheKey, encodedUrl, forceRefresh = false) {
     if (!cacheKey || !encodedUrl || voiceTransPending[cacheKey]) return;
     const audioUrl = decodeURIComponent(encodedUrl);
     voiceTransPending[cacheKey] = true;
     render();
     try {
-      const res = await DarAPI.transcribeAudioWithAI(audioUrl, cacheKey);
+      const res = await DarAPI.transcribeAudioWithAI(audioUrl, cacheKey, { forceRefresh: Boolean(forceRefresh) });
       if (res && res.transcript) {
         DarUI.playSound('point');
         DarUI.toast(res.cached ? 'تم عرض نص الصوت ✓' : 'تم تفريغ الصوت وحفظه للعائلة ✓');
@@ -3858,6 +3868,43 @@ window.DarViews.DarHub = (function () {
     }
   }
 
+  function openEditVoiceTranscriptSheet(cacheKey) {
+    if (!DarState.isAdmin() && !DarState.isDeputyAdmin()) return;
+    const current = getCachedVoiceTranscript(cacheKey);
+    const safeKey = DarState.esc(cacheKey);
+    DarUI.openSheet({
+      title: '✏️ تعديل نص المقطع الصوتي',
+      subtitle: 'النص المعدّل يظهر فوراً لجميع أفراد العائلة تحت المقطع الصوتي',
+      html: `
+        <div class="stack-md">
+          <div class="field">
+            <label class="field-label">النص الصحيح للمقطع الصوتي</label>
+            <textarea id="editVoiceTranscriptInput" class="textarea" rows="4" placeholder="اكتب الكلام الصحيح هنا...">${DarState.esc(current)}</textarea>
+          </div>
+          <div class="grid-2" style="gap:8px;">
+            <button type="button" class="btn btn-primary" onclick="DarViews.DarHub.saveEditedVoiceTranscript('${safeKey}')">حفظ التعديل ✓</button>
+            <button type="button" class="btn btn-soft" onclick="DarUI.closeSheet()">إلغاء</button>
+          </div>
+        </div>
+      `
+    });
+  }
+
+  async function saveEditedVoiceTranscript(cacheKey) {
+    const inp = document.getElementById('editVoiceTranscriptInput');
+    if (!inp) return;
+    const val = String(inp.value || '').trim();
+    try {
+      await DarAPI.saveVoiceTranscript(cacheKey, val);
+      DarUI.closeSheet();
+      DarUI.playSound('correct');
+      DarUI.toast(val ? 'تم حفظ النص المعدّل للعائلة ✓' : 'تم حذف نص الصوت ✓');
+      render();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر حفظ التعديل');
+    }
+  }
+
   return {
     setSubTab,
     setMemoryFilter,
@@ -3865,6 +3912,8 @@ window.DarViews.DarHub = (function () {
     onChangeMemMajlis,
     render,
     transcribePostAudio,
+    openEditVoiceTranscriptSheet,
+    saveEditedVoiceTranscript,
     renderMemoryCardHtml,
     openNewMomRequestSheet,
     toggleMomVoiceRec,

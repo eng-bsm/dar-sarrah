@@ -57,14 +57,16 @@ async function callGemini({
   temperature = 0.6,
   maxOutputTokens = 1400,
   expectJson = false,
+  modelsOverride,
 }: {
   apiKey: string;
   parts: Array<Record<string, unknown>>;
   temperature?: number;
   maxOutputTokens?: number;
   expectJson?: boolean;
+  modelsOverride?: string[];
 }) {
-  const models = getModelChain();
+  const models = Array.isArray(modelsOverride) && modelsOverride.length ? modelsOverride : getModelChain();
   let lastError = "";
   const t0 = Date.now();
 
@@ -184,8 +186,10 @@ serve(async (req: Request) => {
       const b64 = uint8ToBase64(bytes);
       const mimeType = guessAudioMime(audioUrl, audioRes.headers.get("content-type"));
 
+      const contextHint = String(body.contextHint || "").trim();
       const r = await callGemini({
         apiKey,
+        modelsOverride: ["gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite"],
         parts: [
           {
             inline_data: {
@@ -195,22 +199,25 @@ serve(async (req: Request) => {
           },
           {
             text: [
-              "فرّغ هذا المقطع الصوتي العائلي (باللهجة السعودية / العربية) إلى نص عربي واضح وطبيعي وأمين تماماً لما قيل بدون أي إضافات من عندك.",
-              "القواعد:",
-              "- اكتب النص المسموع مباشرة بدون مقدمات مثل «يقول المتحدث» أو علامات markdown.",
-              "- إذا كان هناك جزء غير واضح تخطّاه بسلاسة بدون تخمين.",
-              "- حافظ على دفء الكلام وعبارات السلام والدعاء كما قيلت.",
-            ].join("\n"),
+              "أنت خبير دقيق جداً في تفريغ المقاطع الصوتية باللهجة السعودية (النجدية والجنوبية والحجازية) وكبار السن.",
+              "استمع للمقطع الصوتي بتركيز شديد جداً وفرّغه حرفياً إلى نص عربي واضح ومطابق تماماً لما قيل.",
+              contextHint ? `سياق المنشور: «${contextHint}»` : "",
+              "أسماء وتعبيرات مألوفة في هذه العائلة السعودية: دار سَرَّة، سَرَّة، عبدالرحمن، جود، بسام، يمسي عليكم، يصبح عليكم، يسلم عليكم، بالشتاء هذا، بالبرد، الله يحفظكم.",
+              "القواعد الصارمة:",
+              "- اكتب النص في سطر واحد متصل وطبيعي بدون تقسيمات سطر غريبة وبدون مقدمات أو markdown.",
+              "- انتبه جيداً لمخارج الحروف في اللهجة السعودية (مثل: «يمسي عليكم» لا «مسي»، و«بالشتاء هذا» لا «بالصحة هذا»).",
+              "- لا تؤلف كلمات غير مسموعة، وانقل الدعاء والسلام بدفء وأمانة كما قيل.",
+            ].filter(Boolean).join("\n"),
           },
         ],
-        temperature: 0.2,
+        temperature: 0.1,
         maxOutputTokens: 700,
       });
 
       if (!r.ok) return jsonResponse({ ok: false, error: r.error || "تعذر تفريغ الصوت" });
       return jsonResponse({
         ok: true,
-        transcript: r.text.replace(/\*\*/g, "").trim(),
+        transcript: r.text.replace(/\*\*/g, "").replace(/\s*\n+\s*/g, " ").trim(),
         model: r.model,
         latencyMs: r.latencyMs,
       });

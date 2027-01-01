@@ -2750,14 +2750,16 @@ window.DarAPI = (function () {
     return res;
   }
 
-  async function transcribeAudioWithAI(audioUrl, cacheKey = '') {
+  async function transcribeAudioWithAI(audioUrl, cacheKey = '', opts = {}) {
     const cleanUrl = String(audioUrl || '').trim();
     if (!cleanUrl) throw new Error('لا يوجد مقطع صوتي لتفريغه');
+    const forceRefresh = Boolean(opts && opts.forceRefresh);
+    const contextHint = String((opts && opts.contextHint) || '').trim();
     const settingKey = cacheKey ? `voice_tr_${String(cacheKey).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48)}` : '';
-    if (settingKey && DarState.state.data && DarState.state.data.settings && DarState.state.data.settings[settingKey]) {
+    if (!forceRefresh && settingKey && DarState.state.data && DarState.state.data.settings && DarState.state.data.settings[settingKey]) {
       return { ok: true, transcript: String(DarState.state.data.settings[settingKey]), cached: true };
     }
-    const res = await callBsmAiEdge({ mode: 'transcribeAudio', audioUrl: cleanUrl }, 28000);
+    const res = await callBsmAiEdge({ mode: 'transcribeAudio', audioUrl: cleanUrl, contextHint }, 30000);
     if (!res) {
       throw new Error('تعذر الاتصال بمحرك الذكاء الاصطناعي في Supabase — تأكد من نشر الدالة وضبط GEMINI_API_KEY');
     }
@@ -2770,7 +2772,18 @@ window.DarAPI = (function () {
         await saveSettings({ [settingKey]: cleanTranscript });
       } catch (e) {}
     }
-    return { ok: true, transcript: cleanTranscript, model: res.model || 'gemini-3.5-flash-lite', cached: false };
+    return { ok: true, transcript: cleanTranscript, model: res.model || 'gemini-helium', cached: false };
+  }
+
+  async function saveVoiceTranscript(cacheKey, transcriptText) {
+    if (!DarState.isAdmin() && !DarState.isDeputyAdmin()) {
+      throw new Error('تعديل نص الصوت مخصص للأدمن أو المشرف فقط');
+    }
+    const settingKey = cacheKey ? `voice_tr_${String(cacheKey).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48)}` : '';
+    if (!settingKey) throw new Error('مفتاح المقطع الصوتي غير صالح');
+    const clean = String(transcriptText || '').trim();
+    await saveSettings({ [settingKey]: clean });
+    return { ok: true, transcript: clean };
   }
 
   async function generateConnectionsWithAI(topic = '', count = 3) {
@@ -3038,6 +3051,7 @@ window.DarAPI = (function () {
     askBsmAi,
     pingBsmAiEdge,
     transcribeAudioWithAI,
+    saveVoiceTranscript,
     generateConnectionsWithAI
   };
 })();
