@@ -637,7 +637,6 @@ window.DarViews.BsmAi = (function () {
           <button class="template-pill" onclick="DarViews.BsmAi.clearChat()">محادثة جديدة ↺</button>
         </div>
 
-        <div class="ai-privacy-note">🔒 محادثاتك بدون اسمك — تُراجع الاستفسارات بشكل مجهول لتحسين دقة المساعد</div>
         <div id="bsmChatStream" class="chat-stream"></div>
 
         <form onsubmit="DarViews.BsmAi.send(event)" style="display:flex;gap:8px;align-items:center;padding-top:8px;border-top:1px solid var(--border-subtle);">
