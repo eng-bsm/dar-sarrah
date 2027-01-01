@@ -2453,6 +2453,11 @@ window.DarViews.DarHub = (function () {
           </div>
         ` : ''}
 
+        ${(() => {
+          const postAudioUrl = m.audioUrl || (DarState.isAudioUrl(m.imageUrl) ? m.imageUrl : '');
+          return postAudioUrl ? renderVoiceTranscriptHtml(postAudioUrl, `mem_${m.id}`) : '';
+        })()}
+
         <div class="feed-card-body">
           <h3 class="feed-card-title">${DarState.esc(m.title)}</h3>
           ${m.body && m.body !== m.title ? `<p class="feed-card-text">${DarState.esc(m.body)}</p>` : ''}
@@ -3802,12 +3807,64 @@ window.DarViews.DarHub = (function () {
     }, 120);
   }
 
+  const voiceTransPending = {};
+
+  function getCachedVoiceTranscript(cacheKey) {
+    const cleanKey = `voice_tr_${String(cacheKey || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48)}`;
+    return (DarState.state.data && DarState.state.data.settings && DarState.state.data.settings[cleanKey]) || '';
+  }
+
+  function renderVoiceTranscriptHtml(audioUrl, cacheKey) {
+    if (!audioUrl || !cacheKey) return '';
+    const cached = getCachedVoiceTranscript(cacheKey);
+    const safeKey = DarState.esc(cacheKey);
+    const safeUrl = encodeURIComponent(audioUrl);
+    if (cached) {
+      return `
+        <div class="voice-transcript-wrap">
+          <div class="voice-transcript-box">
+            <div class="voice-transcript-head">📝 نص الصوت <span class="badge badge-navy" style="font-size:9.5px;padding:1px 6px;">BSM Ai</span></div>
+            <p class="voice-transcript-text">${DarState.esc(cached)}</p>
+          </div>
+        </div>
+      `;
+    }
+    const busy = Boolean(voiceTransPending[cacheKey]);
+    return `
+      <div class="voice-transcript-wrap">
+        <button type="button" class="voice-transcript-btn" ${busy ? 'disabled' : ''} onclick="DarViews.DarHub.transcribePostAudio('${safeKey}', '${safeUrl}')">
+          ${busy ? '⏳ جارٍ تفريغ الصوت بالذكاء الاصطناعي...' : '📝 اقرأ الصوت كنص (BSM Ai)'}
+        </button>
+      </div>
+    `;
+  }
+
+  async function transcribePostAudio(cacheKey, encodedUrl) {
+    if (!cacheKey || !encodedUrl || voiceTransPending[cacheKey]) return;
+    const audioUrl = decodeURIComponent(encodedUrl);
+    voiceTransPending[cacheKey] = true;
+    render();
+    try {
+      const res = await DarAPI.transcribeAudioWithAI(audioUrl, cacheKey);
+      if (res && res.transcript) {
+        DarUI.playSound('point');
+        DarUI.toast(res.cached ? 'تم عرض نص الصوت ✓' : 'تم تفريغ الصوت وحفظه للعائلة ✓');
+      }
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر تفريغ الصوت حالياً');
+    } finally {
+      delete voiceTransPending[cacheKey];
+      render();
+    }
+  }
+
   return {
     setSubTab,
     setMemoryFilter,
     setMajlisTab,
     onChangeMemMajlis,
     render,
+    transcribePostAudio,
     renderMemoryCardHtml,
     openNewMomRequestSheet,
     toggleMomVoiceRec,

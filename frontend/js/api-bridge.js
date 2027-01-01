@@ -2048,12 +2048,15 @@ window.DarAPI = (function () {
         `إجابات اللاعبين: ${JSON.stringify(payloadForAi)}`
       ].join('\n');
 
-      const res = await gasPostWithTimeout({
-        action: 'geminiAssist',
-        mode: 'smartChat',
-        memberName: DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام',
-        prompt
-      }, 15000);
+      let res = await callBsmAiEdge({ mode: 'gradeInsan', prompt }, 12000);
+      if (!res || !res.ok || !res.reply) {
+        res = await gasPostWithTimeout({
+          action: 'geminiAssist',
+          mode: 'smartChat',
+          memberName: DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام',
+          prompt
+        }, 15000);
+      }
 
       if (res && (res.ok || res.status === 'ok') && res.reply) {
         const cleaned = String(res.reply).replace(/```json/gi, '').replace(/```/g, '').trim();
@@ -2707,13 +2710,90 @@ window.DarAPI = (function () {
     }
   }
 
+  async function callBsmAiEdge(payload, timeoutMs = 18000) {
+    if (!isSupabase()) return null;
+    const cfg = window.DAR_CONFIG || {};
+    const slug = String(cfg.AI_FUNCTION_SLUG || 'bsm-ai').trim();
+    const url = `${cfg.SUPABASE_URL}/functions/v1/${slug}`;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: cfg.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${cfg.SUPABASE_ANON_KEY}`
+        },
+        body: JSON.stringify(payload || {}),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (e) {
+      if (timer) clearTimeout(timer);
+      return null;
+    }
+  }
+
+  async function pingBsmAiEdge() {
+    const res = await callBsmAiEdge({ mode: 'ping' }, 12000);
+    if (!res) {
+      return {
+        ok: false,
+        notDeployed: true,
+        error: 'الدالة السحابية bsm-ai غير منشورة بعد في Supabase Edge Functions'
+      };
+    }
+    return res;
+  }
+
+  async function transcribeAudioWithAI(audioUrl, cacheKey = '') {
+    const cleanUrl = String(audioUrl || '').trim();
+    if (!cleanUrl) throw new Error('لا يوجد مقطع صوتي لتفريغه');
+    const settingKey = cacheKey ? `voice_tr_${String(cacheKey).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48)}` : '';
+    if (settingKey && DarState.state.data && DarState.state.data.settings && DarState.state.data.settings[settingKey]) {
+      return { ok: true, transcript: String(DarState.state.data.settings[settingKey]), cached: true };
+    }
+    const res = await callBsmAiEdge({ mode: 'transcribeAudio', audioUrl: cleanUrl }, 28000);
+    if (!res) {
+      throw new Error('ميزة التفريغ الصوتي تحتاج نشر دالة bsm-ai وضبط GEMINI_API_KEY في Supabase أولاً');
+    }
+    if (!res.ok || !res.transcript) {
+      throw new Error(res.error || 'تعذر تفريغ المقطع الصوتي حالياً');
+    }
+    const cleanTranscript = String(res.transcript).trim();
+    if (settingKey && cleanTranscript) {
+      try {
+        await saveSettings({ [settingKey]: cleanTranscript });
+      } catch (e) {}
+    }
+    return { ok: true, transcript: cleanTranscript, model: res.model || 'gemini-3.5-flash-lite', cached: false };
+  }
+
+  async function generateConnectionsWithAI(topic = '', count = 3) {
+    if (!DarState.isAdmin()) throw new Error('توليد ألغاز روابط الدار مخصص للأدمن فقط');
+    const res = await callBsmAiEdge({
+      mode: 'generateConnections',
+      topic: String(topic || '').trim(),
+      count: Math.min(6, Math.max(1, Number(count || 3)))
+    }, 28000);
+    if (!res) {
+      throw new Error('يرجى نشر دالة bsm-ai وضبط GEMINI_API_KEY في Supabase Edge Functions أولاً');
+    }
+    if (!res.ok || !Array.isArray(res.puzzles) || !res.puzzles.length) {
+      throw new Error(res.error || 'تعذر توليد الألغاز حالياً');
+    }
+    return res;
+  }
+
   async function askBsmAi({ mode, prompt, topic, count, chatHistory, activeGameGuide }) {
     const user = DarState.state.currentUser;
+    const isChat = mode === 'memberChat' || mode === 'smartChat';
 
-    // 1. Live Gemini Proxy via GAS
+    // 1. Primary: Ultra-Fast Supabase Edge Function (bsm-ai -> Gemini 3.5 Flash-Lite)
     try {
-      const isChat = mode === 'memberChat' || mode === 'smartChat';
-
       if (mode === 'quizGen') {
         const reqCount = Math.min(20, Math.max(3, Number(count || 5)));
         const cleanTopic = String(topic || 'ثقافة عامة وأسئلة عائلية ممتعة').trim();
@@ -2726,7 +2806,22 @@ window.DarAPI = (function () {
           `{"questions":[{"q":"نص السؤال؟","options":["خيار 1","خيار 2","خيار 3","خيار 4"],"answerIndex":0}]}`
         ].join('\n');
 
-        const res = await gasPostWithTimeout({
+        let res = await callBsmAiEdge({ mode: 'quizGen', topic: cleanTopic, count: reqCount, prompt: quizPrompt }, 20000);
+        if (res && res.ok && res.quiz && Array.isArray(res.quiz.questions)) {
+          const validQs = res.quiz.questions
+            .filter(item => item && item.q && Array.isArray(item.options) && item.options.length >= 2)
+            .map(item => ({
+              q: String(item.q).trim(),
+              options: item.options.slice(0, 4).map(o => String(o).trim()),
+              answerIndex: Math.min(Math.max(0, Number(item.answerIndex || 0)), Math.min(4, item.options.length) - 1)
+            }));
+          if (validQs.length >= Math.min(3, reqCount)) {
+            return { ok: true, quiz: { questions: validQs.slice(0, reqCount) }, engine: res.model || 'gemini-edge' };
+          }
+        }
+
+        // Secondary fallback: Legacy GAS proxy
+        res = await gasPostWithTimeout({
           action: 'geminiAssist',
           mode: 'smartChat',
           memberName: user ? user.name : 'بسام',
@@ -2757,7 +2852,27 @@ window.DarAPI = (function () {
         const finalPrompt = isChat
           ? buildLiveSmartPrompt({ prompt, chatHistory, activeGameGuide })
           : prompt;
+        const membersList = (DarState.state.data && DarState.state.data.members || []).map(m => m.name);
 
+        // Try fast Supabase Edge Function first
+        const edgeRes = await callBsmAiEdge({
+          mode: gasMode,
+          prompt: finalPrompt,
+          topic,
+          count,
+          context: { members: membersList }
+        }, 16000);
+
+        if (edgeRes && edgeRes.ok) {
+          if (isChat && edgeRes.reply) {
+            const cleanReply = String(edgeRes.reply).replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+            if (cleanReply) return { ok: true, reply: cleanReply, engine: edgeRes.model || 'gemini-edge' };
+          } else if (!isChat) {
+            return edgeRes;
+          }
+        }
+
+        // Secondary fallback: Legacy GAS proxy
         const res = await gasPostWithTimeout({
           action: 'geminiAssist',
           mode: gasMode,
@@ -2778,7 +2893,7 @@ window.DarAPI = (function () {
       }
     } catch (e) {}
 
-    // 2. Deterministic Smart Local Fallback (only if Gemini proxy is unreachable/timed out)
+    // 3. Deterministic Smart Local Fallback (only if both Edge Function & GAS are unreachable)
     return localBsmAiFallback(mode, prompt, topic, count);
   }
 
@@ -2919,6 +3034,9 @@ window.DarAPI = (function () {
     requestNameChange,
     adminReviewNameRequest,
     adminUpdateMemberProfile,
-    askBsmAi
+    askBsmAi,
+    pingBsmAiEdge,
+    transcribeAudioWithAI,
+    generateConnectionsWithAI
   };
 })();

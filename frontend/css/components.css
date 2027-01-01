@@ -6607,3 +6607,56 @@ body.game-fs-locked .br-overlay {
   white-space: nowrap;
 }
 
+/* ================= Voice Audio AI Transcript Strip (v67) ================= */
+.voice-transcript-wrap {
+  padding: 8px 14px 2px;
+}
+
+.voice-transcript-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1px dashed rgba(0, 102, 204, 0.38);
+  background: rgba(239, 246, 255, 0.72);
+  color: var(--se-navy-900);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.voice-transcript-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.voice-transcript-box {
+  background: linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 100%);
+  border: 1px solid #BFDBFE;
+  border-radius: 14px;
+  padding: 9px 12px;
+}
+
+.voice-transcript-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--se-navy-900);
+  margin-bottom: 4px;
+}
+
+.voice-transcript-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--se-ink-800, #1E293B);
+  white-space: pre-line;
+}
+
+

@@ -3,8 +3,8 @@
  * لتفعيل Supabase في دقيقتين: ضع SUPABASE_URL و SUPABASE_ANON_KEY أدناه (أو من لوحة الأدمن).
  */
 window.DAR_CONFIG = {
-  APP_VERSION: '20261231v66',
-  APP_VERSION_LABEL: 'v66',
+  APP_VERSION: '20261231v67',
+  APP_VERSION_LABEL: 'v67',
   APP_URL: 'https://eng-bsm.github.io/dar-sarrah/',
   DEFAULT_LOGO: '',
   CORE_MEMBERS: ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'],
@@ -12,9 +12,10 @@ window.DAR_CONFIG = {
   // 1) Supabase (Primary Realtime Engine)
   SUPABASE_URL: 'https://ttrqnhtwciumkzfpcvan.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable__beCXatvX-z-yxWe9A8iEg_X88IHJhS',
-  // Web Push VAPID Public Key & Edge Function slug
+  // Web Push VAPID Public Key & Edge Function slugs
   VAPID_PUBLIC_KEY: 'BHd1QrxdlobgJYJ0vdR7GTIvhLHeGWmBSXYk6ZpKMNcABINDtPCVQ5BzvTlpBptLooTJYDrwjSi99-RpYthxr_8',
   PUSH_FUNCTION_SLUG: 'swift-action',
+  AI_FUNCTION_SLUG: 'bsm-ai',
 
   // 2) Existing Google Apps Script Fallback (keeps live 2026 Sheet working right now)
   GAS_API_URL: 'https://script.google.com/macros/s/AKfycby7QBRznFzT4G6MLcHkOyGgXZu06MorTT22NaFHEzuI_ZX6wFAFDVKe_ZQ--_EeNzS0/exec',

@@ -1078,8 +1078,103 @@ window.DarDailyGames = (function () {
     }
   ];
 
+  function getCustomConnectionsBank() {
+    try {
+      const raw = DarState.state.data && DarState.state.data.settings && DarState.state.data.settings.custom_connections_bank;
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.filter(p => p && p.id && Array.isArray(p.groups) && p.groups.length === 4) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
   function getTodayConnections() {
-    return CONNECTIONS_BANK[Math.abs(dayIndex()) % CONNECTIONS_BANK.length];
+    const pool = CONNECTIONS_BANK.concat(getCustomConnectionsBank());
+    return pool[Math.abs(dayIndex()) % pool.length];
+  }
+
+  function openConnectionsAiStudio() {
+    if (!DarState.isAdmin()) { DarUI.toast('هذه الميزة للأدمن فقط'); return; }
+    const saved = getCustomConnectionsBank();
+    const html = `
+      <div class="stack-md">
+        <div class="card card-compact" style="background:#EFF6FF;border-color:#BFDBFE;font-size:12.5px;line-height:1.65;">
+          🤖 <strong>مولّد ألغاز «روابط الدار» بـ Gemini 3.5 Flash-Lite</strong><br/>
+          لديك حالياً <strong>${CONNECTIONS_BANK.length}</strong> ألغاز أساسية + <strong>${saved.length}</strong> ألغاز مولّدة بالذكاء الاصطناعي (المجموع: <strong>${CONNECTIONS_BANK.length + saved.length}</strong> يوم بدون تكرار!).
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="aiConnTopic">الموضوع أو الطابع المطلوب (اختياري)</label>
+          <input id="aiConnTopic" class="input" type="text" placeholder="مثلاً: القهوة السعودية، مدن المملكة، رمضان، أمثال شعبية، العائلة..." />
+        </div>
+
+        <div class="grid-2" style="gap:8px;">
+          <button type="button" id="aiConnGen3Btn" class="btn btn-primary btn-sm" onclick="DarDailyGames.generateConnectionsBatch(3)">
+            ✨ توليد 3 ألغاز جديدة
+          </button>
+          <button type="button" id="aiConnGen5Btn" class="btn btn-gold btn-sm" onclick="DarDailyGames.generateConnectionsBatch(5)">
+            🔥 توليد 5 ألغاز جديدة
+          </button>
+        </div>
+
+        <div id="aiConnStatusMsg" class="text-xs text-muted" style="text-align:center;"></div>
+
+        ${saved.length ? `
+          <div class="stack-sm">
+            <div class="text-xs font-bold" style="color:var(--se-navy-900);">الألغاز المولّدة المحفوظة (${saved.length}):</div>
+            ${saved.slice().reverse().map(p => `
+              <div class="card card-compact stack-sm" style="background:var(--bg-subtle);padding:10px 12px;">
+                <div class="row-between">
+                  <strong class="text-xs" style="color:var(--se-navy-900);">${p.groups.map(g => DarState.esc(g.title)).join(' • ')}</strong>
+                  <button type="button" class="btn btn-soft btn-xs" onclick="DarDailyGames.deleteCustomConnection('${DarState.esc(p.id)}')">🗑️</button>
+                </div>
+                <div class="text-xs text-muted">${p.groups.flatMap(g => g.words).map(w => DarState.esc(w)).join('، ')}</div>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<p class="text-xs text-muted" style="text-align:center;margin:0;">لم تُولّد ألغاز إضافية بعد — اضغط الزر أعلاه لتوليد أول دفعة!</p>`}
+      </div>
+    `;
+    DarUI.openSheet({
+      title: '✨ مولّد ألغاز «روابط الدار» (BSM Ai)',
+      subtitle: 'توليد ألغاز عربية متجددة تلقائياً عبر Gemini 3.5 Flash-Lite',
+      html
+    });
+  }
+
+  async function generateConnectionsBatch(count = 3) {
+    if (!DarState.isAdmin()) return;
+    const topicEl = document.getElementById('aiConnTopic');
+    const topic = topicEl ? topicEl.value.trim() : '';
+    const b3 = document.getElementById('aiConnGen3Btn');
+    const b5 = document.getElementById('aiConnGen5Btn');
+    const msg = document.getElementById('aiConnStatusMsg');
+    if (b3) b3.disabled = true;
+    if (b5) b5.disabled = true;
+    if (msg) msg.textContent = '⏳ جارٍ تأليف ألغاز جديدة بـ Gemini 3.5 Flash-Lite...';
+    try {
+      const res = await DarAPI.generateConnectionsWithAI(topic, count);
+      const current = getCustomConnectionsBank();
+      const next = current.concat(res.puzzles || []).slice(-60);
+      await DarAPI.saveSettings({ custom_connections_bank: JSON.stringify(next) });
+      DarUI.playSound('correct');
+      DarUI.toast(`✨ تم توليد وحفظ ${res.puzzles.length} ألغاز جديدة في روابط الدار!`);
+      openConnectionsAiStudio();
+    } catch (e) {
+      if (msg) msg.textContent = '⚠️ ' + (e.message || 'تعذر التوليد');
+      DarUI.toast(e.message || 'تعذر توليد الألغاز');
+      if (b3) b3.disabled = false;
+      if (b5) b5.disabled = false;
+    }
+  }
+
+  async function deleteCustomConnection(id) {
+    if (!DarState.isAdmin() || !id) return;
+    const next = getCustomConnectionsBank().filter(p => p.id !== id);
+    await DarAPI.saveSettings({ custom_connections_bank: JSON.stringify(next) });
+    DarUI.toast('تم حذف اللغز ✓');
+    openConnectionsAiStudio();
   }
 
   function loadConnectionsState() {
@@ -1129,12 +1224,15 @@ window.DarDailyGames = (function () {
 
     return `
       <div class="card stack-md">
-        <div class="row-between">
+        <div class="row-between" style="flex-wrap:wrap;gap:6px;">
           <div>
             <h3 style="margin:0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);">🔗 روابط الدار اليومية</h3>
             <p class="text-xs text-muted" style="margin:2px 0 0;">اختر 4 كلمات مترابطة ثم اضغط «تأكيد» (بدون كتابة!)</p>
           </div>
-          <span class="badge badge-gold" style="white-space:nowrap;flex-shrink:0;">${getTodayKey()}</span>
+          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            ${isAdmin ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarDailyGames.openConnectionsAiStudio()">✨ توليد AI</button>` : ''}
+            <span class="badge badge-gold" style="white-space:nowrap;">${getTodayKey()}</span>
+          </div>
         </div>
 
         <div class="row-between" style="background:var(--bg-subtle);padding:8px 12px;border-radius:12px;">
@@ -2358,6 +2456,9 @@ window.DarDailyGames = (function () {
     editAlbumPhotoTitle,
     deleteAlbumPhoto,
     renderConnections,
+    openConnectionsAiStudio,
+    generateConnectionsBatch,
+    deleteCustomConnection,
     toggleConnWord,
     clearConnSelection,
     shuffleConn,

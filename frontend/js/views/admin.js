@@ -403,8 +403,16 @@ window.DarViews.Admin = (function () {
           💍 إدارة المناسبات
         </button>
       </div>
-      <button class="btn btn-primary btn-sm btn-block" style="margin-top:8px;" onclick="DarWeeklyCrown.openAdminStudioSheet(0)">
-        🏆 معاينة ونشر بوستر أبطال الأسبوع
+      <div class="grid-2" style="gap:8px;margin-top:8px;">
+        <button class="btn btn-primary btn-sm" onclick="DarWeeklyCrown.openAdminStudioSheet(0)">
+          🏆 بوستر أبطال الأسبوع
+        </button>
+        <button class="btn btn-soft btn-sm" onclick="DarDailyGames.openConnectionsAiStudio()">
+          ✨ توليد روابط الدار (AI)
+        </button>
+      </div>
+      <button type="button" id="adminTestGeminiBtn" class="btn btn-soft btn-sm btn-block" style="margin-top:8px;border:1px solid #93C5FD;color:#1D4ED8;background:#EFF6FF;" onclick="DarViews.Admin.testBsmAiConnection()">
+        🤖 اختبار اتصال محرك Gemini (bsm-ai)
       </button>
     `;
 
@@ -1031,6 +1039,29 @@ window.DarViews.Admin = (function () {
     if (window.DarViews && DarViews.Games) DarViews.Games.render();
   }
 
+  async function testBsmAiConnection() {
+    const btn = document.getElementById('adminTestGeminiBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ فحص اتصال Gemini 3.5 Flash-Lite...'; }
+    try {
+      const res = await DarAPI.pingBsmAiEdge();
+      if (res && res.ok) {
+        DarUI.playSound('correct');
+        const msg = `✅ Gemini متصل بنجاح! (${res.model || 'gemini-3.5-flash-lite'} • ${res.latencyMs || 0}ms)`;
+        DarUI.toast(msg);
+        if (btn) btn.textContent = msg;
+      } else {
+        const errTxt = (res && res.error) ? res.error : 'تأكد من نشر دالة bsm-ai وضبط GEMINI_API_KEY في Supabase';
+        DarUI.toast('⚠️ ' + errTxt);
+        if (btn) btn.textContent = '⚠️ ' + errTxt;
+      }
+    } catch (e) {
+      DarUI.toast('تعذر الفحص: ' + (e.message || e));
+      if (btn) btn.textContent = '🤖 اختبار اتصال محرك Gemini (bsm-ai)';
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   return {
     render,
     uploadBsmAvatar,
@@ -1049,6 +1080,7 @@ window.DarViews.Admin = (function () {
     toggleEngShowAll,
     filterMembersList,
     shareEngagementWhatsapp,
-    toggleDailyGamesPublic
+    toggleDailyGamesPublic,
+    testBsmAiConnection
   };
 })();
