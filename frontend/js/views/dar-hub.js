@@ -2101,7 +2101,9 @@ window.DarViews.DarHub = (function () {
           });
           const reactorList = Array.from(allReactors);
           const reactorSummary = reactorList.length
-            ? (reactorList.length <= 3 ? reactorList.join('، ') : `${reactorList.slice(0, 3).join('، ')} و ${reactorList.length - 3} من العائلة`)
+            ? (DarState.isPrimaryAdmin()
+                ? (reactorList.length <= 3 ? reactorList.join('، ') : `${reactorList.slice(0, 3).join('، ')} و ${reactorList.length - 3} من العائلة`)
+                : `${reactorList.length} من العائلة`)
             : '';
 
           return `
@@ -2217,12 +2219,10 @@ window.DarViews.DarHub = (function () {
         emptySub: 'شارك العائلة بشارة أو إنجاز أو صورة ذكرى جميلة بضوابط راقية 🌿'
       } : {
         title: '🌿 ساحة الدار (العام)',
-        sub: 'بشارات المواليد والزواج والتخرج وأخبار العائلة الرسمية — تفاعلات فقط بدون تعليقات',
+        sub: 'بشارات المواليد والزواج والتخرج وأخبار العائلة للجميع — تفاعلات فقط بدون تعليقات',
         btn: 'نشر بشارة / خبر',
-        emptyTitle: 'لا توجد أخبار أو بشارات رسمية بعد',
-        emptySub: DarState.isStaff()
-          ? 'انشر أول بشارة أو خبر رسمي ليصل لجميع أفراد دار سَرَّة 🌿'
-          : 'تظهر هنا الأخبار الرسمية والبشارات التي تنشرها الإدارة لجميع العائلة 🌿'
+        emptyTitle: 'لا توجد أخبار أو بشارات بعد',
+        emptySub: 'شارك العائلة بشارة أو خبر جميل ليصل لجميع أفراد دار سَرَّة 🌿'
       },
       male: {
         title: '👨 مجلس الرجال (خاص)',
@@ -2366,7 +2366,10 @@ window.DarViews.DarHub = (function () {
               const key = 'b:' + lbl;
               const list = Array.isArray(reactions[key]) ? reactions[key] : [];
               const mine = list.includes(me);
-              const who = list.slice(0, 4).map(n => DarState.displayName(n)).join('، ') + (list.length > 4 ? ` و${list.length - 4} آخرين` : '');
+              const showWho = DarState.isPrimaryAdmin();
+              const who = showWho && list.length
+                ? (list.slice(0, 4).map(n => DarState.displayName(n)).join('، ') + (list.length > 4 ? ` و${list.length - 4} آخرين` : ''))
+                : '';
               return `
                 <button type="button" class="blessing-pick-btn ${mine ? 'active' : ''}" onclick="DarViews.DarHub.togglePresetBlessing('${m.id}', ${JSON.stringify(key).replace(/"/g, '&quot;')})">
                   <div style="text-align:right;min-width:0;">
@@ -2549,6 +2552,7 @@ window.DarViews.DarHub = (function () {
   }
 
   function buildReactionWhoBarHtml(m, emojis) {
+    if (!DarState.isPrimaryAdmin()) return '';
     const reactions = m.reactions || {};
     const byPerson = new Map();
     const activeEmojis = [];
@@ -2609,6 +2613,7 @@ window.DarViews.DarHub = (function () {
   }
 
   function openReactionsSheet(memoryId, filterEmoji = 'all') {
+    if (!DarState.isPrimaryAdmin()) return;
     const raw = (DarState.state.data.memories || []).find(x => String(x.id) === String(memoryId));
     if (!raw) return;
     const m = DarState.parseMemory(raw);
@@ -2727,7 +2732,7 @@ window.DarViews.DarHub = (function () {
                          <span>↩️</span>
                          <span>رد</span>
                        </button>
-                       ${likerNames.length ? `<span class="cmt-likers-line">أعجب به: ${DarState.esc(likerSummary)}</span>` : ''}
+                       ${DarState.isPrimaryAdmin() && likerNames.length ? `<span class="cmt-likers-line">أعجب به: ${DarState.esc(likerSummary)}</span>` : ''}
                      </div>
                    `;
                    if (c.audioUrl || c.isMom) {

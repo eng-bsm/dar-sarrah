@@ -450,17 +450,56 @@ window.DarDailyGames = (function () {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
+  function getCloudDoneShareInfo(gameId, title) {
+    const gameNameMap = {
+      puzzle: 'بازل اليوم',
+      connections: 'روابط الدار',
+      sprint: 'تحدي 60 ثانية',
+      memory: 'ذاكرة اليوم'
+    };
+    const gName = gameNameMap[gameId] || '';
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const today = todayKey();
+    const list = (DarState.state.data && DarState.state.data.gameScores) || [];
+    const mine = gName && me ? list.filter(s => {
+      if (!s || s.gameName !== gName || s.memberName !== me) return false;
+      const d = String(s.details || '');
+      if (d.includes(today)) return true;
+      const created = String(s.createdAt || '');
+      if (!created) return false;
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date(created)) === today;
+      } catch (e) {
+        return created.slice(0, 10) === today;
+      }
+    }).sort((a, b) => Number(b.score || 0) - Number(a.score || 0)) : [];
+    const score = mine.length ? DarState.num(mine[0].score) : 0;
+    return { gName, score, title };
+  }
+
+  function shareCloudDoneWhatsapp(gameId, title) {
+    const info = getCloudDoneShareInfo(gameId, title);
+    const scoreLine = info.score > 0 ? `النتيجة: ${info.score} نقطة 🏆` : 'أتممت تحدي اليوم بنجاح ✅';
+    const msg = `${info.title} — دار سَرَّة 🌿\n${scoreLine}\nتحدّني اليوم:\n${window.DAR_CONFIG.APP_URL}`;
+    DarUI.openWhatsappShare(msg);
+  }
+
   function renderCloudDoneIfLocked(gameId, title) {
     if (DarState.isAdmin()) return '';
     if (!(window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud(gameId))) return '';
+    const info = getCloudDoneShareInfo(gameId, title);
     return `
       <div class="card stack-md" style="text-align:center;">
         <div style="font-size:44px;">✅</div>
         <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--se-navy-900);">${DarState.esc(title)}</h3>
-        <div class="card card-compact" style="background:var(--success-100);border-color:#A7F3D0;">
+        ${info.score > 0 ? `<div><span class="badge badge-gold">🏆 نتيجتك اليوم: ${info.score} نقطة</span></div>` : ''}
+        <div class="card card-compact stack-sm" style="background:var(--success-100);border-color:#A7F3D0;">
           <p class="font-bold text-sm" style="margin:0;color:var(--success-700);">
             أتممت تحدي اليوم بالفعل وسُجّلت نقاطك وحُسب ستريكك — نراك غداً الساعة 12:00 ص! 🔥
           </p>
+          <button type="button" class="btn btn-whatsapp btn-sm btn-block" onclick="DarDailyGames.shareCloudDoneWhatsapp('${DarState.esc(gameId)}', '${DarState.esc(title)}')">
+            ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة
+          </button>
         </div>
       </div>
     `;
@@ -2472,6 +2511,7 @@ window.DarDailyGames = (function () {
     renderMemory,
     startMemoryClockIfNeeded,
     flipMemoryCard,
-    shareMemoryWhatsapp
+    shareMemoryWhatsapp,
+    shareCloudDoneWhatsapp
   };
 })();

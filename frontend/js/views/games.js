@@ -2109,16 +2109,54 @@ window.DarViews.Games = (function () {
     const wHash = (fnv1aHash(getTodayWord()) % 9973).toString(36);
     return `darWordle_${u}_${getTodayKey()}_${wHash}`;
   }
+  function wordleDailyFallbackKey() {
+    const u = DarState.state.currentUser ? DarState.state.currentUser.name : 'guest';
+    return `darWordle_day_${u}_${getTodayKey()}`;
+  }
   function loadWordleState() {
     const key = wordleStorageKey();
     try {
-      const raw = localStorage.getItem(key);
-      if (raw) return JSON.parse(raw);
+      const raw = localStorage.getItem(key) || localStorage.getItem(wordleDailyFallbackKey());
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.guesses)) return parsed;
+      }
     } catch (e) {}
     return { guesses: [], current: '', status: 'playing' };
   }
   function saveWordleState(ws) {
-    try { localStorage.setItem(wordleStorageKey(), JSON.stringify(ws)); } catch (e) {}
+    try {
+      const data = JSON.stringify(ws);
+      localStorage.setItem(wordleStorageKey(), data);
+      localStorage.setItem(wordleDailyFallbackKey(), data);
+    } catch (e) {}
+  }
+  function getTodayWordleCloudEntry() {
+    const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    if (!me) return null;
+    const today = getTodayKey();
+    const list = (DarState.state.data && DarState.state.data.gameScores) || [];
+    const mine = list
+      .filter(s => s && s.gameName === 'الكلمة اليومية' && s.memberName === me)
+      .filter(s => {
+        const meta = parseScoreMeta(s.details);
+        if (meta && meta.dateKey) return meta.dateKey === today;
+        const created = String(s.createdAt || '');
+        if (!created) return false;
+        try {
+          return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date(created)) === today;
+        } catch (e) {
+          return created.slice(0, 10) === today;
+        }
+      })
+      .sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+    if (!mine.length) return null;
+    const best = mine[0];
+    const meta = parseScoreMeta(best.details);
+    const score = DarState.num(best.score);
+    const triesMatch = String((meta && meta.cleanDetail) || best.details || '').match(/(\d+)\s*\/\s*6/);
+    const tries = triesMatch ? Number(triesMatch[1]) : (score > 0 ? Math.max(1, Math.min(6, 7 - Math.round(score / 100))) : 0);
+    return { score, tries, triesLabel: tries ? `${tries}/6` : '', detail: (meta && meta.cleanDetail) || '' };
   }
   function normAr(ch) { return ch.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي'); }
   function evalGuess(guess, target) {
@@ -2270,6 +2308,14 @@ window.DarViews.Games = (function () {
     ];
 
     const cloudDoneWordle = !isAdmin && ws.status === 'playing' && window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud('wordle');
+    const cloudEntry = cloudDoneWordle ? getTodayWordleCloudEntry() : null;
+    const revealedWordTiles = `
+      <div class="wordle-board" style="margin:4px auto;">
+        <div class="wordle-row">
+          ${target.split('').map(ch => `<div class="wordle-cell correct">${DarState.esc(ch)}</div>`).join('')}
+        </div>
+      </div>
+    `;
 
     return `
       <div class="card stack-md">
@@ -2287,20 +2333,35 @@ window.DarViews.Games = (function () {
         </div>
 
         ${cloudDoneWordle ? `
-          <div class="card card-compact" style="text-align:center;background:var(--success-100);border-color:#A7F3D0;">
-            <p class="font-bold text-sm" style="margin:0;color:var(--success-700);">
-              ✅ أتممت «تحدي الكلمة اليومي» اليوم بالفعل وسُجّلت نقاطك — نراك غداً الساعة 12:00 ص! 🔥
-            </p>
+          <div class="stack-sm" style="text-align:center;">
+            <div class="text-xs text-muted font-bold">كلمتك اليوم كانت:</div>
+            ${revealedWordTiles}
+            ${cloudEntry && cloudEntry.score > 0 ? `
+              <div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;">
+                <span class="badge badge-gold">🏆 ${cloudEntry.score} نقطة</span>
+                ${cloudEntry.triesLabel ? `<span class="badge badge-navy">المحاولات: ${cloudEntry.triesLabel}</span>` : ''}
+              </div>
+            ` : ''}
+            <div class="card card-compact stack-sm" style="text-align:center;background:var(--success-100);border-color:#A7F3D0;">
+              <p class="font-bold text-sm" style="margin:0;color:var(--success-700);">
+                ✅ أتممت «تحدي الكلمة اليومي» اليوم بالفعل وسُجّلت نقاطك — نراك غداً الساعة 12:00 ص! 🔥
+              </p>
+              <button type="button" class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Games.shareWordleWhatsapp()">
+                ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة (بدون حرق!)
+              </button>
+            </div>
           </div>
         ` : `
           <div class="wordle-board">${rowsHtml}</div>
 
           ${ws.status !== 'playing' ? `
-            <div class="card card-compact stack-sm" style="text-align:center;background:${ws.status === 'won' ? 'var(--success-100)' : 'var(--warning-100)'};">
-              <p class="font-extrabold" style="margin:0;">
-                ${ws.status === 'won' ? `كفو! كشفت كلمتك اليوم في ${ws.guesses.length} محاولات 🎉` : `حظ أوفر غداً! كلمتك اليوم كانت: «${target}»`}
+            <div class="card card-compact stack-sm" style="text-align:center;background:${ws.status === 'won' ? 'var(--success-100)' : 'var(--warning-100)'};border-color:${ws.status === 'won' ? '#A7F3D0' : '#FCD34D'};">
+              <p class="font-extrabold text-sm" style="margin:0;color:${ws.status === 'won' ? 'var(--success-700)' : '#92400E'};">
+                ${ws.status === 'won'
+                  ? `✅ كفو! كشفت كلمتك اليوم «${DarState.esc(target)}» في ${ws.guesses.length}/6 محاولات وسُجّلت نقاطك — نراك غداً الساعة 12:00 ص! 🔥`
+                  : `حظ أوفر غداً! كلمتك اليوم كانت: «${DarState.esc(target)}» — نراك غداً الساعة 12:00 ص!`}
               </p>
-              <button class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Games.shareWordleWhatsapp()">
+              <button type="button" class="btn btn-whatsapp btn-sm btn-block" onclick="DarViews.Games.shareWordleWhatsapp()">
                 ${DarIcons.get('whatsapp', 15)} شارك نتيجتك في قروب العائلة (بدون حرق!)
               </button>
             </div>
@@ -2359,10 +2420,21 @@ window.DarViews.Games = (function () {
   function shareWordleWhatsapp() {
     const target = getTodayWord();
     const ws = loadWordleState();
-    const grid = ws.guesses.map(g =>
-      evalGuess(g, target).map(x => x === 'correct' ? '🟩' : x === 'present' ? '🟨' : '⬜').join('')
-    ).join('\n');
-    const msg = `تحدي الكلمة اليومي — دار سَرَّة 🌿\nالنتيجة: ${ws.status === 'won' ? ws.guesses.length : 'X'}/6\n${grid}\nجرّب تتفوق عليّ (لكل عضو كلمته الخاصة!):\n${window.DAR_CONFIG.APP_URL}`;
+    if (ws.guesses && ws.guesses.length > 0 && ws.status !== 'playing') {
+      const grid = ws.guesses.map(g =>
+        evalGuess(g, target).map(x => x === 'correct' ? '🟩' : x === 'present' ? '🟨' : '⬜').join('')
+      ).join('\n');
+      const score = ws.status === 'won' ? (7 - ws.guesses.length) * 100 : 0;
+      const ptsLine = score > 0 ? ` • ${score} نقطة 🏆` : '';
+      const msg = `تحدي الكلمة اليومي — دار سَرَّة 🌿\nالنتيجة: ${ws.status === 'won' ? ws.guesses.length : 'X'}/6${ptsLine}\n${grid}\nجرّب تتفوق عليّ (لكل عضو كلمته الخاصة!):\n${window.DAR_CONFIG.APP_URL}`;
+      DarUI.openWhatsappShare(msg);
+      return;
+    }
+    const cloudEntry = getTodayWordleCloudEntry();
+    const resLine = cloudEntry && cloudEntry.triesLabel
+      ? `النتيجة: ${cloudEntry.triesLabel}${cloudEntry.score ? ` • ${cloudEntry.score} نقطة 🏆` : ''}`
+      : (cloudEntry && cloudEntry.score ? `النتيجة: ${cloudEntry.score} نقطة 🏆` : 'أتممت تحدي اليوم بنجاح ✅');
+    const msg = `تحدي الكلمة اليومي — دار سَرَّة 🌿\n${resLine}\n🟩🟩🟩🟩🟩\nجرّب تتفوق عليّ (لكل عضو كلمته الخاصة!):\n${window.DAR_CONFIG.APP_URL}`;
     DarUI.openWhatsappShare(msg);
   }
 

@@ -370,10 +370,7 @@ window.DarState = (function () {
 
   function canPostInMajlis(majlis, user = state.currentUser) {
     if (!user) return false;
-    if (majlis === 'all') {
-      if (isMomAccount(user)) return true;
-      return isNewsV40EnabledForUser(user) ? true : isStaff(user);
-    }
+    if (majlis === 'all') return true;
     if (majlis === 'male' || majlis === 'female') return canAccessMajlis(majlis, user);
     return false;
   }
