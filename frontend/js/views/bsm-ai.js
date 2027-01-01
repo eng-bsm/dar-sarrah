@@ -637,6 +637,7 @@ window.DarViews.BsmAi = (function () {
           <button class="template-pill" onclick="DarViews.BsmAi.clearChat()">محادثة جديدة ↺</button>
         </div>
 
+        <div class="ai-privacy-note">🔒 محادثاتك بدون اسمك — تُراجع الاستفسارات بشكل مجهول لتحسين دقة المساعد</div>
         <div id="bsmChatStream" class="chat-stream"></div>
 
         <form onsubmit="DarViews.BsmAi.send(event)" style="display:flex;gap:8px;align-items:center;padding-top:8px;border-top:1px solid var(--border-subtle);">
@@ -658,9 +659,21 @@ window.DarViews.BsmAi = (function () {
   function renderMessages() {
     const stream = document.getElementById('bsmChatStream');
     if (!stream) return;
-    stream.innerHTML = history.map(m => `
-      <div class="chat-bubble ${m.role === 'user' ? 'user' : 'ai'}${m.thinking ? ' thinking' : ''}">${DarState.esc(m.text)}</div>
-    `).join('');
+    stream.innerHTML = history.map(m => {
+      if (m.role === 'user') {
+        return `<div class="chat-bubble user">${DarState.esc(m.text)}</div>`;
+      }
+      const canFlag = Boolean(m.qaId && !m.thinking);
+      return `
+        <div class="ai-msg-wrap">
+          <div class="chat-bubble ai${m.thinking ? ' thinking' : ''}">${DarState.esc(m.text)}</div>
+          ${canFlag ? (m.flagged
+            ? `<div class="ai-flag-row"><span class="ai-flag-done">✅ تم إبلاغ بسام لتحسين الرد (مجهول الهوية)</span></div>`
+            : `<div class="ai-flag-row"><button type="button" class="ai-flag-btn" onclick="DarViews.BsmAi.flagReply('${DarState.esc(m.qaId)}')">👎 فيه خطأ؟ بلّغ بسام</button></div>`
+          ) : ''}
+        </div>
+      `;
+    }).join('');
 
     const bubbles = stream.querySelectorAll('.chat-bubble');
     const lastBubble = bubbles[bubbles.length - 1];
@@ -677,6 +690,29 @@ window.DarViews.BsmAi = (function () {
     send();
   }
 
+  async function flagReply(qaId) {
+    if (!qaId) return;
+    const item = history.find(m => m.qaId === qaId);
+    if (!item || item.flagged) return;
+    item.flagged = true;
+    renderMessages();
+    DarUI.playSound('point');
+    DarUI.toast('شكراً لك! تم إرسال بلاغ مجهول لبسام لتحسين BSM Ai ✓');
+    try {
+      if (DarAPI.logBsmAiQa) {
+        await DarAPI.logBsmAiQa({
+          id: item.qaId,
+          q: item.q || '',
+          a: item.text || '',
+          engine: item.engine || 'unknown',
+          status: item.status || 'ok',
+          latencyMs: item.latencyMs || 0,
+          flagged: true
+        });
+      }
+    } catch (e) {}
+  }
+
   async function send(e) {
     if (e) e.preventDefault();
     const inp = document.getElementById('bsmChatInput');
@@ -685,6 +721,8 @@ window.DarViews.BsmAi = (function () {
     if (!text) return;
 
     const priorHistory = history.filter(m => !m.thinking).slice(-8);
+    const t0 = Date.now();
+    const qaId = `aiqa_${t0}_${Math.random().toString(36).slice(2, 6)}`;
 
     inp.value = '';
     history.push({ role: 'user', text });
@@ -707,22 +745,50 @@ window.DarViews.BsmAi = (function () {
       if (isLiveGemini) {
         // Also update local follow-up context quietly for offline resilience
         try { answerFromLiveSupabase(text); } catch (err) {}
-        history[history.length - 1] = { role: 'ai', text: res.reply };
+        const latencyMs = Number(res.latencyMs || (Date.now() - t0));
+        const engineLabel = String(res.model || res.engine || 'gemini-3.5-flash-lite');
+        history[history.length - 1] = {
+          role: 'ai',
+          text: res.reply,
+          qaId,
+          q: text,
+          engine: engineLabel,
+          status: 'ok',
+          latencyMs,
+          flagged: false
+        };
         if (btn) btn.disabled = false;
         renderMessages();
+        if (DarAPI.logBsmAiQa) {
+          DarAPI.logBsmAiQa({ id: qaId, q: text, a: res.reply, engine: engineLabel, status: 'ok', latencyMs, flagged: false }).catch(() => {});
+        }
         return;
       }
     } catch (err) {}
 
     // 2. Fallback only if Gemini is temporarily unreachable/offline: Local Live-Supabase Analytical Brain
     const liveReply = answerFromLiveSupabase(text);
+    const latencyMs = Date.now() - t0;
+    const isFallbackOk = Boolean(liveReply);
+    const finalReply = liveReply || `أهلاً يا ${DarState.state.currentUser ? DarState.state.currentUser.name : 'غالي'} 🌿\nتعذّر الوصول لمحرك الذكاء الاصطناعي حالياً، جرّب إعادة الإرسال بعد لحظات أو اسألني عن أي قطة أو عضو أو طلب وسأجيبك فوراً!`;
+    const status = isFallbackOk ? 'fallback' : 'error';
+    const engineLabel = isFallbackOk ? 'local-live' : 'offline-error';
     history[history.length - 1] = {
       role: 'ai',
-      text: liveReply || `أهلاً يا ${DarState.state.currentUser ? DarState.state.currentUser.name : 'غالي'} 🌿\nتعذّر الوصول لمحرك الذكاء الاصطناعي حالياً، جرّب إعادة الإرسال بعد لحظات أو اسألني عن أي قطة أو عضو أو طلب وسأجيبك فوراً!`
+      text: finalReply,
+      qaId,
+      q: text,
+      engine: engineLabel,
+      status,
+      latencyMs,
+      flagged: false
     };
     if (btn) btn.disabled = false;
     renderMessages();
+    if (DarAPI.logBsmAiQa) {
+      DarAPI.logBsmAiQa({ id: qaId, q: text, a: finalReply, engine: engineLabel, status, latencyMs, flagged: false }).catch(() => {});
+    }
   }
 
-  return { syncFabBranding, open, clearChat, quickAsk, send, answerFromLiveSupabase };
+  return { syncFabBranding, open, clearChat, quickAsk, send, flagReply, answerFromLiveSupabase };
 })();

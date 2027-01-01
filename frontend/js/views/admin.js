@@ -414,6 +414,9 @@ window.DarViews.Admin = (function () {
       <button type="button" id="adminTestGeminiBtn" class="btn btn-soft btn-sm btn-block" style="margin-top:8px;border:1px solid #93C5FD;color:#1D4ED8;background:#EFF6FF;white-space:normal;line-height:1.45;height:auto;padding:10px 12px;" onclick="DarViews.Admin.testBsmAiConnection()">
         🤖 اختبار اتصال محرك Gemini (BSM Ai)
       </button>
+      <button type="button" class="btn btn-soft btn-sm btn-block" style="margin-top:6px;border:1px solid #DDD6FE;color:#5B21B6;background:#F5F3FF;white-space:normal;line-height:1.45;height:auto;padding:10px 12px;" onclick="DarViews.Admin.openBsmAiQaSheet('all')">
+        📋 سجل جودة BSM Ai والبلاغات (مجهول 🔒)
+      </button>
     `;
 
     const identityBodyHtml = `
@@ -1062,6 +1065,147 @@ window.DarViews.Admin = (function () {
     }
   }
 
+  let cachedQaLogs = [];
+  let qaActiveFilter = 'all';
+
+  function renderBsmAiQaSheetBody() {
+    const all = cachedQaLogs || [];
+    const flaggedCount = all.filter(x => x.flagged).length;
+    const issueCount = all.filter(x => x.flagged || x.status === 'error' || x.status === 'fallback').length;
+    const okGemini = all.filter(x => x.status === 'ok' && Number(x.latencyMs) > 0);
+    const avgMs = okGemini.length ? Math.round(okGemini.reduce((s, x) => s + Number(x.latencyMs || 0), 0) / okGemini.length) : 0;
+
+    const filtered = qaActiveFilter === 'issues'
+      ? all.filter(x => x.flagged || x.status === 'error' || x.status === 'fallback')
+      : qaActiveFilter === 'ok'
+        ? all.filter(x => !x.flagged && x.status === 'ok')
+        : all;
+
+    return `
+      <div class="stack-md">
+        <div class="ai-privacy-note" style="margin-bottom:0;">
+          🔒 <strong>سجل مجهول الهوية 100%</strong> — لا تُحفظ أسماء الأعضاء؛ يعرض فقط الاستفسارات والأعطال وبلاغات 👎 لتحسين BSM Ai.
+        </div>
+
+        <div class="grid-2" style="gap:8px;">
+          <div class="card card-compact" style="text-align:center;background:#F8FAFC;">
+            <div class="text-xs text-muted">إجمالي الاستفسارات</div>
+            <div style="font-size:20px;font-weight:800;color:var(--se-navy-900);margin-top:2px;">${all.length}</div>
+          </div>
+          <div class="card card-compact" style="text-align:center;background:${flaggedCount ? '#FEF2F2' : '#F8FAFC'};border-color:${flaggedCount ? '#FCA5A5' : 'var(--border-subtle)'};">
+            <div class="text-xs text-muted">🚨 بلاغات الأعضاء (👎)</div>
+            <div style="font-size:20px;font-weight:800;color:${flaggedCount ? '#B91C1C' : 'var(--se-navy-900)'};margin-top:2px;">${flaggedCount}</div>
+          </div>
+          <div class="card card-compact" style="text-align:center;background:${issueCount - flaggedCount > 0 ? '#FFFBEB' : '#F8FAFC'};">
+            <div class="text-xs text-muted">⚠️ أعطال / تحويل للمحلي</div>
+            <div style="font-size:18px;font-weight:800;color:#B45309;margin-top:2px;">${all.filter(x => x.status !== 'ok').length}</div>
+          </div>
+          <div class="card card-compact" style="text-align:center;background:#ECFDF5;border-color:#A7F3D0;">
+            <div class="text-xs text-muted">⚡ متوسط سرعة Gemini</div>
+            <div style="font-size:18px;font-weight:800;color:#047857;margin-top:2px;">${avgMs ? `${avgMs}ms` : '—'}</div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn ${qaActiveFilter === 'all' ? 'btn-primary' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setBsmAiQaFilter('all')">الكل (${all.length})</button>
+            <button type="button" class="btn ${qaActiveFilter === 'issues' ? 'btn-danger-soft' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setBsmAiQaFilter('issues')">🚨 بلاغات وأعطال (${issueCount})</button>
+            <button type="button" class="btn ${qaActiveFilter === 'ok' ? 'btn-success' : 'btn-soft'} btn-xs" onclick="DarViews.Admin.setBsmAiQaFilter('ok')">✅ ناجحة (${all.length - issueCount})</button>
+          </div>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="btn btn-soft btn-xs" onclick="DarViews.Admin.openBsmAiQaSheet('${qaActiveFilter}')">🔄</button>
+            ${all.length ? `<button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.Admin.clearAllBsmAiQaLogs()">🧹 مسح</button>` : ''}
+          </div>
+        </div>
+
+        ${filtered.length === 0 ? `
+          <div class="calm-empty-line">لا توجد سجلات في هذا التصنيف حالياً ✓</div>
+        ` : `
+          <div class="stack-sm">
+            ${filtered.map(item => {
+              const badge = item.flagged
+                ? `<span class="badge badge-danger" style="font-size:10px;padding:2px 7px;">🚨 بلاغ 👎</span>`
+                : item.status === 'error'
+                  ? `<span class="badge badge-danger" style="font-size:10px;padding:2px 7px;">❌ خطأ</span>`
+                  : item.status === 'fallback'
+                    ? `<span class="badge badge-warning" style="font-size:10px;padding:2px 7px;">⚠️ محلي</span>`
+                    : `<span class="badge badge-success" style="font-size:10px;padding:2px 7px;">✅ ${DarState.esc(item.engine || 'Gemini')}</span>`;
+              const cardCls = item.flagged ? 'is-flagged' : (item.status !== 'ok' ? 'is-error' : '');
+              return `
+                <div class="qa-log-card ${cardCls}">
+                  <div class="row-between" style="gap:6px;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                      ${badge}
+                      ${item.latencyMs ? `<span class="text-xs text-muted">${item.latencyMs}ms</span>` : ''}
+                      <span class="text-xs text-muted">• ${DarState.esc(DarState.formatRelativeAr(item.ts) || 'الآن')}</span>
+                    </div>
+                    <button type="button" class="btn btn-soft btn-xs" style="padding:2px 7px;min-height:24px;" onclick="DarViews.Admin.deleteBsmAiQaItem('${DarState.esc(item.id)}')">🗑️</button>
+                  </div>
+                  <div class="text-xs" style="color:var(--se-navy-900);line-height:1.55;">
+                    <strong>سؤال مجهول:</strong> ${DarState.esc(item.q || '')}
+                  </div>
+                  <div class="text-xs text-muted" style="background:#F8FAFC;border-radius:10px;padding:7px 9px;line-height:1.6;white-space:pre-line;">
+                    <strong style="color:var(--ink-700);">رد BSM Ai:</strong>\n${DarState.esc(item.a || '')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+    `;
+  }
+
+  function setBsmAiQaFilter(filter = 'all') {
+    qaActiveFilter = filter;
+    DarUI.openSheet({
+      title: '📋 سجل جودة BSM Ai والبلاغات',
+      subtitle: 'مراقبة مجهولة الهوية لاكتشاف الأعطال وتحسين دقة المساعد',
+      html: renderBsmAiQaSheetBody()
+    });
+  }
+
+  async function openBsmAiQaSheet(filter = 'all') {
+    if (!DarState.isAdmin()) return;
+    qaActiveFilter = filter || 'all';
+    DarUI.openSheet({
+      title: '📋 سجل جودة BSM Ai والبلاغات',
+      subtitle: 'مراقبة مجهولة الهوية لاكتشاف الأعطال وتحسين دقة المساعد',
+      html: `<div class="calm-empty-line">⏳ جارٍ تحميل سجل جودة BSM Ai...</div>`
+    });
+    cachedQaLogs = await DarAPI.fetchBsmAiQaLogs(80);
+    DarUI.openSheet({
+      title: '📋 سجل جودة BSM Ai والبلاغات',
+      subtitle: 'مراقبة مجهولة الهوية لاكتشاف الأعطال وتحسين دقة المساعد',
+      html: renderBsmAiQaSheetBody()
+    });
+  }
+
+  async function deleteBsmAiQaItem(id) {
+    if (!DarState.isAdmin() || !id) return;
+    try {
+      await DarAPI.deleteBsmAiQaLog(id);
+      cachedQaLogs = cachedQaLogs.filter(x => x.id !== id);
+      DarUI.toast('تم حذف السجل ✓');
+      setBsmAiQaFilter(qaActiveFilter);
+    } catch (e) {
+      DarUI.toast('تعذر حذف السجل');
+    }
+  }
+
+  async function clearAllBsmAiQaLogs() {
+    if (!DarState.isAdmin()) return;
+    if (!confirm('هل تريد مسح جميع سجلات جودة BSM Ai؟')) return;
+    try {
+      await DarAPI.clearBsmAiQaLogs();
+      cachedQaLogs = [];
+      DarUI.toast('تم مسح السجل بالكامل ✓');
+      setBsmAiQaFilter('all');
+    } catch (e) {
+      DarUI.toast('تعذر مسح السجل');
+    }
+  }
+
   return {
     render,
     uploadBsmAvatar,
@@ -1081,6 +1225,10 @@ window.DarViews.Admin = (function () {
     filterMembersList,
     shareEngagementWhatsapp,
     toggleDailyGamesPublic,
-    testBsmAiConnection
+    testBsmAiConnection,
+    openBsmAiQaSheet,
+    setBsmAiQaFilter,
+    deleteBsmAiQaItem,
+    clearAllBsmAiQaLogs
   };
 })();

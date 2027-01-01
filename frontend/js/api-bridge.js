@@ -213,7 +213,7 @@ window.DarAPI = (function () {
         sbClient.from('polls').select('*').order('created_at', { ascending: false }),
         sbClient.from('game_scores').select('*'),
         sbClient.from('game_rooms').select('*'),
-        sbClient.from('app_settings').select('*').not('key', 'like', 'stat_%')
+        sbClient.from('app_settings').select('*').not('key', 'like', 'stat_%').not('key', 'like', 'aiqa_%')
       ]);
 
       const settings = Object.assign({}, window.DAR_CONFIG.DEFAULTS);
@@ -2880,7 +2880,7 @@ window.DarAPI = (function () {
         if (edgeRes && edgeRes.ok) {
           if (isChat && edgeRes.reply) {
             const cleanReply = String(edgeRes.reply).replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
-            if (cleanReply) return { ok: true, reply: cleanReply, engine: 'gemini-live', model: edgeRes.model || 'gemini-3.5-flash-lite' };
+            if (cleanReply) return { ok: true, reply: cleanReply, engine: 'gemini-live', model: edgeRes.model || 'gemini-3.5-flash-lite', latencyMs: Number(edgeRes.latencyMs || 0) };
           } else if (!isChat) {
             return edgeRes;
           }
@@ -2974,6 +2974,123 @@ window.DarAPI = (function () {
     return { ok: true, reply: `أهلاً بك في BSM Ai! يمكنك سؤالي عن إجمالي مدفوعاتك، القطات المفتوحة عليك، أو طلبات الوالدة. (وللأمور خارج المنصة ناقش فيها أبو ود 😄)` };
   }
 
+  // ================= Anonymous BSM Ai QA Telemetry & Flag Reports (Option 1 + 2) =================
+  async function logBsmAiQa({ id, q, a, engine = 'unknown', status = 'ok', latencyMs = 0, flagged = false } = {}) {
+    const cleanQ = String(q || '').trim().slice(0, 280);
+    const cleanA = String(a || '').trim().slice(0, 520);
+    if (!cleanQ) return { ok: false };
+    const safeId = String(id || `aiqa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`).replace(/[^a-zA-Z0-9_-]/g, '');
+    const key = safeId.startsWith('aiqa_') ? safeId : `aiqa_${safeId}`;
+    const payload = {
+      id: key,
+      ts: new Date().toISOString(),
+      q: cleanQ,
+      a: cleanA,
+      engine: String(engine || 'unknown').slice(0, 48),
+      status: ['ok', 'fallback', 'error'].includes(status) ? status : 'ok',
+      latencyMs: Math.max(0, Math.round(Number(latencyMs || 0))),
+      flagged: Boolean(flagged)
+    };
+    if (isSupabase()) {
+      try {
+        await sbClient.from('app_settings').upsert(
+          [{ key, value: JSON.stringify(payload), updated_at: payload.ts }],
+          { onConflict: 'key' }
+        );
+        if (payload.flagged) {
+          sendWebPush({
+            title: '🤖 بلاغ خلل في BSM Ai (مجهول)',
+            body: `سؤال: ${cleanQ.slice(0, 85)}`,
+            tab: 'more',
+            targetMembers: ['بسام']
+          });
+        }
+        return { ok: true, id: key };
+      } catch (e) {
+        return { ok: false };
+      }
+    }
+    try {
+      const list = JSON.parse(localStorage.getItem('dar_aiqa_local') || '[]');
+      const idx = list.findIndex(x => x && x.id === key);
+      if (idx > -1) list[idx] = payload;
+      else list.unshift(payload);
+      localStorage.setItem('dar_aiqa_local', JSON.stringify(list.slice(0, 80)));
+    } catch (e) {}
+    return { ok: true, id: key };
+  }
+
+  async function fetchBsmAiQaLogs(limit = 80) {
+    if (!DarState.isAdmin()) return [];
+    const maxRows = Math.min(120, Math.max(10, Number(limit || 80)));
+    if (isSupabase()) {
+      try {
+        const { data, error } = await sbClient
+          .from('app_settings')
+          .select('key, value, updated_at')
+          .like('key', 'aiqa_%')
+          .order('updated_at', { ascending: false })
+          .limit(maxRows + 40);
+        if (error || !Array.isArray(data)) return [];
+        const parsed = [];
+        const toPrune = [];
+        data.forEach((row, idx) => {
+          try {
+            const obj = JSON.parse(row.value || '{}');
+            if (!obj || !obj.q) return;
+            obj.id = row.key;
+            obj.ts = obj.ts || row.updated_at || '';
+            if (idx < maxRows || obj.flagged) {
+              parsed.push(obj);
+            } else {
+              toPrune.push(row.key);
+            }
+          } catch (e) {
+            toPrune.push(row.key);
+          }
+        });
+        if (toPrune.length) {
+          sbClient.from('app_settings').delete().in('key', toPrune.slice(0, 40)).then(() => {}).catch(() => {});
+        }
+        return parsed.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+      } catch (e) {
+        return [];
+      }
+    }
+    try {
+      return JSON.parse(localStorage.getItem('dar_aiqa_local') || '[]');
+    } catch (e) {
+      return [];
+    }
+  }
+
+  async function deleteBsmAiQaLog(id) {
+    if (!DarState.isAdmin() || !id) return { ok: false };
+    const key = String(id).trim();
+    if (!key.startsWith('aiqa_')) return { ok: false };
+    if (isSupabase()) {
+      const { error } = await sbClient.from('app_settings').delete().eq('key', key);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    try {
+      const list = JSON.parse(localStorage.getItem('dar_aiqa_local') || '[]').filter(x => x && x.id !== key);
+      localStorage.setItem('dar_aiqa_local', JSON.stringify(list));
+    } catch (e) {}
+    return { ok: true };
+  }
+
+  async function clearBsmAiQaLogs() {
+    if (!DarState.isAdmin()) return { ok: false };
+    if (isSupabase()) {
+      const { error } = await sbClient.from('app_settings').delete().like('key', 'aiqa_%');
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    try { localStorage.removeItem('dar_aiqa_local'); } catch (e) {}
+    return { ok: true };
+  }
+
   return {
     initEngine,
     isSupabase,
@@ -3052,6 +3169,10 @@ window.DarAPI = (function () {
     pingBsmAiEdge,
     transcribeAudioWithAI,
     saveVoiceTranscript,
-    generateConnectionsWithAI
+    generateConnectionsWithAI,
+    logBsmAiQa,
+    fetchBsmAiQaLogs,
+    deleteBsmAiQaLog,
+    clearBsmAiQaLogs
   };
 })();
