@@ -3,8 +3,8 @@
  * لتفعيل Supabase في دقيقتين: ضع SUPABASE_URL و SUPABASE_ANON_KEY أدناه (أو من لوحة الأدمن).
  */
 window.DAR_CONFIG = {
-  APP_VERSION: '20261231v67',
-  APP_VERSION_LABEL: 'v67',
+  APP_VERSION: '20270101v68',
+  APP_VERSION_LABEL: 'v68',
   APP_URL: 'https://eng-bsm.github.io/dar-sarrah/',
   DEFAULT_LOGO: '',
   CORE_MEMBERS: ['علي', 'حسين', 'سعد', 'سلطان', 'فهد', 'محمد', 'بسام'],
@@ -15,7 +15,7 @@ window.DAR_CONFIG = {
   // Web Push VAPID Public Key & Edge Function slugs
   VAPID_PUBLIC_KEY: 'BHd1QrxdlobgJYJ0vdR7GTIvhLHeGWmBSXYk6ZpKMNcABINDtPCVQ5BzvTlpBptLooTJYDrwjSi99-RpYthxr_8',
   PUSH_FUNCTION_SLUG: 'swift-action',
-  AI_FUNCTION_SLUG: 'bsm-ai',
+  AI_FUNCTION_SLUG: 'bright-service',
 
   // 2) Existing Google Apps Script Fallback (keeps live 2026 Sheet working right now)
   GAS_API_URL: 'https://script.google.com/macros/s/AKfycby7QBRznFzT4G6MLcHkOyGgXZu06MorTT22NaFHEzuI_ZX6wFAFDVKe_ZQ--_EeNzS0/exec',

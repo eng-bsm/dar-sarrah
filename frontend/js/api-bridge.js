@@ -2713,7 +2713,7 @@ window.DarAPI = (function () {
   async function callBsmAiEdge(payload, timeoutMs = 18000) {
     if (!isSupabase()) return null;
     const cfg = window.DAR_CONFIG || {};
-    const slug = String(cfg.AI_FUNCTION_SLUG || 'bsm-ai').trim();
+    const slug = String(cfg.AI_FUNCTION_SLUG || 'bright-service').trim();
     const url = `${cfg.SUPABASE_URL}/functions/v1/${slug}`;
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
@@ -2738,12 +2738,13 @@ window.DarAPI = (function () {
   }
 
   async function pingBsmAiEdge() {
+    const slug = String((window.DAR_CONFIG && window.DAR_CONFIG.AI_FUNCTION_SLUG) || 'bright-service').trim();
     const res = await callBsmAiEdge({ mode: 'ping' }, 12000);
     if (!res) {
       return {
         ok: false,
         notDeployed: true,
-        error: 'الدالة السحابية bsm-ai غير منشورة بعد في Supabase Edge Functions'
+        error: `الدالة السحابية ${slug} غير متاحة في Supabase Edge Functions`
       };
     }
     return res;
@@ -2758,7 +2759,7 @@ window.DarAPI = (function () {
     }
     const res = await callBsmAiEdge({ mode: 'transcribeAudio', audioUrl: cleanUrl }, 28000);
     if (!res) {
-      throw new Error('ميزة التفريغ الصوتي تحتاج نشر دالة bsm-ai وضبط GEMINI_API_KEY في Supabase أولاً');
+      throw new Error('تعذر الاتصال بمحرك الذكاء الاصطناعي في Supabase — تأكد من نشر الدالة وضبط GEMINI_API_KEY');
     }
     if (!res.ok || !res.transcript) {
       throw new Error(res.error || 'تعذر تفريغ المقطع الصوتي حالياً');
@@ -2780,7 +2781,7 @@ window.DarAPI = (function () {
       count: Math.min(6, Math.max(1, Number(count || 3)))
     }, 28000);
     if (!res) {
-      throw new Error('يرجى نشر دالة bsm-ai وضبط GEMINI_API_KEY في Supabase Edge Functions أولاً');
+      throw new Error('تعذر الاتصال بمحرك الذكاء الاصطناعي في Supabase — تأكد من نشر الدالة وضبط GEMINI_API_KEY');
     }
     if (!res.ok || !Array.isArray(res.puzzles) || !res.puzzles.length) {
       throw new Error(res.error || 'تعذر توليد الألغاز حالياً');

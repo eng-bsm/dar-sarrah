@@ -411,8 +411,8 @@ window.DarViews.Admin = (function () {
           ✨ توليد روابط الدار (AI)
         </button>
       </div>
-      <button type="button" id="adminTestGeminiBtn" class="btn btn-soft btn-sm btn-block" style="margin-top:8px;border:1px solid #93C5FD;color:#1D4ED8;background:#EFF6FF;" onclick="DarViews.Admin.testBsmAiConnection()">
-        🤖 اختبار اتصال محرك Gemini (bsm-ai)
+      <button type="button" id="adminTestGeminiBtn" class="btn btn-soft btn-sm btn-block" style="margin-top:8px;border:1px solid #93C5FD;color:#1D4ED8;background:#EFF6FF;white-space:normal;line-height:1.45;height:auto;padding:10px 12px;" onclick="DarViews.Admin.testBsmAiConnection()">
+        🤖 اختبار اتصال محرك Gemini (BSM Ai)
       </button>
     `;
 
@@ -1050,13 +1050,13 @@ window.DarViews.Admin = (function () {
         DarUI.toast(msg);
         if (btn) btn.textContent = msg;
       } else {
-        const errTxt = (res && res.error) ? res.error : 'تأكد من نشر دالة bsm-ai وضبط GEMINI_API_KEY في Supabase';
+        const errTxt = (res && res.error) ? res.error : 'تأكد من نشر الدالة السحابية وضبط GEMINI_API_KEY في Supabase';
         DarUI.toast('⚠️ ' + errTxt);
         if (btn) btn.textContent = '⚠️ ' + errTxt;
       }
     } catch (e) {
       DarUI.toast('تعذر الفحص: ' + (e.message || e));
-      if (btn) btn.textContent = '🤖 اختبار اتصال محرك Gemini (bsm-ai)';
+      if (btn) btn.textContent = '🤖 اختبار اتصال محرك Gemini (BSM Ai)';
     } finally {
       if (btn) btn.disabled = false;
     }
