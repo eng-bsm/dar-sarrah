@@ -378,7 +378,7 @@ window.DarViews.DarHub = (function () {
   let birrExpanded = false;
   function toggleBirrExpand() {
     birrExpanded = !birrExpanded;
-    renderMomRequests();
+    render();
   }
 
   function renderMomRequests() {
