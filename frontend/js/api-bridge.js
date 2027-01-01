@@ -1741,13 +1741,13 @@ window.DarAPI = (function () {
     'ذاكرة اليوم': { id: 'memory', max: 1000 }
   };
 
-  function hasCompletedDailyInCloud(gameId, memberNameOverride = '') {
+  function hasCompletedDailyInCloud(gameId, memberNameOverride = '', dateKeyOverride = '') {
     const name = String(memberNameOverride || (DarState.state.currentUser && DarState.state.currentUser.name) || '').trim();
     if (!name || !gameId) return false;
-    const today = getSaudiDateKey(0);
+    const targetDate = String(dateKeyOverride || '').trim() || getSaudiDateKey(0);
     // 1) Check dedicated cloud daily lock
     try {
-      const raw = DarState.state.data.settings[`daily_done_${today}_${name}`];
+      const raw = DarState.state.data.settings[`daily_done_${targetDate}_${name}`];
       if (raw) {
         const obj = JSON.parse(raw);
         if (obj && obj[gameId]) return true;
@@ -1756,13 +1756,13 @@ window.DarAPI = (function () {
     // 2) Check synced per-game streak date
     try {
       const st = getMemberStreaks(name);
-      if (st && st.games && st.games[gameId] && st.games[gameId].lastDate === today) return true;
+      if (st && st.games && st.games[gameId] && st.games[gameId].lastDate === targetDate) return true;
     } catch (e) {}
     return false;
   }
 
-  function getSaudiFridayWeekKey(offsetWeeks = 0) {
-    const todayStr = getSaudiDateKey(0);
+  function getSaudiFridayWeekKey(offsetWeeks = 0, dateStrOverride = '') {
+    const todayStr = String(dateStrOverride || '').trim() || getSaudiDateKey(0);
     const [y, m, d] = todayStr.split('-').map(Number);
     const utcMs = Date.UTC(y, m - 1, d);
     const dow = new Date(utcMs).getUTCDay(); // 0=Sun..5=Fri, 6=Sat
@@ -1883,19 +1883,20 @@ window.DarAPI = (function () {
     return nextScore;
   }
 
-  async function saveGameScoreForMember(gameKey, memberName, score, details = '') {
+  async function saveGameScoreForMember(gameKey, memberName, score, details = '', opts = {}) {
     const cleanName = String(memberName || '').trim();
     const dailyCfg = DAILY_GAME_META[gameKey] || null;
     let earned = Math.max(0, DarState.num(score));
     if (dailyCfg) earned = Math.min(earned, dailyCfg.max);
     if (!cleanName || earned <= 0) return { ok: false };
     const isCumulative = CUMULATIVE_GAMES.has(gameKey);
+    const dateOverride = String((opts && opts.dateOverride) || '').trim();
 
     if (isSupabase()) {
-      // STRICT CLOUD ONCE-PER-DAY LOCK for all 5 Daily Challenges (blocks double points across browser vs installed app!)
+      // STRICT CLOUD ONCE-PER-DAY LOCK for all 5 Daily Challenges (supports yesterday catch-up dateOverride!)
       if (dailyCfg) {
-        const today = getSaudiDateKey(0);
-        const lockKey = `daily_done_${today}_${cleanName}`;
+        const targetDate = dateOverride || getSaudiDateKey(0);
+        const lockKey = `daily_done_${targetDate}_${cleanName}`;
         let lockObj = {};
         try {
           const { data: lockRow } = await sbClient
@@ -1919,7 +1920,7 @@ window.DarAPI = (function () {
         } catch (e) {}
       }
 
-      const { weekKey } = getSaudiFridayWeekKey();
+      const { weekKey } = getSaudiFridayWeekKey(0, dateOverride);
       const weeklyDbKey = `${weekKey}::${gameKey}`;
       const [allTimeNext, weeklyNext] = await Promise.all([
         upsertSingleGameScore(gameKey, cleanName, earned, details, isCumulative),
@@ -1931,8 +1932,8 @@ window.DarAPI = (function () {
     return gasPost({ action: 'saveGameScore', game: gameKey, memberName: cleanName, score: earned, details });
   }
 
-  async function saveGameScore(gameKey, score, details = '') {
-    return saveGameScoreForMember(gameKey, DarState.state.currentUser.name, score, details);
+  async function saveGameScore(gameKey, score, details = '', opts = {}) {
+    return saveGameScoreForMember(gameKey, DarState.state.currentUser.name, score, details, opts);
   }
 
   async function fetchGameRoom(roomKey) {

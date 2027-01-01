@@ -2078,8 +2078,15 @@ window.DarViews.Games = (function () {
     return builtIn;
   }
 
-  function getTodayWord(memberOverride = '') {
-    const today = getTodayKey();
+  function getWordlePlayDate() {
+    if (window.DarDailyGames && DarDailyGames.getActivePlayDateKey) {
+      return DarDailyGames.getActivePlayDateKey('wordle');
+    }
+    return getTodayKey();
+  }
+
+  function getTodayWord(memberOverride = '', dateKeyOverride = '') {
+    const today = String(dateKeyOverride || '').trim() || getWordlePlayDate();
     const cfg = getWordleConfig();
     // 1) Admin explicit override word for today (takes priority for special days!)
     if (cfg.todayDate === today && cfg.todayWord && cfg.todayWord.length === 5) {
@@ -2106,12 +2113,13 @@ window.DarViews.Games = (function () {
 
   function wordleStorageKey() {
     const u = DarState.state.currentUser ? DarState.state.currentUser.name : 'guest';
-    const wHash = (fnv1aHash(getTodayWord()) % 9973).toString(36);
-    return `darWordle_${u}_${getTodayKey()}_${wHash}`;
+    const playDate = getWordlePlayDate();
+    const wHash = (fnv1aHash(getTodayWord('', playDate)) % 9973).toString(36);
+    return `darWordle_${u}_${playDate}_${wHash}`;
   }
   function wordleDailyFallbackKey() {
     const u = DarState.state.currentUser ? DarState.state.currentUser.name : 'guest';
-    return `darWordle_day_${u}_${getTodayKey()}`;
+    return `darWordle_day_${u}_${getWordlePlayDate()}`;
   }
   function loadWordleState() {
     const key = wordleStorageKey();
@@ -2307,8 +2315,11 @@ window.DarViews.Games = (function () {
       ['ئ', 'ء', 'ؤ', 'ر', 'ى', 'ز', 'و', 'د', 'ط', 'ظ', 'ذ']
     ];
 
-    const cloudDoneWordle = !isAdmin && ws.status === 'playing' && window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud('wordle');
+    const playDate = getWordlePlayDate();
+    const isCatchupWordle = Boolean(window.DarDailyGames && DarDailyGames.isCatchupActive && DarDailyGames.isCatchupActive('wordle'));
+    const cloudDoneWordle = !isAdmin && !isCatchupWordle && ws.status === 'playing' && window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud('wordle');
     const cloudEntry = cloudDoneWordle ? getTodayWordleCloudEntry() : null;
+    const catchupBannerHtml = (window.DarDailyGames && DarDailyGames.renderCatchupBannerHtml) ? DarDailyGames.renderCatchupBannerHtml('wordle') : '';
     const revealedWordTiles = `
       <div class="wordle-board" style="margin:4px auto;">
         <div class="wordle-row">
@@ -2318,6 +2329,7 @@ window.DarViews.Games = (function () {
     `;
 
     return `
+      ${catchupBannerHtml}
       <div class="card stack-md">
         <div class="row-between" style="flex-wrap:wrap;gap:6px;">
           <div>
@@ -2328,7 +2340,7 @@ window.DarViews.Games = (function () {
           </div>
           <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
             ${isAdmin ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarViews.Games.openWordleAdminSheet()">⚙️ إدارة الكلمات</button>` : ''}
-            <span class="badge badge-gold">${getTodayKey()}</span>
+            <span class="badge ${isCatchupWordle ? 'badge-warning' : 'badge-gold'}">${isCatchupWordle ? `⏳ أمس ${playDate}` : playDate}</span>
           </div>
         </div>
 
@@ -2387,7 +2399,9 @@ window.DarViews.Games = (function () {
   async function wordleKey(k) {
     const ws = loadWordleState();
     if (ws.status !== 'playing') return;
-    const target = getTodayWord();
+    const playDate = getWordlePlayDate();
+    const isCatchup = Boolean(window.DarDailyGames && DarDailyGames.isCatchupActive && DarDailyGames.isCatchupActive('wordle'));
+    const target = getTodayWord('', playDate);
 
     if (k === 'حذف') {
       ws.current = ws.current.slice(0, -1);
@@ -2399,14 +2413,20 @@ window.DarViews.Games = (function () {
       if (ev.every(x => x === 'correct')) {
         ws.status = 'won';
         const score = (7 - ws.guesses.length) * 100;
-        if (window.DarDailyGames && DarDailyGames.markDailyDone) DarDailyGames.markDailyDone('wordle');
+        saveWordleState(ws);
+        if (window.DarDailyGames && DarDailyGames.markDailyDone) DarDailyGames.markDailyDone('wordle', { isCatchup });
         DarUI.celebrate();
-        await DarAPI.saveGameScore('الكلمة اليومية', score, `${ws.guesses.length}/6`);
+        await DarAPI.saveGameScore('الكلمة اليومية', score, `${ws.guesses.length}/6`, isCatchup ? { dateOverride: playDate } : {});
         DarApp.refreshData(false);
+        render();
+        return;
       } else if (ws.guesses.length >= 6) {
         ws.status = 'lost';
-        if (window.DarDailyGames && DarDailyGames.markDailyDone) DarDailyGames.markDailyDone('wordle');
+        saveWordleState(ws);
+        if (window.DarDailyGames && DarDailyGames.markDailyDone) DarDailyGames.markDailyDone('wordle', { isCatchup });
         DarUI.playSound('wrong');
+        render();
+        return;
       } else {
         DarUI.playSound('point');
       }

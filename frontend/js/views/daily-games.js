@@ -44,6 +44,20 @@ window.DarDailyGames = (function () {
     return getDateKeyOffset(-1);
   }
 
+  function getTwoDaysAgoKey() {
+    return getDateKeyOffset(-2);
+  }
+
+  let activeCatchupGame = '';
+
+  function isCatchupActive(gameId) {
+    return Boolean(gameId && activeCatchupGame === gameId);
+  }
+
+  function getActivePlayDateKey(gameId) {
+    return isCatchupActive(gameId) ? getYesterdayKey() : getTodayKey();
+  }
+
   function hashSeed(str) {
     let h = 2166136261;
     for (let i = 0; i < str.length; i++) {
@@ -73,8 +87,8 @@ window.DarDailyGames = (function () {
     return out;
   }
 
-  function dayIndex() {
-    const k = getTodayKey();
+  function dayIndex(dateKeyOverride = '') {
+    const k = String(dateKeyOverride || '').trim() || getTodayKey();
     const parts = k.split('-').map(Number);
     return Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
   }
@@ -94,15 +108,153 @@ window.DarDailyGames = (function () {
   }
 
   const DAILY_GAME_IDS = ['wordle', 'puzzle', 'connections', 'sprint', 'memory'];
+  const CATCHUP_MIN_STREAK = 7;
+  const CATCHUP_COOLDOWN_DAYS = 7;
 
-  function normalizeStreakRecord(rec, today, yest) {
+  function dateDiffDays(d1, d2) {
+    if (!d1 || !d2) return 999;
+    const p1 = String(d1).split('-').map(Number);
+    const p2 = String(d2).split('-').map(Number);
+    if (p1.length !== 3 || p2.length !== 3) return 999;
+    return Math.round((Date.UTC(p2[0], p2[1] - 1, p2[2]) - Date.UTC(p1[0], p1[1] - 1, p1[2])) / 86400000);
+  }
+
+  function pickRawNewerRecord(a, b) {
+    const clean = (r) => ({
+      streak: Number(r && r.streak || 0),
+      best: Number(r && r.best || 0),
+      lastDate: String((r && r.lastDate) || '')
+    });
+    const na = clean(a);
+    const nb = clean(b);
+    if (nb.lastDate > na.lastDate) return nb;
+    if (na.lastDate > nb.lastDate) return na;
+    return {
+      streak: Math.max(na.streak, nb.streak),
+      best: Math.max(na.best, nb.best),
+      lastDate: na.lastDate || nb.lastDate
+    };
+  }
+
+  function getRawMergedStreaks() {
+    const today = getTodayKey();
+    let localObj = null;
+    try {
+      const raw = localStorage.getItem(`${userKeyPrefix()}_streak`);
+      if (raw) localObj = JSON.parse(raw);
+    } catch (e) {}
+    const remoteObj = (window.DarAPI && DarAPI.getMemberStreaks) ? DarAPI.getMemberStreaks() : null;
+    const overall = pickRawNewerRecord(localObj, remoteObj);
+    const games = {};
+    DAILY_GAME_IDS.forEach(gid => {
+      const locG = (localObj && localObj.games && localObj.games[gid])
+        || (localObj && localObj.doneDate === today && localObj.doneToday && localObj.doneToday[gid] ? { streak: 1, best: 1, lastDate: today } : null);
+      const remG = remoteObj && remoteObj.games && remoteObj.games[gid];
+      games[gid] = pickRawNewerRecord(locG, remG);
+    });
+    const locUsed = String((localObj && localObj.catchupUsedDate) || '');
+    const remUsed = String((remoteObj && remoteObj.catchupUsedDate) || '');
+    const catchupUsedDate = remUsed > locUsed ? remUsed : locUsed;
+    return {
+      streak: overall.streak,
+      best: overall.best,
+      lastDate: overall.lastDate,
+      catchupUsedDate,
+      games
+    };
+  }
+
+  function getCatchupEligibility(gameId) {
+    const today = getTodayKey();
+    const yest = getYesterdayKey();
+    const twoDaysAgo = getTwoDaysAgoKey();
+    const raw = getRawMergedStreaks();
+    const g = (raw.games && raw.games[gameId]) || { streak: 0, best: 0, lastDate: '' };
+    const prevStreak = Number(g.streak || 0);
+    const usedDate = raw.catchupUsedDate || '';
+    const daysSinceUsed = usedDate ? dateDiffDays(usedDate, today) : 999;
+    const cooldownDaysLeft = daysSinceUsed < CATCHUP_COOLDOWN_DAYS ? (CATCHUP_COOLDOWN_DAYS - daysSinceUsed) : 0;
+    const doneYesterdayInCloud = Boolean(window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud(gameId, '', yest));
+    const eligible = Boolean(
+      g.lastDate === twoDaysAgo &&
+      prevStreak >= CATCHUP_MIN_STREAK &&
+      cooldownDaysLeft === 0 &&
+      !doneYesterdayInCloud
+    );
+    return {
+      eligible,
+      prevStreak,
+      yest,
+      twoDaysAgo,
+      cooldownDaysLeft,
+      usedDate
+    };
+  }
+
+  function startCatchupMode(gameId) {
+    if (!gameId) return;
+    const elig = getCatchupEligibility(gameId);
+    if (!elig.eligible) {
+      DarUI.toast('درع التعويض غير متاح لهذه اللعبة حالياً');
+      return;
+    }
+    clearDailyTimers();
+    activeCatchupGame = gameId;
+    DarUI.playSound('point');
+    DarUI.toast(`⏳ فُتحت جولة أمس (${elig.yest}) — أنجزها لرفع ستريكك إلى ${elig.prevStreak + 1} ثم العب جولة اليوم! 🔥`);
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
+  function exitCatchupMode() {
+    clearDailyTimers();
+    activeCatchupGame = '';
+    if (window.DarViews && DarViews.Games) DarViews.Games.render();
+  }
+
+  function renderCatchupBannerHtml(gameId) {
+    if (isCatchupActive(gameId)) {
+      const elig = getCatchupEligibility(gameId);
+      const yest = getYesterdayKey();
+      return `
+        <div class="card card-compact" style="background:linear-gradient(135deg,#FEF3C7 0%,#FFFBEB 100%);border:1.5px solid #F59E0B;margin-bottom:10px;">
+          <div class="row-between" style="gap:8px;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1;">
+              <div class="font-extrabold text-sm" style="color:#92400E;">🛡️ وضع درع التعويض — جولة أمس (${yest})</div>
+              <div class="text-xs" style="color:#B45309;margin-top:2px;">أكمل هذه الجولة لرفع ستريكك من <strong>${elig.prevStreak}</strong> إلى <strong>${elig.prevStreak + 1}</strong>، ثم تنفتح لك جولة اليوم تلقائياً!</div>
+            </div>
+            <button type="button" class="btn btn-soft btn-xs" onclick="DarDailyGames.exitCatchupMode()">إلغاء</button>
+          </div>
+        </div>
+      `;
+    }
+    const elig = getCatchupEligibility(gameId);
+    if (!elig.eligible) return '';
+    return `
+      <div class="card card-compact stack-sm" style="background:linear-gradient(135deg,#FFFBEB 0%,#FEF3C7 100%);border:1.5px solid #F59E0B;margin-bottom:10px;text-align:center;">
+        <div class="font-extrabold text-sm" style="color:#92400E;">
+          🛡️ درع التعويض جاهز! فاتك أمس فقط وستريكك (${elig.prevStreak} أيام) محمي
+        </div>
+        <p class="text-xs" style="margin:0;color:#78350F;line-height:1.6;">
+          بما إنك وصلت <strong>${elig.prevStreak} أيام متتالية</strong>، لك فرصة أسبوعية تلعب فيها <strong>جولة أمس (${elig.yest})</strong> بمجهودك لترفع ستريكك إلى <strong>${elig.prevStreak + 1}</strong> ثم تلعب جولة اليوم لتصل إلى <strong>${elig.prevStreak + 2}</strong> بدون أي تأخير! 🔥
+        </p>
+        <button type="button" class="btn btn-gold btn-sm btn-block" style="font-weight:800;" onclick="DarDailyGames.startCatchupMode('${DarState.esc(gameId)}')">
+          ⏳ العب جولة أمس الفائتة (${elig.yest}) الآن
+        </button>
+      </div>
+    `;
+  }
+
+  function normalizeStreakRecord(rec, today, yest, catchupEligible = false) {
+    const twoDaysAgo = getTwoDaysAgoKey();
     const base = {
       streak: Number(rec && rec.streak || 0),
       best: Number(rec && rec.best || 0),
       lastDate: String((rec && rec.lastDate) || '')
     };
     if (base.lastDate && base.lastDate !== today && base.lastDate !== yest) {
-      base.streak = 0;
+      if (!(catchupEligible && base.lastDate === twoDaysAgo && base.streak >= CATCHUP_MIN_STREAK)) {
+        base.streak = 0;
+      }
     }
     if (base.streak > base.best) base.best = base.streak;
     return base;
@@ -111,33 +263,14 @@ window.DarDailyGames = (function () {
   function getStreakInfo() {
     const today = getTodayKey();
     const yest = getYesterdayKey();
-    let localObj = null;
-    try {
-      const raw = localStorage.getItem(`${userKeyPrefix()}_streak`);
-      if (raw) localObj = JSON.parse(raw);
-    } catch (e) {}
-
-    const remoteObj = (window.DarAPI && DarAPI.getMemberStreaks) ? DarAPI.getMemberStreaks() : null;
-    const pickNewer = (a, b) => {
-      const na = normalizeStreakRecord(a, today, yest);
-      const nb = normalizeStreakRecord(b, today, yest);
-      if (nb.lastDate > na.lastDate) return nb;
-      if (na.lastDate > nb.lastDate) return na;
-      return {
-        streak: Math.max(na.streak, nb.streak),
-        best: Math.max(na.best, nb.best),
-        lastDate: na.lastDate || nb.lastDate
-      };
-    };
-
-    const overall = pickNewer(localObj, remoteObj);
+    const raw = getRawMergedStreaks();
+    const overall = normalizeStreakRecord(raw, today, yest, false);
     const games = {};
     const doneToday = {};
     DAILY_GAME_IDS.forEach(gid => {
-      const locG = (localObj && localObj.games && localObj.games[gid])
-        || (localObj && localObj.doneDate === today && localObj.doneToday && localObj.doneToday[gid] ? { streak: 1, best: 1, lastDate: today } : null);
-      const remG = remoteObj && remoteObj.games && remoteObj.games[gid];
-      const merged = pickNewer(locG, remG);
+      const elig = getCatchupEligibility(gid);
+      const merged = normalizeStreakRecord(raw.games[gid], today, yest, elig.eligible);
+      merged.catchupEligible = elig.eligible;
       games[gid] = merged;
       if (merged.lastDate === today) doneToday[gid] = true;
     });
@@ -146,6 +279,7 @@ window.DarDailyGames = (function () {
       streak: overall.streak,
       best: overall.best,
       lastDate: overall.lastDate,
+      catchupUsedDate: raw.catchupUsedDate || '',
       doneDate: today,
       doneToday,
       games
@@ -161,14 +295,61 @@ window.DarDailyGames = (function () {
       streak: Number(g.streak || 0),
       best: Number(g.best || 0),
       doneToday,
+      catchupEligible: Boolean(g.catchupEligible),
       atRisk: Number(g.streak || 0) > 0 && !doneToday
     };
   }
 
-  function markDailyDone(gameId) {
-    const info = getStreakInfo();
+  function markDailyDone(gameId, opts = {}) {
     const today = getTodayKey();
     const yest = getYesterdayKey();
+    const twoDaysAgo = getTwoDaysAgoKey();
+    const isCatchup = Boolean((opts && opts.isCatchup) || activeCatchupGame === gameId);
+    const raw = getRawMergedStreaks();
+
+    if (isCatchup) {
+      // Yesterday catch-up completion: bridge gameId from twoDaysAgo -> yest (+1) and record weekly shield usage
+      raw.games = raw.games || {};
+      const prevG = raw.games[gameId] || { streak: 0, best: 0, lastDate: '' };
+      let nextGameStreak = Number(prevG.streak || 0);
+      if (prevG.lastDate === twoDaysAgo && nextGameStreak >= CATCHUP_MIN_STREAK) {
+        nextGameStreak += 1;
+        raw.games[gameId] = {
+          streak: nextGameStreak,
+          best: Math.max(Number(prevG.best || 0), nextGameStreak),
+          lastDate: yest
+        };
+      }
+      if (raw.lastDate === twoDaysAgo && Number(raw.streak || 0) >= CATCHUP_MIN_STREAK) {
+        raw.streak = Number(raw.streak || 0) + 1;
+        raw.lastDate = yest;
+        if (raw.streak > raw.best) raw.best = raw.streak;
+      }
+      raw.catchupUsedDate = today;
+      activeCatchupGame = '';
+
+      const savePayload = {
+        streak: raw.streak,
+        best: raw.best,
+        lastDate: raw.lastDate,
+        catchupUsedDate: raw.catchupUsedDate,
+        games: raw.games
+      };
+      try {
+        const localSave = Object.assign({ doneDate: today, doneToday: {} }, savePayload);
+        DAILY_GAME_IDS.forEach(gid => {
+          if (raw.games[gid] && raw.games[gid].lastDate === today) localSave.doneToday[gid] = true;
+        });
+        localStorage.setItem(`${userKeyPrefix()}_streak`, JSON.stringify(localSave));
+      } catch (e) {}
+      if (window.DarAPI && DarAPI.saveMemberStreaks) {
+        DarAPI.saveMemberStreaks(savePayload).catch(() => {});
+      }
+      DarUI.toast(`🛡️ كفو! أنقذت ستريكك (${nextGameStreak} أيام 🔥) — والآن العب جولة اليوم لتصل إلى ${nextGameStreak + 1}!`);
+      return getStreakInfo();
+    }
+
+    const info = getStreakInfo();
 
     // 1) Update overall streak
     if (info.lastDate !== today) {
@@ -192,14 +373,23 @@ window.DarDailyGames = (function () {
     info.doneDate = today;
     info.doneToday = Object.assign({}, info.doneToday || {}, { [gameId]: true });
 
-    try { localStorage.setItem(`${userKeyPrefix()}_streak`, JSON.stringify(info)); } catch (e) {}
+    const cleanGames = {};
+    DAILY_GAME_IDS.forEach(gid => {
+      const g = info.games[gid] || { streak: 0, best: 0, lastDate: '' };
+      cleanGames[gid] = { streak: Number(g.streak || 0), best: Number(g.best || 0), lastDate: String(g.lastDate || '') };
+    });
+
+    const savePayload = {
+      streak: info.streak,
+      best: info.best,
+      lastDate: info.lastDate,
+      catchupUsedDate: raw.catchupUsedDate || info.catchupUsedDate || '',
+      games: cleanGames
+    };
+
+    try { localStorage.setItem(`${userKeyPrefix()}_streak`, JSON.stringify(Object.assign({}, info, savePayload))); } catch (e) {}
     if (window.DarAPI && DarAPI.saveMemberStreaks) {
-      DarAPI.saveMemberStreaks({
-        streak: info.streak,
-        best: info.best,
-        lastDate: info.lastDate,
-        games: info.games
-      }).catch(() => {});
+      DarAPI.saveMemberStreaks(savePayload).catch(() => {});
     }
     return info;
   }
@@ -394,8 +584,9 @@ window.DarDailyGames = (function () {
   }
 
   function loadPuzzleState() {
-    const key = `${userKeyPrefix()}_puzzle_${getTodayKey()}`;
-    const item = getTodayPuzzleItem();
+    const playDate = getActivePlayDateKey('puzzle');
+    const key = `${userKeyPrefix()}_puzzle_${playDate}`;
+    const item = getTodayPuzzleItem(playDate);
     try {
       const saved = JSON.parse(localStorage.getItem(key) || 'null');
       if (saved && saved.puzzleId === item.id && Array.isArray(saved.order) && saved.order.length === 9) {
@@ -403,7 +594,7 @@ window.DarDailyGames = (function () {
       }
     } catch (e) {}
 
-    let order = seededShuffle([0, 1, 2, 3, 4, 5, 6, 7, 8], `puzzle_${getTodayKey()}_${item.id}`);
+    let order = seededShuffle([0, 1, 2, 3, 4, 5, 6, 7, 8], `puzzle_${playDate}_${item.id}`);
     if (order.every((v, i) => v === i)) {
       [order[0], order[8]] = [order[8], order[0]];
     }
@@ -413,7 +604,8 @@ window.DarDailyGames = (function () {
   }
 
   function savePuzzleState(st) {
-    try { localStorage.setItem(`${userKeyPrefix()}_puzzle_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
+    const playDate = getActivePlayDateKey('puzzle');
+    try { localStorage.setItem(`${userKeyPrefix()}_puzzle_${playDate}`, JSON.stringify(st)); } catch (e) {}
   }
 
   function getLivePuzzleSeconds(st) {
@@ -459,7 +651,7 @@ window.DarDailyGames = (function () {
     };
     const gName = gameNameMap[gameId] || '';
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
-    const today = todayKey();
+    const today = getTodayKey();
     const list = (DarState.state.data && DarState.state.data.gameScores) || [];
     const mine = gName && me ? list.filter(s => {
       if (!s || s.gameName !== gName || s.memberName !== me) return false;
@@ -485,10 +677,11 @@ window.DarDailyGames = (function () {
   }
 
   function renderCloudDoneIfLocked(gameId, title) {
-    if (DarState.isAdmin()) return '';
+    if (DarState.isAdmin() || isCatchupActive(gameId)) return '';
     if (!(window.DarAPI && DarAPI.hasCompletedDailyInCloud && DarAPI.hasCompletedDailyInCloud(gameId))) return '';
     const info = getCloudDoneShareInfo(gameId, title);
     return `
+      ${renderCatchupBannerHtml(gameId)}
       <div class="card stack-md" style="text-align:center;">
         <div style="font-size:44px;">✅</div>
         <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--se-navy-900);">${DarState.esc(title)}</h3>
@@ -506,11 +699,13 @@ window.DarDailyGames = (function () {
   }
 
   function renderPuzzle() {
-    const item = getTodayPuzzleItem();
+    const playDate = getActivePlayDateKey('puzzle');
+    const isCatchup = isCatchupActive('puzzle');
+    const item = getTodayPuzzleItem(playDate);
     const st = loadPuzzleState();
     const isAdmin = DarState.isAdmin();
     const solved = st.status === 'won';
-    if (!solved) {
+    if (!solved && !isCatchup) {
       const lockedHtml = renderCloudDoneIfLocked('puzzle', '🧩 بازل دار سَرَّة اليومي');
       if (lockedHtml) return lockedHtml;
     }
@@ -533,13 +728,14 @@ window.DarDailyGames = (function () {
     }).join('');
 
     return `
+      ${renderCatchupBannerHtml('puzzle')}
       <div class="card stack-md">
         <div class="row-between">
           <div>
             <h3 style="margin:0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);">🧩 بازل دار سَرَّة اليومي</h3>
             <p class="text-xs text-muted" style="margin:2px 0 0;">المس قطعتين لتبديل مكانهما حتى تكتمل صورة اليوم</p>
           </div>
-          <span class="badge badge-gold" style="white-space:nowrap;flex-shrink:0;">${getTodayKey()}</span>
+          <span class="badge ${isCatchup ? 'badge-warning' : 'badge-gold'}" style="white-space:nowrap;flex-shrink:0;">${isCatchup ? `⏳ أمس ${playDate}` : playDate}</span>
         </div>
 
         ${item.isFamily ? `
@@ -613,6 +809,8 @@ window.DarDailyGames = (function () {
     puzzleSelected = -1;
 
     if (st.order.every((v, i) => v === i)) {
+      const wasCatchup = isCatchupActive('puzzle');
+      const playDate = getActivePlayDateKey('puzzle');
       st.status = 'won';
       st.seconds = st.startedAtMs
         ? Math.max(1, Math.round((Date.now() - Number(st.startedAtMs)) / 1000))
@@ -620,9 +818,9 @@ window.DarDailyGames = (function () {
       clearDailyTimers();
       const score = Math.max(150, 1000 - st.moves * 18 - st.seconds * 3);
       savePuzzleState(st);
-      markDailyDone('puzzle');
+      markDailyDone('puzzle', { isCatchup: wasCatchup });
       DarUI.celebrate();
-      DarAPI.saveGameScore('بازل اليوم', score, `${st.moves} حركة • ${formatSec(st.seconds)}`)
+      DarAPI.saveGameScore('بازل اليوم', score, `${st.moves} حركة • ${formatSec(st.seconds)}`, wasCatchup ? { dateOverride: playDate } : {})
         .then(() => {
           if (window.DarViews && DarViews.Games) DarViews.Games.render();
           if (window.DarApp && DarApp.refreshData) DarApp.refreshData(false);
@@ -1128,9 +1326,10 @@ window.DarDailyGames = (function () {
     }
   }
 
-  function getTodayConnections() {
+  function getTodayConnections(dateKeyOverride = '') {
     const pool = CONNECTIONS_BANK.concat(getCustomConnectionsBank());
-    return pool[Math.abs(dayIndex()) % pool.length];
+    const dk = String(dateKeyOverride || '').trim() || getActivePlayDateKey('connections');
+    return pool[Math.abs(dayIndex(dk)) % pool.length];
   }
 
   function openConnectionsAiStudio() {
@@ -1217,8 +1416,9 @@ window.DarDailyGames = (function () {
   }
 
   function loadConnectionsState() {
-    const key = `${userKeyPrefix()}_connections_${getTodayKey()}`;
-    const puz = getTodayConnections();
+    const playDate = getActivePlayDateKey('connections');
+    const key = `${userKeyPrefix()}_connections_${playDate}`;
+    const puz = getTodayConnections(playDate);
     try {
       const saved = JSON.parse(localStorage.getItem(key) || 'null');
       if (saved && saved.id === puz.id && Array.isArray(saved.remaining)) return saved;
@@ -1226,7 +1426,7 @@ window.DarDailyGames = (function () {
     const allWords = puz.groups.flatMap(g => g.words);
     const init = {
       id: puz.id,
-      remaining: seededShuffle(allWords, `conn_${getTodayKey()}`),
+      remaining: seededShuffle(allWords, `conn_${playDate}`),
       selected: [],
       solved: [],
       mistakes: 0,
@@ -1238,13 +1438,16 @@ window.DarDailyGames = (function () {
   }
 
   function saveConnectionsState(st) {
-    try { localStorage.setItem(`${userKeyPrefix()}_connections_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
+    const playDate = getActivePlayDateKey('connections');
+    try { localStorage.setItem(`${userKeyPrefix()}_connections_${playDate}`, JSON.stringify(st)); } catch (e) {}
   }
 
   function renderConnections() {
-    const puz = getTodayConnections();
+    const playDate = getActivePlayDateKey('connections');
+    const isCatchup = isCatchupActive('connections');
+    const puz = getTodayConnections(playDate);
     const st = loadConnectionsState();
-    if (st.status === 'playing') {
+    if (st.status === 'playing' && !isCatchup) {
       const lockedHtml = renderCloudDoneIfLocked('connections', '🔗 روابط الدار اليومية');
       if (lockedHtml) return lockedHtml;
     }
@@ -1262,6 +1465,7 @@ window.DarDailyGames = (function () {
     }).join('');
 
     return `
+      ${renderCatchupBannerHtml('connections')}
       <div class="card stack-md">
         <div class="row-between" style="flex-wrap:wrap;gap:6px;">
           <div>
@@ -1270,7 +1474,7 @@ window.DarDailyGames = (function () {
           </div>
           <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
             ${isAdmin ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarDailyGames.openConnectionsAiStudio()">✨ توليد AI</button>` : ''}
-            <span class="badge badge-gold" style="white-space:nowrap;">${getTodayKey()}</span>
+            <span class="badge ${isCatchup ? 'badge-warning' : 'badge-gold'}" style="white-space:nowrap;">${isCatchup ? `⏳ أمس ${playDate}` : playDate}</span>
           </div>
         </div>
 
@@ -1342,7 +1546,9 @@ window.DarDailyGames = (function () {
   }
 
   function submitConnGroup() {
-    const puz = getTodayConnections();
+    const playDate = getActivePlayDateKey('connections');
+    const wasCatchup = isCatchupActive('connections');
+    const puz = getTodayConnections(playDate);
     const st = loadConnectionsState();
     if (st.status !== 'playing' || st.selected.length !== 4) return;
 
@@ -1365,14 +1571,17 @@ window.DarDailyGames = (function () {
       if (st.solved.length === 4) {
         st.status = 'won';
         const score = Math.max(200, 1000 - st.mistakes * 150);
-        markDailyDone('connections');
+        saveConnectionsState(st);
+        markDailyDone('connections', { isCatchup: wasCatchup });
         DarUI.celebrate();
-        DarAPI.saveGameScore('روابط الدار', score, `${4 - st.mistakes}/4`)
+        DarAPI.saveGameScore('روابط الدار', score, `${4 - st.mistakes}/4`, wasCatchup ? { dateOverride: playDate } : {})
           .then(() => {
             if (window.DarViews && DarViews.Games) DarViews.Games.render();
             if (window.DarApp && DarApp.refreshData) DarApp.refreshData(false);
           })
           .catch(() => {});
+        DarViews.Games.render();
+        return;
       }
       saveConnectionsState(st);
       DarViews.Games.render();
@@ -1388,7 +1597,10 @@ window.DarDailyGames = (function () {
       st.selected = [];
       st.solved = [0, 1, 2, 3];
       st.remaining = [];
-      markDailyDone('connections');
+      saveConnectionsState(st);
+      markDailyDone('connections', { isCatchup: wasCatchup });
+      DarViews.Games.render();
+      return;
     } else {
       DarUI.toast(oneAway ? '🔥 قريب جداً! 3 كلمات صح وباقي واحدة بس!' : 'المجموعة غير مترابطة — حاول مرة ثانية!');
     }
@@ -1670,18 +1882,20 @@ window.DarDailyGames = (function () {
   }
 
   function loadSprintState() {
-    const key = `${userKeyPrefix()}_sprint_${getTodayKey()}`;
+    const playDate = getActivePlayDateKey('sprint');
+    const key = `${userKeyPrefix()}_sprint_${playDate}`;
     try {
       const saved = JSON.parse(localStorage.getItem(key) || 'null');
-      if (saved && saved.date === getTodayKey()) return saved;
+      if (saved && saved.date === playDate) return saved;
     } catch (e) {}
-    const init = { date: getTodayKey(), status: 'ready', idx: 0, correct: 0, total: SPRINT_DAILY_COUNT, timeLeft: 60, elapsed: 0, results: [] };
+    const init = { date: playDate, status: 'ready', idx: 0, correct: 0, total: SPRINT_DAILY_COUNT, timeLeft: 60, elapsed: 0, results: [] };
     try { localStorage.setItem(key, JSON.stringify(init)); } catch (e) {}
     return init;
   }
 
   function saveSprintState(st) {
-    try { localStorage.setItem(`${userKeyPrefix()}_sprint_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
+    const playDate = (st && st.date) || getActivePlayDateKey('sprint');
+    try { localStorage.setItem(`${userKeyPrefix()}_sprint_${playDate}`, JSON.stringify(st)); } catch (e) {}
   }
 
   function getLiveSprintTiming(st) {
@@ -1725,6 +1939,8 @@ window.DarDailyGames = (function () {
 
   function finishSprint(st) {
     clearDailyTimers();
+    const wasCatchup = isCatchupActive('sprint');
+    const playDate = (st && st.date) || getActivePlayDateKey('sprint');
     const totalQ = Number(st.total) || SPRINT_DAILY_COUNT;
     st.total = totalQ;
     if (st.startedAtMs) {
@@ -1736,12 +1952,12 @@ window.DarDailyGames = (function () {
     }
     st.status = 'done';
     saveSprintState(st);
-    markDailyDone('sprint');
+    markDailyDone('sprint', { isCatchup: wasCatchup });
     const ptsPerQ = Math.round(750 / totalQ);
     const score = st.correct * ptsPerQ + (st.correct > 0 ? st.timeLeft * 5 : 0);
     if (st.correct === totalQ) DarUI.celebrate();
     if (score > 0) {
-      DarAPI.saveGameScore('تحدي 60 ثانية', score, `${st.correct}/${totalQ} في ${st.elapsed}ث`)
+      DarAPI.saveGameScore('تحدي 60 ثانية', score, `${st.correct}/${totalQ} في ${st.elapsed}ث`, wasCatchup ? { dateOverride: playDate } : {})
         .then(() => {
           if (window.DarViews && DarViews.Games) DarViews.Games.render();
           if (window.DarApp && DarApp.refreshData) DarApp.refreshData(false);
@@ -1768,7 +1984,7 @@ window.DarDailyGames = (function () {
     const st = loadSprintState();
     if (st.status !== 'playing') return;
     if (!st.startedAtMs) st.startedAtMs = Date.now() - (Number(st.elapsed || 0) * 1000);
-    const qs = getTodaySprintQuestions();
+    const qs = getTodaySprintQuestions(st.date || getActivePlayDateKey('sprint'));
     st.total = qs.length;
     const curQ = qs[st.idx];
     if (!curQ) return;
@@ -1793,25 +2009,30 @@ window.DarDailyGames = (function () {
   }
 
   function renderSprint() {
+    const playDate = getActivePlayDateKey('sprint');
+    const isCatchup = isCatchupActive('sprint');
     const st = loadSprintState();
-    if (st.status !== 'done') {
+    if (st.status !== 'done' && !isCatchup) {
       const lockedHtml = renderCloudDoneIfLocked('sprint', '⚡ تحدي الـ 60 ثانية اليومي');
       if (lockedHtml) return lockedHtml;
     }
-    const qs = getTodaySprintQuestions();
+    const qs = getTodaySprintQuestions(playDate);
     const isAdmin = DarState.isAdmin();
 
     if (st.status === 'ready') {
       return `
+        ${renderCatchupBannerHtml('sprint')}
         <div class="card stack-md" style="text-align:center;">
           <div style="font-size:48px;">⚡</div>
-          <h3 style="margin:0;font-size:19px;font-weight:800;color:var(--se-navy-900);">تحدي الـ 60 ثانية اليومي</h3>
+          <h3 style="margin:0;font-size:19px;font-weight:800;color:var(--se-navy-900);">
+            ${isCatchup ? `تحدي الـ 60 ثانية — جولة أمس (${playDate})` : 'تحدي الـ 60 ثانية اليومي'}
+          </h3>
           <p class="text-sm text-muted" style="margin:0;line-height:1.7;">
             ${SPRINT_DAILY_COUNT} أسئلة جديدة ومتنوعة كل يوم للجميع — لديك <strong>محاولة واحدة فقط</strong> في 60 ثانية!<br/>
             كلما جاوبت صح وأسرع، أخذت تاج اليوم 👑
           </p>
           <button class="btn btn-primary btn-block" style="padding:14px;font-size:15.5px;" onclick="DarDailyGames.startSprint()">
-            ⚡ ابدأ التحدي الآن!
+            ${isCatchup ? '⏳ ابدأ جولة أمس الآن!' : '⚡ ابدأ التحدي الآن!'}
           </button>
         </div>
       `;
@@ -1821,6 +2042,7 @@ window.DarDailyGames = (function () {
       const curQ = qs[st.idx];
       const liveT = getLiveSprintTiming(st);
       return `
+        ${renderCatchupBannerHtml('sprint')}
         <div class="card stack-md">
           <div class="row-between">
             <span class="badge badge-navy">السؤال ${st.idx + 1} من ${qs.length}</span>
@@ -1843,6 +2065,7 @@ window.DarDailyGames = (function () {
 
     const totalQ = Number(st.total) || (Array.isArray(st.results) && st.results.length ? st.results.length : SPRINT_DAILY_COUNT);
     return `
+      ${renderCatchupBannerHtml('sprint')}
       <div class="card stack-md" style="text-align:center;">
         <div style="font-size:48px;">${st.correct === totalQ ? '👑' : st.correct >= Math.ceil(totalQ * 0.6) ? '🎉' : '💪'}</div>
         <h3 style="margin:0;font-size:19px;font-weight:800;color:var(--se-navy-900);">
@@ -1911,14 +2134,14 @@ window.DarDailyGames = (function () {
   }
 
   function loadMemoryState() {
-    const today = getTodayKey();
-    const key = `${userKeyPrefix()}_memory_${today}`;
-    const todayDeck = getTodayMemoryDeck(today);
+    const playDate = getActivePlayDateKey('memory');
+    const key = `${userKeyPrefix()}_memory_${playDate}`;
+    const todayDeck = getTodayMemoryDeck(playDate);
     try {
       const saved = JSON.parse(localStorage.getItem(key) || 'null');
       if (
         saved &&
-        saved.date === today &&
+        saved.date === playDate &&
         saved.deckSig === todayDeck.sig &&
         Array.isArray(saved.deck) &&
         saved.deck.length === 12 &&
@@ -1931,9 +2154,9 @@ window.DarDailyGames = (function () {
     } catch (e) {}
 
     const pairs = todayDeck.items.concat(todayDeck.items).map(c => Object.assign({}, c));
-    const deck = seededShuffle(pairs, `mem_${today}_${todayDeck.sig}`);
+    const deck = seededShuffle(pairs, `mem_${playDate}_${todayDeck.sig}`);
     const init = {
-      date: today,
+      date: playDate,
       deckMode: todayDeck.mode,
       deckSig: todayDeck.sig,
       deck,
@@ -1950,7 +2173,8 @@ window.DarDailyGames = (function () {
   }
 
   function saveMemoryState(st) {
-    try { localStorage.setItem(`${userKeyPrefix()}_memory_${getTodayKey()}`, JSON.stringify(st)); } catch (e) {}
+    const playDate = (st && st.date) || getActivePlayDateKey('memory');
+    try { localStorage.setItem(`${userKeyPrefix()}_memory_${playDate}`, JSON.stringify(st)); } catch (e) {}
   }
 
   function getLiveMemorySeconds(st) {
@@ -2014,20 +2238,25 @@ window.DarDailyGames = (function () {
       st.flipped = [];
       DarUI.playSound('correct');
       if (st.matched.length === 12) {
+        const wasCatchup = isCatchupActive('memory');
+        const playDate = (st && st.date) || getActivePlayDateKey('memory');
         st.status = 'won';
         st.seconds = st.startedAtMs
           ? Math.max(1, Math.round((Date.now() - Number(st.startedAtMs)) / 1000))
           : Math.max(1, Number(st.seconds || 1));
         clearDailyTimers();
         const score = Math.max(150, 1000 - st.flips * 28 - st.seconds * 4);
-        markDailyDone('memory');
+        saveMemoryState(st);
+        markDailyDone('memory', { isCatchup: wasCatchup });
         DarUI.celebrate();
-        DarAPI.saveGameScore('ذاكرة اليوم', score, `${st.flips} قلبة • ${formatSec(st.seconds)}`)
+        DarAPI.saveGameScore('ذاكرة اليوم', score, `${st.flips} قلبة • ${formatSec(st.seconds)}`, wasCatchup ? { dateOverride: playDate } : {})
           .then(() => {
             if (window.DarViews && DarViews.Games) DarViews.Games.render();
             if (window.DarApp && DarApp.refreshData) DarApp.refreshData(false);
           })
           .catch(() => {});
+        DarViews.Games.render();
+        return;
       } else {
         st.seconds = getLiveMemorySeconds(st);
       }
@@ -2050,8 +2279,10 @@ window.DarDailyGames = (function () {
   }
 
   function renderMemory() {
+    const playDate = getActivePlayDateKey('memory');
+    const isCatchup = isCatchupActive('memory');
     const st = loadMemoryState();
-    if (st.status !== 'won') {
+    if (st.status !== 'won' && !isCatchup) {
       const lockedHtml = renderCloudDoneIfLocked('memory', '🃏 ذاكرة اليوم');
       if (lockedHtml) return lockedHtml;
     }
@@ -2065,13 +2296,14 @@ window.DarDailyGames = (function () {
       : '';
 
     return `
+      ${renderCatchupBannerHtml('memory')}
       <div class="card stack-md">
         <div class="row-between">
           <div>
             <h3 style="margin:0;font-size:17.5px;font-weight:800;color:var(--se-navy-900);">🃏 ذاكرة اليوم (12 بطاقة)</h3>
             <p class="text-xs text-muted" style="margin:2px 0 0;">نفس الترتيب لكل العائلة اليوم — اكشف الأزواج بأقل قلبات!</p>
           </div>
-          <span class="badge badge-gold" style="white-space:nowrap;flex-shrink:0;">${getTodayKey()}</span>
+          <span class="badge ${isCatchup ? 'badge-warning' : 'badge-gold'}" style="white-space:nowrap;flex-shrink:0;">${isCatchup ? `⏳ أمس ${playDate}` : playDate}</span>
         </div>
 
         ${isPhotoMode ? `
@@ -2157,6 +2389,9 @@ window.DarDailyGames = (function () {
     const gameStreakPill = (id) => {
       const gs = getGameStreak(id);
       const unit = gs.streak === 1 ? 'يوم' : 'أيام';
+      if (gs.catchupEligible) {
+        return `<div class="daily-game-streak risk" style="background:rgba(245,158,11,0.28);border-color:rgba(253,230,138,0.65);color:#FEF3C7;">🛡️ ستريك: <strong>${gs.streak} ${unit}</strong> • درع تعويض أمس متاح!</div>`;
+      }
       if (gs.streak > 0 && gs.doneToday) {
         return `<div class="daily-game-streak active">🔥 ستريك: <strong>${gs.streak} ${unit}</strong>${gs.best > gs.streak ? ` <span style="opacity:0.8;">(أعلى ${gs.best})</span>` : ''}</div>`;
       }
@@ -2512,6 +2747,12 @@ window.DarDailyGames = (function () {
     startMemoryClockIfNeeded,
     flipMemoryCard,
     shareMemoryWhatsapp,
-    shareCloudDoneWhatsapp
+    shareCloudDoneWhatsapp,
+    getActivePlayDateKey,
+    isCatchupActive,
+    getCatchupEligibility,
+    startCatchupMode,
+    exitCatchupMode,
+    renderCatchupBannerHtml
   };
 })();
