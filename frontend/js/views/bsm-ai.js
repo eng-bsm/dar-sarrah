@@ -703,7 +703,8 @@ window.DarViews.BsmAi = (function () {
         chatHistory: priorHistory,
         activeGameGuide: activeGuide ? `${activeGuide.title}: ${activeGuide.guide}` : ''
       });
-      if (res && res.engine === 'gemini-live' && res.reply) {
+      const isLiveGemini = Boolean(res && res.ok && res.reply && (res.engine === 'gemini-live' || String(res.engine || '').toLowerCase().startsWith('gemini')));
+      if (isLiveGemini) {
         // Also update local follow-up context quietly for offline resilience
         try { answerFromLiveSupabase(text); } catch (err) {}
         history[history.length - 1] = { role: 'ai', text: res.reply };

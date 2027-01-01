@@ -2830,7 +2830,7 @@ window.DarAPI = (function () {
               answerIndex: Math.min(Math.max(0, Number(item.answerIndex || 0)), Math.min(4, item.options.length) - 1)
             }));
           if (validQs.length >= Math.min(3, reqCount)) {
-            return { ok: true, quiz: { questions: validQs.slice(0, reqCount) }, engine: res.model || 'gemini-edge' };
+            return { ok: true, quiz: { questions: validQs.slice(0, reqCount) }, engine: 'gemini-live', model: res.model || 'gemini-3.5-flash-lite' };
           }
         }
 
@@ -2880,7 +2880,7 @@ window.DarAPI = (function () {
         if (edgeRes && edgeRes.ok) {
           if (isChat && edgeRes.reply) {
             const cleanReply = String(edgeRes.reply).replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
-            if (cleanReply) return { ok: true, reply: cleanReply, engine: edgeRes.model || 'gemini-edge' };
+            if (cleanReply) return { ok: true, reply: cleanReply, engine: 'gemini-live', model: edgeRes.model || 'gemini-3.5-flash-lite' };
           } else if (!isChat) {
             return edgeRes;
           }
