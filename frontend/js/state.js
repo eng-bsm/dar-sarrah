@@ -1133,7 +1133,7 @@ window.DarState = (function () {
     }
 
     const recentPlayed = games
-      .filter(g => g.date && !String(g.game || '').startsWith('w_'))
+      .filter(g => g.date && !/^(w_|d_)/.test(String(g.game || '')))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
     if (recentPlayed) {
       items.push({

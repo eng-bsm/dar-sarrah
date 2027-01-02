@@ -1786,8 +1786,118 @@ window.DarAPI = (function () {
       startDate: fridayStr,
       endDate: thursdayStr,
       labelAr,
+      daysElapsed: offsetWeeks === 0 ? (daysSinceFriday + 1) : 7,
       daysLeft: Math.max(0, 7 - daysSinceFriday)
     };
+  }
+
+  function getWeekDateKeys(offsetWeeks = 0, dateStrOverride = '') {
+    const wk = getSaudiFridayWeekKey(offsetWeeks, dateStrOverride);
+    const [y, m, d] = wk.startDate.split('-').map(Number);
+    const baseMs = Date.UTC(y, m - 1, d);
+    const keys = [];
+    for (let i = 0; i < 7; i++) {
+      keys.push(new Date(baseMs + i * 86400000).toISOString().slice(0, 10));
+    }
+    return keys;
+  }
+
+  function getMemberWeeklyGamePlays(memberName, gameKey, offsetWeeks = 0) {
+    const cleanName = String(memberName || '').trim();
+    if (!cleanName || !gameKey) return 0;
+    const wk = getSaudiFridayWeekKey(offsetWeeks);
+    const dailyCfg = DAILY_GAME_META[gameKey] || null;
+    if (dailyCfg) {
+      const settings = (DarState.state.data && DarState.state.data.settings) || {};
+      const weekDates = getWeekDateKeys(offsetWeeks);
+      let lockCount = 0;
+      for (let i = 0; i < weekDates.length; i++) {
+        const raw = settings[`daily_done_${weekDates[i]}_${cleanName}`];
+        if (!raw) continue;
+        try {
+          const obj = JSON.parse(raw);
+          if (obj && Number(obj[dailyCfg.id] || 0) > 0) lockCount++;
+        } catch (e) {}
+      }
+      if (lockCount > 0) return Math.min(7, lockCount);
+    }
+    const dbKey = `${wk.weekKey}::${gameKey}`;
+    const row = (DarState.state.data.games || []).find(g => g.game === dbKey && g.memberName === cleanName);
+    if (!row || DarState.num(row.score) <= 0) return 0;
+    const parsed = parseScoreDetails(row.details);
+    const rawCount = parsed.playsCount > 0 ? parsed.playsCount : 1;
+    return dailyCfg ? Math.min(7, rawCount) : rawCount;
+  }
+
+  function getSaudiDateKeyFromIso(isoStr) {
+    if (!isoStr) return '';
+    try {
+      const dt = new Date(isoStr);
+      if (Number.isNaN(dt.getTime())) return '';
+      const ksa = new Date(dt.getTime() + 3 * 3600000);
+      return ksa.toISOString().slice(0, 10);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function getDailyScoresForDate(gameKey, dateStrOverride = '') {
+    const targetDate = String(dateStrOverride || '').trim() || getSaudiDateKey(0);
+    const todayDbKey = `d_${targetDate}::${gameKey}`;
+    const games = (DarState.state.data && DarState.state.data.games) || [];
+    const byMember = new Map();
+
+    // 1) Dedicated per-day score rows (saved with exact score + clean detail)
+    games.forEach(g => {
+      if (g.game === todayDbKey && DarState.num(g.score) > 0 && g.memberName) {
+        const cleanDetail = parseScoreDetails(g.details).cleanDetail;
+        byMember.set(g.memberName, {
+          game: todayDbKey,
+          memberName: g.memberName,
+          score: DarState.num(g.score),
+          details: cleanDetail,
+          date: g.date || ''
+        });
+      }
+    });
+
+    // 2) Seamless backfill from cloud daily_done_YYYY-MM-DD_* locks (already populated for today!)
+    const dailyCfg = DAILY_GAME_META[gameKey] || null;
+    if (dailyCfg) {
+      const settings = (DarState.state.data && DarState.state.data.settings) || {};
+      const prefix = `daily_done_${targetDate}_`;
+      const wkKey = getSaudiFridayWeekKey(0, targetDate).weekKey;
+      const weeklyDbKey = `${wkKey}::${gameKey}`;
+
+      Object.keys(settings).forEach(k => {
+        if (!k.startsWith(prefix)) return;
+        const memberName = k.slice(prefix.length).trim();
+        if (!memberName || byMember.has(memberName)) return;
+        try {
+          const obj = JSON.parse(settings[k]);
+          const sc = Number((obj && obj[dailyCfg.id]) || 0);
+          if (sc > 0) {
+            // Reuse today's clean detail from weekly row if it was updated on the same Saudi date
+            let detail = 'أنهى تحدي اليوم ✓';
+            const wRow = games.find(g => g.game === weeklyDbKey && g.memberName === memberName);
+            if (wRow && getSaudiDateKeyFromIso(wRow.date) === targetDate) {
+              const cd = parseScoreDetails(wRow.details).cleanDetail;
+              if (cd) detail = cd;
+            }
+            byMember.set(memberName, {
+              game: todayDbKey,
+              memberName,
+              score: sc,
+              details: detail,
+              date: (wRow && wRow.date) || ''
+            });
+          }
+        } catch (e) {}
+      });
+    }
+
+    return Array.from(byMember.values())
+      .sort((a, b) => DarState.num(b.score) - DarState.num(a.score));
   }
 
   function formatPlaysAr(count, short = false) {
@@ -1897,9 +2007,9 @@ window.DarAPI = (function () {
     const dateOverride = String((opts && opts.dateOverride) || '').trim();
 
     if (isSupabase()) {
+      const targetDate = dateOverride || getSaudiDateKey(0);
       // STRICT CLOUD ONCE-PER-DAY LOCK for all 5 Daily Challenges (supports yesterday catch-up dateOverride!)
       if (dailyCfg) {
-        const targetDate = dateOverride || getSaudiDateKey(0);
         const lockKey = `daily_done_${targetDate}_${cleanName}`;
         let lockObj = {};
         try {
@@ -1926,10 +2036,15 @@ window.DarAPI = (function () {
 
       const { weekKey } = getSaudiFridayWeekKey(0, dateOverride);
       const weeklyDbKey = `${weekKey}::${gameKey}`;
-      const [allTimeNext, weeklyNext] = await Promise.all([
+      const tasks = [
         upsertSingleGameScore(gameKey, cleanName, earned, details, isCumulative),
         upsertSingleGameScore(weeklyDbKey, cleanName, earned, details, isCumulative)
-      ]);
+      ];
+      if (dailyCfg) {
+        const dailyDbKey = `d_${targetDate}::${gameKey}`;
+        tasks.push(upsertSingleGameScore(dailyDbKey, cleanName, earned, details, false));
+      }
+      const [allTimeNext, weeklyNext] = await Promise.all(tasks);
       try { DarState.saveCache(); } catch (e) {}
       return { ok: true, highScore: allTimeNext, weeklyScore: weeklyNext, added: earned, isCumulative };
     }
@@ -3158,6 +3273,9 @@ window.DarAPI = (function () {
     saveSettings,
     getSaudiDateKey,
     getSaudiFridayWeekKey,
+    getWeekDateKeys,
+    getMemberWeeklyGamePlays,
+    getDailyScoresForDate,
     hasCompletedDailyInCloud,
     getMemberStreaks,
     saveMemberStreaks,

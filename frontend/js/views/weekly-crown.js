@@ -41,10 +41,12 @@ window.DarWeeklyCrown = (function () {
       games.filter(g => g.game === dbKey && DarState.num(g.score) > 0).forEach(g => {
         const name = g.memberName;
         totals[name] = (totals[name] || 0) + DarState.num(g.score);
-        const meta = (window.DarAPI && DarAPI.parseScoreDetails)
-          ? DarAPI.parseScoreDetails(g.details)
-          : { playsCount: 1 };
-        playsMap[name] = (playsMap[name] || 0) + (meta.playsCount > 0 ? meta.playsCount : 1);
+        const wkPlays = (window.DarAPI && DarAPI.getMemberWeeklyGamePlays)
+          ? DarAPI.getMemberWeeklyGamePlays(name, key, offsetWeeks)
+          : ((window.DarAPI && DarAPI.parseScoreDetails)
+              ? DarAPI.parseScoreDetails(g.details).playsCount
+              : 1);
+        playsMap[name] = (playsMap[name] || 0) + (wkPlays > 0 ? wkPlays : 1);
       });
     });
 

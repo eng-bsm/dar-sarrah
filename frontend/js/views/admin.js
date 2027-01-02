@@ -879,7 +879,7 @@ window.DarViews.Admin = (function () {
     const myTotal = myPays.reduce((s, p) => s + DarState.num(p.amount), 0);
     const qCount = (DarState.state.data.qattat || []).length;
     const badges = DarState.getMemberBadges(user.name);
-    const topGamer = (DarState.state.data.games || []).filter(g => DarState.num(g.score) > 0).sort((a, b) => DarState.num(b.score) - DarState.num(a.score))[0];
+    const topGamer = (DarState.state.data.games || []).filter(g => DarState.num(g.score) > 0 && !/^(w_|d_)/.test(String(g.game || ''))).sort((a, b) => DarState.num(b.score) - DarState.num(a.score))[0];
     const memoriesCount = (DarState.state.data.memories || []).length;
 
     const momReqs = (DarState.state.data.momRequests || []).map(DarState.parseMomRequest);

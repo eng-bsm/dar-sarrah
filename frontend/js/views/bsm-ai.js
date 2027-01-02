@@ -422,7 +422,7 @@ window.DarViews.BsmAi = (function () {
       const asksScore = /سكور|نقاط|لعبه|العاب|ثعبان|2048|تحدي|صداره/.test(qNorm);
       const asksMomHelp = /بر|طلبات|نفذ|تكفل/.test(qNorm);
       if (asksScore) {
-        const scores = (DarState.state.data.games || []).filter(g => g.memberName === mentionedMember.name && DarState.num(g.score) > 0);
+        const scores = (DarState.state.data.games || []).filter(g => g.memberName === mentionedMember.name && DarState.num(g.score) > 0 && !/^(w_|d_)/.test(String(g.game || '')));
         if (!scores.length) return `لا توجد نتائج ألعاب مسجلة باسم «${mentionedMember.name}» حتى الآن 🎮`;
         return `🎮 نتائج «${mentionedMember.name}» في ألعاب دار سَرَّة:\n` +
           scores.sort((a, b) => DarState.num(b.score) - DarState.num(a.score))
@@ -510,7 +510,7 @@ window.DarViews.BsmAi = (function () {
 
     // 10. Games Leaderboard, Scores & Latest Player
     if (mentionedGame || /متصدر|صداره|سكور|العاب|لعبه|اخر من لعب|اخر واحد لعب|الاول|المركز/.test(qNorm)) {
-      const games = (DarState.state.data.games || []).filter(g => DarState.num(g.score) > 0);
+      const games = (DarState.state.data.games || []).filter(g => DarState.num(g.score) > 0 && !/^(w_|d_)/.test(String(g.game || '')));
       if (/اخر من لعب|اخر واحد لعب|مين لعب/.test(qNorm)) {
         const recent = games.filter(g => g.date).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3);
         if (!recent.length) return 'لم تُسجّل جولات ألعاب بعد 🎮';

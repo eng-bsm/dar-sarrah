@@ -247,16 +247,39 @@ window.DarViews.Games = (function () {
     }
   }
 
+  function getTodayDateLabel() {
+    return (window.DarAPI && DarAPI.getSaudiDateKey) ? DarAPI.getSaudiDateKey(0) : new Date().toISOString().slice(0, 10);
+  }
+
+  function getScopedPlaysMeta(gameKey, entry, scopeMode = 'all') {
+    const base = parseScoreMeta(entry && entry.details);
+    if (scopeMode === 'today') {
+      return { cleanDetail: base.cleanDetail, playsCount: 1, playsLabel: '', playsShort: '' };
+    }
+    if (scopeMode === 'weekly' && window.DarAPI && DarAPI.getMemberWeeklyGamePlays && entry && entry.memberName) {
+      const wkCount = DarAPI.getMemberWeeklyGamePlays(entry.memberName, gameKey, 0);
+      if (wkCount > 0) {
+        return {
+          cleanDetail: base.cleanDetail,
+          playsCount: wkCount,
+          playsLabel: DarAPI.formatPlaysAr ? DarAPI.formatPlaysAr(wkCount, false) : base.playsLabel,
+          playsShort: DarAPI.formatPlaysAr ? DarAPI.formatPlaysAr(wkCount, true) : base.playsShort
+        };
+      }
+    }
+    return base;
+  }
+
   function getActiveGamePodiumMeta() {
     const map = {
-      snake: ['الثعبان', 'متصدرو لعبة الثعبان', false],
-      g2048: ['لعبة 2048', 'متصدرو لعبة 2048', false],
-      baby_runner: [window.DarBabyRunner ? DarBabyRunner.GAME_KEY : 'مغامرات عبدالرحمن و جود', 'متصدرو مغامرات عبدالرحمن و جود', false],
-      wordle: ['الكلمة اليومية', 'صدارة الكلمة اليومية (هذا الأسبوع)', true],
-      daily_puzzle: ['بازل اليوم', 'صدارة بازل اليوم (هذا الأسبوع)', true],
-      daily_connections: ['روابط الدار', 'صدارة روابط الدار (هذا الأسبوع)', true],
-      daily_sprint: ['تحدي 60 ثانية', 'صدارة تحدي 60 ثانية (هذا الأسبوع)', true],
-      daily_memory: ['ذاكرة اليوم', 'صدارة ذاكرة اليوم (هذا الأسبوع)', true]
+      snake: ['الثعبان', 'متصدرو لعبة الثعبان', 'all'],
+      g2048: ['لعبة 2048', 'متصدرو لعبة 2048', 'all'],
+      baby_runner: [window.DarBabyRunner ? DarBabyRunner.GAME_KEY : 'مغامرات عبدالرحمن و جود', 'متصدرو مغامرات عبدالرحمن و جود', 'all'],
+      wordle: ['الكلمة اليومية', 'صدارة الكلمة اليومية (هذا الأسبوع)', 'weekly'],
+      daily_puzzle: ['بازل اليوم', 'صدارة بازل اليوم (هذا الأسبوع)', 'weekly'],
+      daily_connections: ['روابط الدار', 'صدارة روابط الدار (هذا الأسبوع)', 'weekly'],
+      daily_sprint: ['تحدي 60 ثانية', 'صدارة تحدي 60 ثانية (هذا الأسبوع)', 'weekly'],
+      daily_memory: ['ذاكرة اليوم', 'صدارة ذاكرة اليوم (هذا الأسبوع)', 'weekly']
     };
     return map[activeGame] || null;
   }
@@ -264,22 +287,28 @@ window.DarViews.Games = (function () {
   function openActiveGamePodiumSheet() {
     const meta = getActiveGamePodiumMeta();
     if (!meta) return;
-    const [gameKey, titleText, useWeekly] = meta;
-    const list = topNOf(gameKey, 200, useWeekly);
+    const [gameKey, titleText, scopeMode] = meta;
+    const list = topNOf(gameKey, 200, scopeMode);
     const medals = ['🥇', '🥈', '🥉'];
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+    const wk = (scopeMode === 'weekly' && window.DarAPI && DarAPI.getSaudiFridayWeekKey)
+      ? DarAPI.getSaudiFridayWeekKey()
+      : null;
     const html = list.length ? `
       <div class="stack-sm">
         ${list.map((e, i) => {
           const isMe = e.memberName === me;
-          const m = parseScoreMeta(e.details);
+          const m = getScopedPlaysMeta(gameKey, e, scopeMode);
           return `
             <div class="leader-row" style="${isMe ? 'background:var(--se-blue-50);border-color:#93C5FD;' : ''}">
               <div style="min-width:0;">
                 <span style="font-weight:700;">${medals[i] || `#${i + 1}`} ${DarState.esc(DarState.displayName(e.memberName))}${isMe ? ' <span class="badge badge-navy" style="font-size:9.5px;padding:1px 6px;">أنت</span>' : ''}</span>
                 <div style="font-size:11px;color:var(--se-ink-500);margin-top:2px;">${DarState.esc(m.cleanDetail || 'نتيجة مسجلة')}</div>
               </div>
-              <span class="badge ${i === 0 ? 'badge-gold' : 'badge-navy'}">${DarState.num(e.score)} نقطة</span>
+              <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
+                <span class="badge ${i === 0 ? 'badge-gold' : 'badge-navy'}">${DarState.num(e.score)} نقطة</span>
+                ${m.playsLabel ? `<span class="score-plays-pill">${DarState.esc(m.playsLabel)}</span>` : ''}
+              </div>
             </div>
           `;
         }).join('')}
@@ -287,7 +316,9 @@ window.DarViews.Games = (function () {
     ` : `<div class="empty-state" style="padding:20px 12px;"><p style="margin:0;">لا توجد نتائج مسجلة بعد — كن أول المتصدرين! 🏆</p></div>`;
     DarUI.openSheet({
       title: `🏆 ${titleText}`,
-      subtitle: `${list.length} لاعب في الصدارة`,
+      subtitle: wk
+        ? `${list.length} لاعب هذا الأسبوع (${wk.labelAr})`
+        : `${list.length} لاعب في الصدارة`,
       html
     });
   }
@@ -365,13 +396,14 @@ window.DarViews.Games = (function () {
     const isCategoryPage = activeGame === 'cat_daily' || activeGame === 'cat_solo' || activeGame === 'cat_multi';
     const hasPodiumSheet = Boolean(getActiveGamePodiumMeta());
     const showBabyAdminBtn = activeGame === 'baby_runner' && DarState.isPrimaryAdmin() && window.DarBabyRunner;
+    const todayLbl = getTodayDateLabel();
 
     const backBar = `
       <div class="games-sticky-backbar">
         <button type="button" class="games-back-btn" onclick="DarViews.Games.openGame('${backTarget}')">${backLabel}</button>
         <div style="display:flex;gap:5px;flex-shrink:0;align-items:center;">
           ${showBabyAdminBtn ? `<button type="button" class="btn btn-primary btn-xs" onclick="DarBabyRunner.openAccessSheet()" title="صلاحية التجربة">👥 الإتاحة</button>` : ''}
-          ${hasPodiumSheet ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarViews.Games.openActiveGamePodiumSheet()" title="لوحة الصدارة">🏆 الصدارة</button>` : ''}
+          ${hasPodiumSheet ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarViews.Games.openActiveGamePodiumSheet()" title="${isDailyChild ? 'صدارة هذا الأسبوع للعبة' : 'لوحة الصدارة'}">${isDailyChild ? '🏆 صدارة الأسبوع' : '🏆 الصدارة'}</button>` : ''}
           ${hasGuide ? `<button type="button" class="btn btn-gold btn-xs" onclick="DarViews.Games.openHelpSheet()">${DarIcons.get('help', 13)} الشرح</button>` : ''}
           ${!isCategoryPage ? `
             <button type="button" id="gamesSoundToggleBtn" class="btn btn-soft btn-xs" onclick="DarViews.Games.toggleSound()" aria-label="الصوت">
@@ -393,15 +425,15 @@ window.DarViews.Games = (function () {
     } else if (activeGame === 'cat_multi') {
       el.innerHTML = backBar + renderMultiCategory();
     } else if (activeGame === 'daily_puzzle' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderPuzzle() + `<div class="card card-compact">${renderGamePodium('بازل اليوم', 'صدارة بازل اليوم (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>`;
+      el.innerHTML = backBar + DarDailyGames.renderPuzzle() + `<div class="card card-compact">${renderGamePodium('بازل اليوم', `صدارة بازل اليوم (اليوم • ${todayLbl})`, 'activeGamePodiumSlot', 'today')}</div>`;
       DarDailyGames.startPuzzleClockIfNeeded();
     } else if (activeGame === 'daily_connections' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderConnections() + `<div class="card card-compact">${renderGamePodium('روابط الدار', 'صدارة روابط الدار (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>`;
+      el.innerHTML = backBar + DarDailyGames.renderConnections() + `<div class="card card-compact">${renderGamePodium('روابط الدار', `صدارة روابط الدار (اليوم • ${todayLbl})`, 'activeGamePodiumSlot', 'today')}</div>`;
     } else if (activeGame === 'daily_sprint' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderSprint() + `<div class="card card-compact">${renderGamePodium('تحدي 60 ثانية', 'صدارة تحدي 60 ثانية (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>`;
+      el.innerHTML = backBar + DarDailyGames.renderSprint() + `<div class="card card-compact">${renderGamePodium('تحدي 60 ثانية', `صدارة تحدي 60 ثانية (اليوم • ${todayLbl})`, 'activeGamePodiumSlot', 'today')}</div>`;
       DarDailyGames.startSprintClockIfNeeded();
     } else if (activeGame === 'daily_memory' && window.DarDailyGames) {
-      el.innerHTML = backBar + DarDailyGames.renderMemory() + `<div class="card card-compact">${renderGamePodium('ذاكرة اليوم', 'صدارة ذاكرة اليوم (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>`;
+      el.innerHTML = backBar + DarDailyGames.renderMemory() + `<div class="card card-compact">${renderGamePodium('ذاكرة اليوم', `صدارة ذاكرة اليوم (اليوم • ${todayLbl})`, 'activeGamePodiumSlot', 'today')}</div>`;
       DarDailyGames.startMemoryClockIfNeeded();
     } else if (activeGame === 'tahadi') {
       el.innerHTML = backBar + renderTahadi();
@@ -454,18 +486,19 @@ window.DarViews.Games = (function () {
 
   function refreshVisiblePodium() {
     if (!DarState.state.currentUser || DarState.state.activeTab !== 'games') return;
+    const todayLbl = getTodayDateLabel();
     const podiumMap = {
-      daily_puzzle: ['بازل اليوم', 'صدارة بازل اليوم (هذا الأسبوع)', true],
-      daily_connections: ['روابط الدار', 'صدارة روابط الدار (هذا الأسبوع)', true],
-      daily_sprint: ['تحدي 60 ثانية', 'صدارة تحدي 60 ثانية (هذا الأسبوع)', true],
-      daily_memory: ['ذاكرة اليوم', 'صدارة ذاكرة اليوم (هذا الأسبوع)', true],
-      wordle: ['الكلمة اليومية', 'صدارة الكلمة اليومية (هذا الأسبوع)', true]
+      daily_puzzle: ['بازل اليوم', `صدارة بازل اليوم (اليوم • ${todayLbl})`, 'today'],
+      daily_connections: ['روابط الدار', `صدارة روابط الدار (اليوم • ${todayLbl})`, 'today'],
+      daily_sprint: ['تحدي 60 ثانية', `صدارة تحدي 60 ثانية (اليوم • ${todayLbl})`, 'today'],
+      daily_memory: ['ذاكرة اليوم', `صدارة ذاكرة اليوم (اليوم • ${todayLbl})`, 'today'],
+      wordle: ['الكلمة اليومية', `صدارة الكلمة اليومية (اليوم • ${todayLbl})`, 'today']
     };
     if (podiumMap[activeGame]) {
       const slot = document.getElementById('activeGamePodiumSlot');
       if (slot) {
-        const [gk, title, wk] = podiumMap[activeGame];
-        slot.outerHTML = renderGamePodium(gk, title, 'activeGamePodiumSlot', wk);
+        const [gk, title, sc] = podiumMap[activeGame];
+        slot.outerHTML = renderGamePodium(gk, title, 'activeGamePodiumSlot', sc);
         return;
       }
     }
@@ -489,12 +522,19 @@ window.DarViews.Games = (function () {
     }
   }
 
-  function topOf(gameKey, useWeekly = false) {
-    return topNOf(gameKey, 1, useWeekly)[0] || null;
+  function topOf(gameKey, scope = false) {
+    return topNOf(gameKey, 1, scope)[0] || null;
   }
 
-  function topNOf(gameKey, limit = 3, useWeekly = false) {
-    const dbKey = resolveScopedGameKey(gameKey, useWeekly);
+  function topNOf(gameKey, limit = 3, scope = false) {
+    const scopeMode = scope === 'today' ? 'today' : (scope === 'weekly' || scope === true ? 'weekly' : 'all');
+    if (scopeMode === 'today') {
+      const list = (window.DarAPI && DarAPI.getDailyScoresForDate)
+        ? DarAPI.getDailyScoresForDate(gameKey)
+        : [];
+      return list.slice(0, limit);
+    }
+    const dbKey = resolveScopedGameKey(gameKey, scopeMode === 'weekly');
     return (DarState.state.data.games || [])
       .filter(g => g.game === dbKey && DarState.num(g.score) > 0)
       .sort((a, b) => DarState.num(b.score) - DarState.num(a.score))
@@ -502,7 +542,8 @@ window.DarViews.Games = (function () {
   }
 
   function renderCardTop3(gameKey, useWeekly = false) {
-    const list = topNOf(gameKey, 3, useWeekly);
+    const scopeMode = useWeekly === 'today' ? 'today' : (useWeekly ? 'weekly' : 'all');
+    const list = topNOf(gameKey, 3, scopeMode);
     const medals = ['🥇', '🥈', '🥉'];
     if (!list.length) {
       return `<div class="game-top3-strip"><div class="game-top3-line" style="justify-content:center;opacity:0.8;"><span>لا توجد نتائج هذا الأسبوع — كن الأول!</span></div></div>`;
@@ -510,7 +551,7 @@ window.DarViews.Games = (function () {
     return `
       <div class="game-top3-strip">
         ${list.map((e, i) => {
-          const meta = parseScoreMeta(e.details);
+          const meta = getScopedPlaysMeta(gameKey, e, scopeMode);
           return `
             <div class="game-top3-line">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${medals[i]} ${DarState.esc(DarState.displayName(e.memberName))}</span>
@@ -533,10 +574,11 @@ window.DarViews.Games = (function () {
     render();
   }
 
-  function renderGamePodium(gameKey, titleText, containerId = '', useWeekly = false) {
-    const list = topNOf(gameKey, 200, useWeekly);
+  function renderGamePodium(gameKey, titleText, containerId = '', scope = false) {
+    const scopeMode = scope === 'today' ? 'today' : (scope === 'weekly' || scope === true ? 'weekly' : 'all');
+    const list = topNOf(gameKey, 200, scopeMode);
     const medals = ['🥇', '🥈', '🥉'];
-    const secId = `podium_${gameKey}_${useWeekly ? 'w' : 'a'}`;
+    const secId = `podium_${gameKey}_${scopeMode}`;
     const isExpanded = Boolean(expandedBoardSections[secId]);
     const visible = isExpanded ? list : list.slice(0, 3);
     const remaining = list.length - visible.length;
@@ -545,7 +587,7 @@ window.DarViews.Games = (function () {
     const showPinnedMe = !isExpanded && myIdx >= 3;
 
     const renderRow = (e, i) => {
-      const meta = parseScoreMeta(e.details);
+      const meta = getScopedPlaysMeta(gameKey, e, scopeMode);
       const isMe = e.memberName === me;
       return `
         <div class="game-podium-row ${i === 0 ? 'rank-1' : ''} ${isMe ? 'is-me-row' : ''}">
@@ -565,11 +607,15 @@ window.DarViews.Games = (function () {
       `;
     };
 
+    const emptyMsg = scopeMode === 'today'
+      ? 'لا توجد نتائج لليوم بعد — كن أول من يفتتح صدارة اليوم! 🔥'
+      : 'لا توجد نتائج مسجلة بعد — كن أول المتصدرين!';
+
     return `
       <div ${containerId ? `id="${containerId}"` : ''} class="stack-sm" style="padding-top:4px;">
         <div class="row-between">
           <span class="text-xs font-bold" style="color:var(--se-navy-900);">🏆 ${DarState.esc(titleText)}</span>
-          <span class="text-xs text-muted">${list.length ? `${list.length} ${list.length === 1 ? 'لاعب' : list.length === 2 ? 'لاعبين' : 'لاعبين'}` : 'ابدأ التسجيل'}</span>
+          <span class="text-xs text-muted">${list.length ? `${list.length} ${list.length === 1 ? 'لاعب' : 'لاعبين'}` : 'ابدأ التسجيل'}</span>
         </div>
         ${list.length
           ? `<div class="game-podium-list">
@@ -584,7 +630,7 @@ window.DarViews.Games = (function () {
                  <span>${isExpanded ? 'إخفاء القائمة ▴' : `عرض باقي الترتيب (+${remaining}) ▾`}</span>
                </button>
              ` : ''}`
-          : `<div class="text-xs text-muted" style="text-align:center;padding:8px;">لا توجد نتائج مسجلة بعد — كن أول المتصدرين!</div>`}
+          : `<div class="text-xs text-muted" style="text-align:center;padding:8px;">${emptyMsg}</div>`}
       </div>
     `;
   }
@@ -596,7 +642,7 @@ window.DarViews.Games = (function () {
     const anyMultiLive = tahadiLive || salfaLive || insanLive;
     const coord = DarState.getCoordinatorName();
     const lastPlayed = (DarState.state.data.games || [])
-      .filter(g => g.date && !String(g.game || '').startsWith('w_'))
+      .filter(g => g.date && !/^(w_|d_)/.test(String(g.game || '')))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
     const streakInfo = window.DarDailyGames ? DarDailyGames.getStreakInfo() : { streak: 0, doneToday: {} };
@@ -2392,7 +2438,7 @@ window.DarViews.Games = (function () {
           `}
         `}
       </div>
-      <div class="card card-compact">${renderGamePodium('الكلمة اليومية', 'صدارة الكلمة اليومية (هذا الأسبوع)', 'activeGamePodiumSlot', true)}</div>
+      <div class="card card-compact">${renderGamePodium('الكلمة اليومية', `صدارة الكلمة اليومية (اليوم • ${getTodayDateLabel()})`, 'activeGamePodiumSlot', 'today')}</div>
     `;
   }
 
@@ -2699,31 +2745,35 @@ window.DarViews.Games = (function () {
     ];
     const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
 
-    // Weekly overall champion across the 5 Daily Challenges ONLY (fair equal daily chances for everyone!)
+    // Overall champion across the 5 Daily Challenges (Weekly: this week only | All-Time: cumulative history)
     const DAILY_FIVE_KEYS = ['الكلمة اليومية', 'بازل اليوم', 'روابط الدار', 'تحدي 60 ثانية', 'ذاكرة اليوم'];
-    let weeklyChampionHtml = '';
-    if (isWeekly) {
+    let overallChampionHtml = '';
+    {
       const totals = {};
       const totalPlaysMap = {};
       DAILY_FIVE_KEYS.forEach(key => {
-        const dbKey = `${wk.weekKey}::${key}`;
+        const dbKey = isWeekly ? `${wk.weekKey}::${key}` : key;
         games.filter(g => g.game === dbKey && DarState.num(g.score) > 0).forEach(g => {
           totals[g.memberName] = (totals[g.memberName] || 0) + DarState.num(g.score);
-          const meta = parseScoreMeta(g.details);
-          totalPlaysMap[g.memberName] = (totalPlaysMap[g.memberName] || 0) + (meta.playsCount > 0 ? meta.playsCount : 1);
+          const playsForGame = isWeekly
+            ? ((window.DarAPI && DarAPI.getMemberWeeklyGamePlays)
+                ? DarAPI.getMemberWeeklyGamePlays(g.memberName, key, 0)
+                : (parseScoreMeta(g.details).playsCount || 1))
+            : (parseScoreMeta(g.details).playsCount > 0 ? parseScoreMeta(g.details).playsCount : 1);
+          totalPlaysMap[g.memberName] = (totalPlaysMap[g.memberName] || 0) + Math.max(1, playsForGame);
         });
       });
       const rankedOverall = Object.entries(totals).sort((a, b) => b[1] - a[1]);
       if (rankedOverall.length) {
-        const wkSecId = 'board_weekly_overall';
-        const wkExpanded = Boolean(expandedBoardSections[wkSecId]);
-        const wkVisible = wkExpanded ? rankedOverall : rankedOverall.slice(0, 5);
-        const wkRem = rankedOverall.length - wkVisible.length;
+        const ovSecId = isWeekly ? 'board_weekly_overall' : 'board_all_overall';
+        const ovExpanded = Boolean(expandedBoardSections[ovSecId]);
+        const ovVisible = ovExpanded ? rankedOverall : rankedOverall.slice(0, 5);
+        const ovRem = rankedOverall.length - ovVisible.length;
         const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
-        const myWkIdx = rankedOverall.findIndex(([name]) => name === me);
-        const showPinnedWkMe = !wkExpanded && myWkIdx >= 5;
+        const myOvIdx = rankedOverall.findIndex(([name]) => name === me);
+        const showPinnedOvMe = !ovExpanded && myOvIdx >= 5;
 
-        const renderWkRow = ([name, pts], i) => {
+        const renderOvRow = ([name, pts], i) => {
           const pCount = totalPlaysMap[name] || 0;
           const pLabel = (window.DarAPI && DarAPI.formatPlaysAr) ? DarAPI.formatPlaysAr(pCount, false) : '';
           const isMe = name === me;
@@ -2744,25 +2794,34 @@ window.DarViews.Games = (function () {
           `;
         };
 
-        weeklyChampionHtml = `
+        const daysElapsed = Number(wk.daysElapsed || 1);
+        overallChampionHtml = `
           <div class="card card-compact stack-sm" style="background:linear-gradient(135deg,#001F5E 0%,#0052B4 100%);color:#FFFFFF;border:1.5px solid #FCD34D;">
             <div class="row-between" style="flex-wrap:wrap;gap:6px;">
-              <span class="badge" style="background:rgba(252,211,77,0.22);color:#FDE68A;">👑 نجوم الأسبوع (التحديات اليومية الـ 5 • ${rankedOverall.length})</span>
-              <span class="text-xs" style="color:rgba(255,255,255,0.85);">باقي ${wk.daysLeft} ${wk.daysLeft === 1 ? 'يوم' : 'أيام'}</span>
+              <span class="badge" style="background:rgba(252,211,77,0.22);color:#FDE68A;">
+                ${isWeekly
+                  ? `👑 نجوم الأسبوع (التحديات اليومية الـ 5 • ${rankedOverall.length})`
+                  : `🏆 نجوم الترتيب العام (التحديات اليومية الـ 5 • ${rankedOverall.length})`}
+              </span>
+              <span class="text-xs" style="color:rgba(255,255,255,0.85);">
+                ${isWeekly
+                  ? `اليوم ${daysElapsed}/7 • باقي ${wk.daysLeft} ${wk.daysLeft === 1 ? 'يوم' : 'أيام'}`
+                  : 'السجل التاريخي الكامل'}
+              </span>
             </div>
             <div class="stack-sm">
-              ${wkVisible.map((row, i) => renderWkRow(row, i)).join('')}
-              ${showPinnedWkMe ? `
+              ${ovVisible.map((row, i) => renderOvRow(row, i)).join('')}
+              ${showPinnedOvMe ? `
                 <div class="podium-me-divider-light">ترتيبك الحالي</div>
-                ${renderWkRow(rankedOverall[myWkIdx], myWkIdx)}
+                ${renderOvRow(rankedOverall[myOvIdx], myOvIdx)}
               ` : ''}
             </div>
             ${rankedOverall.length > 5 ? `
-              <button type="button" class="board-expand-btn-light" onclick="DarViews.Games.toggleBoardSection('${wkSecId}')">
-                <span>${wkExpanded ? 'إخفاء القائمة ▴' : `عرض باقي الترتيب (+${wkRem}) ▾`}</span>
+              <button type="button" class="board-expand-btn-light" onclick="DarViews.Games.toggleBoardSection('${ovSecId}')">
+                <span>${ovExpanded ? 'إخفاء القائمة ▴' : `عرض باقي الترتيب (+${ovRem}) ▾`}</span>
               </button>
             ` : ''}
-            ${DarState.isAdmin() && window.DarWeeklyCrown ? `
+            ${isWeekly && DarState.isAdmin() && window.DarWeeklyCrown ? `
               <button type="button" class="btn btn-gold btn-sm btn-block" onclick="DarWeeklyCrown.openAdminStudioSheet(0)">
                 🏆 معاينة ونشر بوستر أبطال الأسبوع
               </button>
@@ -2785,7 +2844,7 @@ window.DarViews.Games = (function () {
       const showPinnedMe = !isExpanded && myIdx >= 3;
 
       const renderEntryRow = (e, i) => {
-        const meta = parseScoreMeta(e.details);
+        const meta = getScopedPlaysMeta(gk, e, isWeekly ? 'weekly' : 'all');
         const isMe = e.memberName === meName;
         return `
           <div class="game-podium-row ${i === 0 ? 'rank-1' : ''} ${isMe ? 'is-me-row' : ''}">
@@ -2848,11 +2907,11 @@ window.DarViews.Games = (function () {
 
         <div class="card card-compact text-xs" style="background:#EFF6FF;border-color:#BFDBFE;color:var(--se-navy-900);line-height:1.55;">
           ${isWeekly
-            ? `🗓️ <strong>موسم أسبوع الجمعة (${DarState.esc(wk.startDate)})</strong> — تتصفّر الصدارة الأسبوعية تلقائياً كل <strong>جمعة 12:00 ص</strong> لتعطي الجميع فرصة عادلة للتصدّر!`
-            : `👑 <strong>السجل العام التاريخي</strong> — مجموع نقاطك التراكمي في جميع الأسابيع وأعلى أرقامك القياسية.`}
+            ? `🗓️ <strong>موسم أسبوع الجمعة (${DarState.esc(wk.startDate)})</strong> — تُحسب النقاط والجولات للأسبوع الحالي فقط (5 تحديات يومياً)، وتتصفّر تلقائياً كل <strong>جمعة 12:00 ص</strong>!`
+            : `👑 <strong>السجل العام التاريخي</strong> — مجموع نقاطك وجولاتك التراكمية في جميع الأسابيع وأعلى أرقامك القياسية.`}
         </div>
 
-        ${weeklyChampionHtml}
+        ${overallChampionHtml}
         ${familyStreaksHtml}
         ${sections || `<div class="card" style="text-align:center;">${isWeekly ? 'بانتظار أول نتيجة في موسم هذا الأسبوع — ابدأ اللعب الآن وتصدّر! 🔥' : 'لا توجد نتائج مسجلة بعد — ابدأ اللعب الآن!'}</div>`}
       </div>
