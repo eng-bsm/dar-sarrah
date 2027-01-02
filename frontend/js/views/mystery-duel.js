@@ -3,7 +3,7 @@
  * - 1 ضد 1 لايف بدون كشف هوية الخصم حتى نهاية المباراة (لحظة «🎭 كشف القناع!»)
  * - لعبتان في ميدان واحد بإطلاق مرحلي:
  *   1) ❌⭕ إكس أو المتلاشية (Infinite X-O) — تُدشّن أولاً للعائلة
- *   2) 🔵🟡 أربع في صف (Connect 4) — متاحة للتجربة أولاً وتُدشّن لاحقاً بضغطة زر
+ *   2) 🔴🟡 أربع في صف (Connect 4) — متاحة للتجربة أولاً وتُدشّن لاحقاً بضغطة زر
  * - نفس نظام الإتاحة والتدشين الرسمي للعائلة (أدمن + مختبرين + إشعار فوري + منشور ساحة الدار)
  * - مؤقت 15 ثانية لكل حركة + إيموجي صامت (😂 🔥 👀 🤯) + وضع تدريب سريع
  */
@@ -137,7 +137,7 @@ window.DarMysteryDuel = (() => {
   }
 
   function getGameTitleAr(gType) {
-    return gType === 'c4' ? 'أربع في صف 🔵🟡' : 'إكس أو المتلاشية ❌⭕';
+    return gType === 'c4' ? 'أربع في صف 🔴🟡' : 'إكس أو المتلاشية ❌⭕';
   }
 
   function getMyWinsCount() {
@@ -188,7 +188,7 @@ window.DarMysteryDuel = (() => {
     const launchBlockHtml = mode !== 'live' ? `
       <div class="stack-xs" style="background:rgba(255,255,255,0.82);padding:10px;border-radius:12px;border:1px solid rgba(0,31,94,0.1);margin-bottom:9px;">
         <div style="font-size:12px;font-weight:800;color:#001F5E;">🎉 المرحلة 1 — تدشين الميدان بـ «❌⭕ إكس أو المتلاشية»:</div>
-        <div style="font-size:11px;color:#4A608B;">(ستبقى «🔵🟡 أربع في صف» مخفية كـ «قريباً» إلى أن تدشّنها لاحقاً بضغطة زر!)</div>
+        <div style="font-size:11px;color:#4A608B;">(ستبقى «🔴🟡 أربع في صف» مخفية كـ «قريباً» إلى أن تدشّنها لاحقاً بضغطة زر!)</div>
         <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#1E293B;cursor:pointer;">
           <input type="checkbox" id="mdLaunchPushChk" checked style="width:17px;height:17px;accent-color:#0066CC;" />
           <span>🔔 إرسال إشعار فوري لجوالات العائلة</span>
@@ -208,7 +208,7 @@ window.DarMysteryDuel = (() => {
     ` : (c4Mode !== 'live' ? `
       <div class="stack-xs" style="background:rgba(255,255,255,0.85);padding:10px;border-radius:12px;border:1px solid rgba(0,31,94,0.1);margin-bottom:9px;">
         <div style="font-size:12.5px;font-weight:800;color:#047857;">✅ إكس أو المتلاشية مفتوحة الآن لجميع العائلة</div>
-        <div style="font-size:12px;font-weight:800;color:#001F5E;margin-top:4px;">🎉 المرحلة 2 — تدشين «🔵🟡 أربع في صف» للجميع:</div>
+        <div style="font-size:12px;font-weight:800;color:#001F5E;margin-top:4px;">🎉 المرحلة 2 — تدشين «🔴🟡 أربع في صف» للجميع:</div>
         <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#1E293B;cursor:pointer;">
           <input type="checkbox" id="mdC4PushChk" checked style="width:17px;height:17px;accent-color:#0066CC;" />
           <span>🔔 إرسال إشعار فوري بوصول «أربع في صف»</span>
@@ -220,7 +220,7 @@ window.DarMysteryDuel = (() => {
       </div>
       <div class="stack-xs">
         <button type="button" id="mdLaunchC4Btn" class="btn btn-gold btn-block btn-sm" style="font-weight:900;" onclick="DarMysteryDuel.launchC4Official()">
-          🚀 تدشين «أربع في صف 🔵🟡» للجميع الآن
+          🚀 تدشين «أربع في صف 🔴🟡» للجميع الآن
         </button>
         <button type="button" class="btn btn-soft btn-xs" onclick="DarMysteryDuel.setMode('admin_only')">🔒 إرجاع الميدان بالكامل لوضع التجربة</button>
       </div>
@@ -366,7 +366,7 @@ window.DarMysteryDuel = (() => {
     if (!DarState.isPrimaryAdmin()) return;
     const sendPush = Boolean(document.getElementById('mdC4PushChk')?.checked);
     const publishPost = Boolean(document.getElementById('mdC4PostChk')?.checked);
-    if (!confirm('تأكيد تدشين لعبة «🔵🟡 أربع في صف» داخل ميدان التحدي المجهول لجميع العائلة الآن؟ 🚀')) return;
+    if (!confirm('تأكيد تدشين لعبة «🔴🟡 أربع في صف» داخل ميدان التحدي المجهول لجميع العائلة الآن؟ 🚀')) return;
 
     const btn = document.getElementById('mdLaunchC4Btn');
     if (btn) { btn.disabled = true; btn.textContent = 'جاري تدشين أربع في صف...'; }
@@ -380,8 +380,8 @@ window.DarMysteryDuel = (() => {
       if (publishPost && DarAPI.addMemory) {
         await DarAPI.addMemory({
           kind: 'خبر',
-          title: '🔵🟡 وصلت لعبة «أربع في صف» في ميدان التحدي المجهول!',
-          body: 'أضفنا اليوم اللعبة الثانية في «⚔️ ميدان التحدي المجهول»: لعبة «🔵🟡 أربع في صف» لايف 1 ضد 1 ضد خصم مجهول!\nاختر العمود الصح، اصنع 4 متتالية، واكشف قناع خصمك بعد النهاية 🎭🔥',
+          title: '🔴🟡 وصلت لعبة «أربع في صف» في ميدان التحدي المجهول!',
+          body: 'أضفنا اليوم اللعبة الثانية في «⚔️ ميدان التحدي المجهول»: لعبة «🔴🟡 أربع في صف» لايف 1 ضد 1 ضد خصم مجهول!\nاختر العمود الصح، اصنع 4 متتالية، واكشف قناع خصمك بعد النهاية 🎭🔥',
           eventDate: new Date().toISOString().slice(0, 10),
           isAnnual: false,
           majlis: 'all',
@@ -391,7 +391,7 @@ window.DarMysteryDuel = (() => {
 
       if (sendPush && DarAPI.sendWebPush) {
         DarAPI.sendWebPush({
-          title: '🔵🟡 لعبة «أربع في صف» انفتحت في الميدان!',
+          title: '🔴🟡 لعبة «أربع في صف» انفتحت في الميدان!',
           body: 'ادخل «ميدان التحدي المجهول» وجرّب أربع في صف لايف ضد خصم مجهول من العائلة 🎭⚔️',
           tab: 'games',
           excludeMember: getMe(),
@@ -401,12 +401,12 @@ window.DarMysteryDuel = (() => {
 
       DarUI.closeSheet();
       if (window.DarUI && DarUI.playSound) DarUI.playSound('fanfare');
-      DarUI.toast('🚀 تم تدشين «أربع في صف 🔵🟡» لجميع العائلة! 🎉');
+      DarUI.toast('🚀 تم تدشين «أربع في صف 🔴🟡» لجميع العائلة! 🎉');
       if (window.DarApp && DarApp.refreshData) await DarApp.refreshData(false);
       else if (window.DarViews && DarViews.Games) DarViews.Games.render();
     } catch (err) {
       DarUI.toast(err.message || 'تعذر إتمام تدشين أربع في صف');
-      if (btn) { btn.disabled = false; btn.textContent = '🚀 تدشين «أربع في صف 🔵🟡» للجميع الآن'; }
+      if (btn) { btn.disabled = false; btn.textContent = '🚀 تدشين «أربع في صف 🔴🟡» للجميع الآن'; }
     }
   }
 
@@ -969,12 +969,17 @@ window.DarMysteryDuel = (() => {
 
     const optWin = checkXOWin(optBoard);
     let optStatus = 'playing';
+    let shouldRecordWin = false;
     if (optWin) {
       optState.xoWinLine = optWin.line;
       optState.winner = optWin.winner;
       optState.finishedAt = Date.now();
       optState.winReason = '';
       optStatus = 'finished';
+      if (!optState.recorded) {
+        optState.recorded = true;
+        shouldRecordWin = true;
+      }
       if (optState.matchId && !finaleStageByMatch[optState.matchId]) {
         finaleStageByMatch[optState.matchId] = 'board_win';
       }
@@ -989,43 +994,10 @@ window.DarMysteryDuel = (() => {
     if (window.DarUI && DarUI.playSound) DarUI.playSound(optWin ? 'fanfare' : 'tap');
     rerender();
 
-    // 2) Authoritative Supabase sync in background
+    // 2) Single-roundtrip authoritative Supabase write (50% faster + zero rollback flicker!)
     try {
-      let finishedState = null;
-      await DarAPI.mutateGameRoom(ctx.roomKey, room => {
-        const cur = Object.assign({}, room.state || {});
-        if (room.status !== 'playing' || cur.matchId !== st.matchId || cur.turn !== mySlot) return null;
-        const board = Array.isArray(cur.xoBoard) ? cur.xoBoard.slice() : Array(9).fill(0);
-        if (board[idx] !== 0) return null;
-        const qKey = mySlot === 1 ? 'xoQueue1' : 'xoQueue2';
-        const q = Array.isArray(cur[qKey]) ? cur[qKey].slice() : [];
-        if (q.length >= 3) {
-          const oldest = q.shift();
-          board[oldest] = 0;
-        }
-        board[idx] = mySlot;
-        q.push(idx);
-        cur.xoBoard = board;
-        cur[qKey] = q;
-        cur.moveCount = Number(cur.moveCount || 0) + 1;
-
-        const winRes = checkXOWin(board);
-        if (winRes) {
-          cur.xoWinLine = winRes.line;
-          cur.winner = winRes.winner;
-          cur.finishedAt = Date.now();
-          cur.winReason = '';
-          if (!cur.recorded) {
-            cur.recorded = true;
-            finishedState = cur;
-          }
-          return { status: 'finished', state: cur, hostName: 'خصم مجهول 🎭' };
-        }
-        cur.turn = mySlot === 1 ? 2 : 1;
-        cur.turnDeadline = Date.now() + TURN_LIMIT_MS;
-        return { status: 'playing', state: cur, hostName: 'خصم مجهول 🎭' };
-      });
-      if (finishedState) recordWinIfNeeded(finishedState);
+      await DarAPI.saveGameRoom(ctx.roomKey, optStatus, optState, 'خصم مجهول 🎭');
+      if (shouldRecordWin) recordWinIfNeeded(optState);
     } catch (e) {
       await DarAPI.fetchGameRoom(ctx.roomKey).catch(() => {});
       rerender();
@@ -1056,12 +1028,17 @@ window.DarMysteryDuel = (() => {
 
     const optWin = checkC4Win(optBoard);
     let optStatus = 'playing';
+    let shouldRecordWin = false;
     if (optWin) {
       optState.c4WinCells = optWin.cells;
       optState.winner = optWin.winner;
       optState.finishedAt = Date.now();
       optState.winReason = '';
       optStatus = 'finished';
+      if (!optState.recorded) {
+        optState.recorded = true;
+        shouldRecordWin = true;
+      }
       if (optState.matchId && !finaleStageByMatch[optState.matchId]) {
         finaleStageByMatch[optState.matchId] = 'board_win';
       }
@@ -1084,43 +1061,10 @@ window.DarMysteryDuel = (() => {
     if (window.DarUI && DarUI.playSound) DarUI.playSound(optWin ? 'fanfare' : 'point');
     rerender();
 
-    // 2) Authoritative Supabase sync in background
+    // 2) Single-roundtrip authoritative Supabase write (50% faster + zero rollback flicker!)
     try {
-      let finishedState = null;
-      await DarAPI.mutateGameRoom(ctx.roomKey, room => {
-        const cur = Object.assign({}, room.state || {});
-        if (room.status !== 'playing' || cur.matchId !== st.matchId || cur.turn !== mySlot) return null;
-        const board = (Array.isArray(cur.c4Board) ? cur.c4Board : createEmptyC4()).map(row => row.slice());
-        const dropRow = getC4DropRow(board, col);
-        if (dropRow === -1) return null;
-        board[dropRow][col] = mySlot;
-        cur.c4Board = board;
-        cur.c4LastDrop = { r: dropRow, c: col };
-        cur.moveCount = Number(cur.moveCount || 0) + 1;
-
-        const winRes = checkC4Win(board);
-        if (winRes) {
-          cur.c4WinCells = winRes.cells;
-          cur.winner = winRes.winner;
-          cur.finishedAt = Date.now();
-          cur.winReason = '';
-          if (!cur.recorded) {
-            cur.recorded = true;
-            finishedState = cur;
-          }
-          return { status: 'finished', state: cur, hostName: 'خصم مجهول 🎭' };
-        }
-        if (board[0].every(v => v !== 0)) {
-          cur.winner = 0;
-          cur.finishedAt = Date.now();
-          cur.winReason = 'تعادل ناري! 🤝';
-          return { status: 'finished', state: cur, hostName: 'خصم مجهول 🎭' };
-        }
-        cur.turn = mySlot === 1 ? 2 : 1;
-        cur.turnDeadline = Date.now() + TURN_LIMIT_MS;
-        return { status: 'playing', state: cur, hostName: 'خصم مجهول 🎭' };
-      });
-      if (finishedState) recordWinIfNeeded(finishedState);
+      await DarAPI.saveGameRoom(ctx.roomKey, optStatus, optState, 'خصم مجهول 🎭');
+      if (shouldRecordWin) recordWinIfNeeded(optState);
     } catch (e) {
       await DarAPI.fetchGameRoom(ctx.roomKey).catch(() => {});
       rerender();
@@ -1175,6 +1119,20 @@ window.DarMysteryDuel = (() => {
       updatedAt: row.updated_at || new Date().toISOString()
     };
     const prevRoom = DarState.state.data.gameRooms[rk];
+    const prevSt = (prevRoom && prevRoom.state) || {};
+    const nextSt = mapped.state || {};
+
+    // Ignore stale out-of-order packets from an earlier move in the same match so the board NEVER flashes backward!
+    if (
+      prevSt.matchId &&
+      nextSt.matchId === prevSt.matchId &&
+      mapped.status === 'playing' &&
+      prevRoom.status === 'playing' &&
+      Number(nextSt.moveCount || 0) < Number(prevSt.moveCount || 0)
+    ) {
+      return;
+    }
+
     const prevSnap = JSON.stringify(prevRoom || {});
     const nextSnap = JSON.stringify(mapped);
     DarState.state.data.gameRooms[rk] = mapped;
@@ -1194,18 +1152,17 @@ window.DarMysteryDuel = (() => {
     if (prevSnap === nextSnap) return;
     lastPollSnap = myCtx && (myCtx.phase === 'playing' || myCtx.phase === 'waiting') ? nextSnap : buildAllTablesSnap();
 
-    const st = mapped.state || {};
-    if (mapped.status === 'playing' && st.lastEmoji && Number(st.lastEmoji.ts || 0) > lastSeenEmojiTs) {
-      const mySlot = getMySlot(st);
-      if (mySlot && st.lastEmoji.from !== mySlot && st.moveCount === ((prevRoom && prevRoom.state && prevRoom.state.moveCount) || 0)) {
-        lastSeenEmojiTs = Number(st.lastEmoji.ts);
-        spawnEmojiBubble('mdCardOpp', st.lastEmoji.emoji);
+    if (mapped.status === 'playing' && nextSt.lastEmoji && Number(nextSt.lastEmoji.ts || 0) > lastSeenEmojiTs) {
+      const mySlot = getMySlot(nextSt);
+      if (mySlot && nextSt.lastEmoji.from !== mySlot && Number(nextSt.moveCount || 0) === Number(prevSt.moveCount || 0)) {
+        lastSeenEmojiTs = Number(nextSt.lastEmoji.ts);
+        spawnEmojiBubble('mdCardOpp', nextSt.lastEmoji.emoji);
         return;
       }
     }
 
-    if (mapped.status === 'playing' && st.moveCount > ((prevRoom && prevRoom.state && prevRoom.state.moveCount) || 0)) {
-      if (window.DarUI && DarUI.playSound) DarUI.playSound('tap');
+    if (mapped.status === 'playing' && Number(nextSt.moveCount || 0) > Number(prevSt.moveCount || 0)) {
+      if (window.DarUI && DarUI.playSound) DarUI.playSound(nextSt.gameType === 'c4' ? 'point' : 'tap');
     }
     rerender();
   }
@@ -1633,19 +1590,31 @@ window.DarMysteryDuel = (() => {
         return {
           myTok: '✕', oppTok: '◯',
           myTokCls: 'tok-x', oppTokCls: 'tok-o',
-          myPillCls: 'mark-x', myLabel: '✕ الأزرق', oppLabel: '◯ الأحمر'
+          myPillCls: 'mark-x', myLabel: '✕ الأزرق', oppLabel: '◯ الأحمر',
+          myTextColor: '#004D99'
         };
       }
       return {
         myTok: '◯', oppTok: '✕',
         myTokCls: 'tok-o', oppTokCls: 'tok-x',
-        myPillCls: 'mark-o', myLabel: '◯ الأحمر', oppLabel: '✕ الأزرق'
+        myPillCls: 'mark-o', myLabel: '◯ الأحمر', oppLabel: '✕ الأزرق',
+        myTextColor: '#BE123C'
+      };
+    }
+    // Connect 4: Player 1 ALWAYS Ruby Red 🔴, Player 2 ALWAYS Royal Gold 🟡 (identical board on both screens!)
+    if (mySlot === 1) {
+      return {
+        myTok: '🔴', oppTok: '🟡',
+        myTokCls: 'tok-c4-r', oppTokCls: 'tok-c4-y',
+        myPillCls: 'mark-c4-r', myLabel: '🔴 الأحمر', oppLabel: '🟡 الذهبي',
+        myTextColor: '#B91C1C'
       };
     }
     return {
-      myTok: '🔵', oppTok: '🟡',
-      myTokCls: 'tok-c4-me', oppTokCls: 'tok-c4-opp',
-      myPillCls: 'mark-c4', myLabel: '🔵 الأزرق', oppLabel: '🟡 الذهبي'
+      myTok: '🟡', oppTok: '🔴',
+      myTokCls: 'tok-c4-y', oppTokCls: 'tok-c4-r',
+      myPillCls: 'mark-c4-y', myLabel: '🟡 الذهبي', oppLabel: '🔴 الأحمر',
+      myTextColor: '#B45309'
     };
   }
 
@@ -1661,8 +1630,8 @@ window.DarMysteryDuel = (() => {
             <span class="md-vs-token ${mv.myTokCls}">${mv.myTok}</span>
             <div style="min-width:0;">
               <div style="font-size:12px;font-weight:800;color:var(--se-navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">أنت (${DarState.esc(myDisplay)})</div>
-              <div style="font-size:10.5px;font-weight:800;color:${mySlot === 2 && isXO ? '#BE123C' : '#004D99'};">
-                ${isXO ? `علامتك: ${mv.myLabel}` : `قطعتك: ${mv.myLabel}`}
+              <div style="font-size:10.5px;font-weight:800;color:${mv.myTextColor};">
+                ${isXO ? `علامتك: ${mv.myLabel}` : `لونك: ${mv.myLabel}`}
               </div>
             </div>
           </div>
@@ -1675,7 +1644,7 @@ window.DarMysteryDuel = (() => {
           <div id="mdCardOpp" class="md-vs-player opp ${oppTurn ? 'active-opp' : (myTurn ? 'dimmed' : '')}">
             <div style="min-width:0;text-align:left;">
               <div style="font-size:12px;font-weight:800;color:var(--se-navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${DarState.esc(oppMask)}</div>
-              <div style="font-size:10.5px;font-weight:700;color:${oppTurn ? '#B45309' : '#66799E'};">${isPractice ? 'خصم تدريب' : `علامته: ${mv.oppLabel}`}</div>
+              <div style="font-size:10.5px;font-weight:700;color:${oppTurn ? '#B45309' : '#66799E'};">${isPractice ? `تدريب: ${mv.oppLabel}` : `${isXO ? 'علامته' : 'لونه'}: ${mv.oppLabel}`}</div>
             </div>
             <span class="md-vs-token ${mv.oppTokCls}">${mv.oppTok}</span>
           </div>
@@ -1689,8 +1658,8 @@ window.DarMysteryDuel = (() => {
             <span class="md-turn-dot"></span>
             <span style="font-size:13px;line-height:1.35;">
               ${myTurn
-                ? (isXO ? '⚡ دورك الآن! اضغط على أي مربع فاضي' : '⚡ دورك الآن! اضغط على أي عمود')
-                : '⏳ انتظر… دور الخصم المجهول يفكّر الآن'}
+                ? (isXO ? '⚡ دورك الآن! اضغط على أي مربع فاضي' : `⚡ دورك الآن! اختر عمود لإسقاط ${mv.myLabel}`)
+                : `⏳ انتظر… دور الخصم (${mv.oppLabel}) يفكّر الآن`}
             </span>
           </div>
           <span class="md-my-mark-pill ${mv.myPillCls}">أنت: ${mv.myTok}</span>
@@ -1738,34 +1707,46 @@ window.DarMysteryDuel = (() => {
     const winSet = new Set((winCells || []).map(([r, c]) => `${r},${c}`));
     const clickFn = isPractice ? 'DarMysteryDuel.playPracticeC4' : 'DarMysteryDuel.playLiveC4';
     const isMyTurn = !gameOver && turn === mySlot;
+    const mv = getMarkVisual(false, mySlot);
+    const headToneCls = mySlot === 1 ? 'head-r' : 'head-y';
     const boardStateCls = gameOver ? '' : (isMyTurn ? 'is-my-turn' : 'is-waiting-turn');
-    let arrows = '';
+
+    let colsHtml = '';
     for (let c = 0; c < C4_COLS; c++) {
-      const canDrop = isMyTurn && getC4DropRow(board, c) !== -1;
-      arrows += `<button type="button" class="md-c4-arrow" ${canDrop ? `onclick="${clickFn}(${c})"` : 'disabled'}>⬇</button>`;
-    }
-    let cells = '';
-    for (let r = 0; r < C4_ROWS; r++) {
-      for (let c = 0; c < C4_COLS; c++) {
+      const dropRow = getC4DropRow(board, c);
+      const canDrop = isMyTurn && dropRow !== -1;
+      let colSlots = '';
+      for (let r = 0; r < C4_ROWS; r++) {
         const val = board[r][c];
-        const isNew = lastDrop && lastDrop.r === r && lastDrop.c === c;
+        const isNew = Boolean(lastDrop && lastDrop.r === r && lastDrop.c === c);
         const isWin = winSet.has(`${r},${c}`);
-        const discCls = val === mySlot ? 'p1' : 'p2';
-        cells += `
-          <div class="md-c4-slot" ${isMyTurn ? `onclick="${clickFn}(${c})"` : ''}>
-            ${val ? `<div class="md-c4-disc ${discCls} ${isNew ? 'drop-anim' : ''} ${isWin ? 'win-disc' : ''}"></div>` : ''}
+        const isTarget = canDrop && r === dropRow;
+        // Absolute P1 = Ruby Red (p1) vs P2 = Royal Gold (p2) so both players see the exact same board!
+        const discCls = val === 1 ? 'p1' : 'p2';
+        const dropStyle = isNew ? ` style="--drop-from:-${(r + 1) * 112}%;--drop-dur:${140 + r * 26}ms;"` : '';
+        colSlots += `
+          <div class="md-c4-slot ${isTarget ? 'is-target-slot' : ''}">
+            ${val ? `<div class="md-c4-disc ${discCls} ${isNew ? 'drop-anim is-last-move' : ''} ${isWin ? 'win-disc' : ''}"${dropStyle}></div>` : ''}
           </div>
         `;
       }
+      colsHtml += `
+        <button type="button" class="md-c4-col ${canDrop ? 'can-drop' : ''}" ${canDrop ? `onclick="${clickFn}(${c})"` : 'disabled'} aria-label="عمود ${c + 1}">
+          <span class="md-c4-col-head ${headToneCls}">${canDrop ? '⬇' : '•'}</span>
+          ${colSlots}
+        </button>
+      `;
     }
+
     return `
       <div class="card card-compact md-board-card ${boardStateCls}">
-        <div class="md-c4-col-bar">${arrows}</div>
         <div class="md-c4-frame">
-          <div class="md-c4-grid">${cells}</div>
+          <div class="md-c4-cols">${colsHtml}</div>
         </div>
         <div class="text-xs text-muted" style="text-align:center;margin-top:8px;font-weight:700;">
-          ${gameOver ? '✨ القطع المتوهجة هي أربع الفوز!' : 'اضغط على أي عمود لإسقاط قطعتك الزرقاء 🔵'}
+          ${gameOver
+            ? '✨ القطع المتوهجة هي أربع الفوز!'
+            : (isMyTurn ? `اضغط على أي عمود لإسقاط قطعتك (${mv.myLabel})` : `⏳ بانتظار خصمك (${mv.oppLabel}) يسقط قطعته...`)}
         </div>
       </div>
     `;
@@ -2116,12 +2097,12 @@ window.DarMysteryDuel = (() => {
               ❌⭕ إكس أو المتلاشية
             </button>
             <button type="button" class="segmented-btn ${selectedGame === 'c4' ? 'active' : ''}" onclick="DarMysteryDuel.selectGame('c4')">
-              🔵🟡 أربع في صف ${!c4Allowed ? '⏳' : (c4Mode !== 'live' ? '🧪' : '')}
+              🔴🟡 أربع في صف ${!c4Allowed ? '⏳' : (c4Mode !== 'live' ? '🧪' : '')}
             </button>
           </div>
 
           <div class="md-game-desc">
-            <div class="md-game-ico">${selectedGame === 'c4' ? '🔵🟡' : '❌⭕'}</div>
+            <div class="md-game-ico">${selectedGame === 'c4' ? '🔴🟡' : '❌⭕'}</div>
             <div style="min-width:0;flex:1;">
               <div style="font-size:14px;font-weight:800;color:var(--se-navy-900);">
                 ${selectedGame === 'c4' ? 'أربع في صف (Connect 4)' : 'إكس أو المتلاشية (Infinite X-O)'}
