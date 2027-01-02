@@ -384,9 +384,7 @@ window.DarApp = (function () {
     document.body.classList.toggle('mom-xl', nowXl);
     try { localStorage.setItem('darMomXlFont', nowXl ? '1' : '0'); } catch (e) {}
     applyMomModeChrome();
-    if (DarViews.Home) DarViews.Home.render();
-    if (DarViews.DarHub) DarViews.DarHub.render();
-    if (DarViews.Admin) DarViews.Admin.render();
+    renderAll();
     DarUI.toast(nowXl ? 'تم تكبير الخط أكثر يا أمي 💛' : 'تم ضبط الخط على الحجم الكبير المريح 💛');
   }
 
@@ -1451,21 +1449,55 @@ window.DarApp = (function () {
     if (gBadge) gBadge.classList.toggle('hidden', !liveGames);
   }
 
+  const ALL_TABS = ['home', 'mom', 'qattat', 'news', 'games', 'more'];
+  const dirtyTabs = new Set(ALL_TABS);
+  let refreshInFlight = false;
+  let refreshQueued = false;
+
+  function markTabDirty(tabName) {
+    if (!tabName || tabName === 'all') {
+      ALL_TABS.forEach(t => dirtyTabs.add(t));
+      return;
+    }
+    if (ALL_TABS.includes(tabName)) dirtyTabs.add(tabName);
+  }
+
+  function renderTab(tabName) {
+    const t = VALID_TABS.has(tabName) ? tabName : 'home';
+    if (t === 'home') {
+      if (DarViews.Home) DarViews.Home.render();
+      dirtyTabs.delete('home');
+    } else if (t === 'qattat') {
+      if (DarViews.Qattat) DarViews.Qattat.render();
+      dirtyTabs.delete('qattat');
+    } else if (t === 'mom') {
+      if (DarViews.DarHub) DarViews.DarHub.render('mom');
+      dirtyTabs.delete('mom');
+    } else if (t === 'news') {
+      if (DarViews.DarHub) DarViews.DarHub.render('news');
+      dirtyTabs.delete('news');
+    } else if (t === 'games') {
+      const curGame = DarViews.Games && DarViews.Games.getActiveGame ? DarViews.Games.getActiveGame() : 'hub';
+      const inSoloGame = DarState.state.activeTab === 'games' && ['snake', 'g2048', 'wordle'].includes(curGame);
+      const typingInsan = DarViews.Games && DarViews.Games.isTypingInInsan && DarViews.Games.isTypingInInsan();
+      if (!inSoloGame && !typingInsan) {
+        if (DarViews.Games) DarViews.Games.render();
+        dirtyTabs.delete('games');
+      } else if (inSoloGame && DarViews.Games && DarViews.Games.refreshVisiblePodium) {
+        DarViews.Games.refreshVisiblePodium();
+      }
+    } else if (t === 'more') {
+      if (DarViews.Admin) DarViews.Admin.render();
+      dirtyTabs.delete('more');
+    }
+  }
+
   function renderAll() {
     applyBranding();
     updateNavBadges();
-    DarViews.Home.render();
-    DarViews.Qattat.render();
-    DarViews.DarHub.render();
-    const curGame = DarViews.Games && DarViews.Games.getActiveGame ? DarViews.Games.getActiveGame() : 'hub';
-    const inSoloGame = DarState.state.activeTab === 'games' && ['snake', 'g2048', 'wordle'].includes(curGame);
-    const typingInsan = DarViews.Games && DarViews.Games.isTypingInInsan && DarViews.Games.isTypingInInsan();
-    if (!inSoloGame && !typingInsan) {
-      DarViews.Games.render();
-    } else if (inSoloGame && DarViews.Games && DarViews.Games.refreshVisiblePodium) {
-      DarViews.Games.refreshVisiblePodium();
-    }
-    DarViews.Admin.render();
+    ALL_TABS.forEach(t => dirtyTabs.add(t));
+    const active = DarState.state.activeTab || 'home';
+    renderTab(active);
     const sheet = document.getElementById('bottomSheetBackdrop');
     if (sheet && sheet.classList.contains('open') && document.getElementById('notifSheetLiveMarker')) {
       openNotificationsSheet();
@@ -1526,6 +1558,11 @@ window.DarApp = (function () {
   }
 
   async function refreshData(notify = false) {
+    if (refreshInFlight) {
+      refreshQueued = true;
+      return;
+    }
+    refreshInFlight = true;
     const refBtn = document.getElementById('refreshDataBtn');
     if (refBtn) refBtn.classList.add('spinning');
     try {
@@ -1559,13 +1596,18 @@ window.DarApp = (function () {
       }
       if (notify) DarUI.toast('تعذر التحديث حالياً');
     } finally {
+      refreshInFlight = false;
       if (refBtn) refBtn.classList.remove('spinning');
+      if (refreshQueued) {
+        refreshQueued = false;
+        debouncedRealtimeRefresh();
+      }
     }
   }
 
   function debouncedRealtimeRefresh() {
     clearTimeout(realtimeDebounce);
-    realtimeDebounce = setTimeout(() => { refreshData(false); }, 200);
+    realtimeDebounce = setTimeout(() => { refreshData(false); }, 750);
   }
 
   const ROUTE_KEY = 'darLastRoute_v1';
@@ -1669,12 +1711,17 @@ window.DarApp = (function () {
     });
     if (alreadyOnGames && DarViews.Games && DarViews.Games.getActiveGame && DarViews.Games.getActiveGame() !== 'hub') {
       DarViews.Games.openGame('hub', { skipHistory: Boolean(opts.skipHistory) });
-    } else if (resolved === 'games' && prevTab !== 'games' && DarViews.Games) {
-      DarViews.Games.render();
-    } else if (resolved === 'news' && DarState.markAllVisibleMemoriesRead) {
-      DarState.markAllVisibleMemoriesRead();
-      updateNavBadges();
-      if (DarViews.Home && DarViews.Home.render) DarViews.Home.render();
+    } else if (resolved === 'games' && prevTab !== 'games') {
+      renderTab('games');
+    } else {
+      if (resolved === 'news' && DarState.markAllVisibleMemoriesRead) {
+        DarState.markAllVisibleMemoriesRead();
+        updateNavBadges();
+        dirtyTabs.add('home');
+      }
+      if (dirtyTabs.has(resolved)) {
+        renderTab(resolved);
+      }
     }
     const curGame = resolved === 'games' && DarViews.Games && DarViews.Games.getActiveGame ? DarViews.Games.getActiveGame() : '';
     syncRoute(resolved, curGame, !opts.skipHistory && prevTab !== resolved);
@@ -1820,6 +1867,7 @@ window.DarApp = (function () {
     refreshData,
     debouncedRealtimeRefresh,
     renderAll,
+    markTabDirty,
     updateNavBadges,
     openNotificationsSheet,
     setNotifTab,

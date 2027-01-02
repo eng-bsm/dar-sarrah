@@ -154,7 +154,7 @@ window.DarViews.Home = (function () {
                 ${r.audioUrl ? `
                   <div class="mom-audio-box">
                     <div class="mom-audio-label">🔊 اسمعي صوتكِ المسجّل:</div>
-                    <audio class="feed-audio" src="${DarState.esc(r.audioUrl)}" controls playsinline preload="metadata"></audio>
+                    <audio class="feed-audio" src="${DarState.esc(r.audioUrl)}" controls playsinline preload="none"></audio>
                   </div>
                 ` : ''}
 

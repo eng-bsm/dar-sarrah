@@ -699,7 +699,7 @@ window.DarState = (function () {
     } catch (e) {}
   }
 
-  function compressImage(file, maxDim = 960, quality = 0.8) {
+  function compressImage(file, maxDim = 960, quality = 0.74) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = reject;
@@ -707,20 +707,30 @@ window.DarState = (function () {
         const img = new Image();
         img.onerror = reject;
         img.onload = () => {
+          const effMax = Math.min(Number(maxDim) || 960, 960);
+          const effQ = Math.min(Number(quality) || 0.74, 0.76);
           let w = img.width;
           let h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          if (w > effMax || h > effMax) {
+            if (w > h) { h = Math.round((h * effMax) / w); w = effMax; }
+            else { w = Math.round((w * effMax) / h); h = effMax; }
           }
           const canvas = document.createElement('canvas');
           canvas.width = w;
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          const mime = file.type === 'image/png' && maxDim <= 420 ? 'image/png' : 'image/jpeg';
-          const dataUrl = canvas.toDataURL(mime, quality);
-          resolve({ dataUrl, mime });
+          if (file.type === 'image/png' && effMax <= 420) {
+            resolve({ dataUrl: canvas.toDataURL('image/png'), mime: 'image/png' });
+            return;
+          }
+          const webpUrl = canvas.toDataURL('image/webp', effQ);
+          if (webpUrl && webpUrl.startsWith('data:image/webp')) {
+            resolve({ dataUrl: webpUrl, mime: 'image/webp' });
+            return;
+          }
+          const jpegUrl = canvas.toDataURL('image/jpeg', effQ);
+          resolve({ dataUrl: jpegUrl, mime: 'image/jpeg' });
         };
         img.src = reader.result;
       };
@@ -1486,7 +1496,7 @@ window.DarState = (function () {
     const u = String(url || '').trim();
     if (!u) return '';
     if (isAudioUrl(u)) {
-      return `<div class="feed-audio-wrap"><audio class="feed-audio" src="${esc(u)}" controls playsinline preload="metadata"></audio></div>`;
+      return `<div class="feed-audio-wrap"><audio class="feed-audio" src="${esc(u)}" controls playsinline preload="none"></audio></div>`;
     }
     if (isVideoUrl(u)) {
       return `<video class="feed-video" src="${esc(u)}" controls playsinline preload="none"${extraStyle ? ` style="${extraStyle}"` : ''}></video>`;

@@ -424,7 +424,8 @@ window.DarAPI = (function () {
   }
 
   // ================= Storage Upload (Compressed Image & Direct Video) =================
-  const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB (full Supabase Free tier single-file limit)
+  const MAX_VIDEO_BYTES = 20 * 1024 * 1024; // 20 MB cap to keep Supabase cached egress lean
+  const STORAGE_CACHE_CONTROL = '31536000'; // 1 year immutable cache (filenames include Date.now())
 
   async function uploadMedia(dataUrl, folder, fileName) {
     const cleanUrl = (dataUrl && typeof dataUrl === 'object' && dataUrl.dataUrl) ? dataUrl.dataUrl : String(dataUrl || '');
@@ -434,9 +435,15 @@ window.DarAPI = (function () {
     if (isSupabase()) {
       const res = await fetch(cleanUrl);
       const blob = await res.blob();
-      const path = `${folder}/${Date.now()}_${fileName}`;
+      const contentType = blob.type || 'image/jpeg';
+      let safeName = String(fileName || 'image.jpg');
+      if (contentType === 'image/webp') {
+        safeName = /\.(jpe?g|png|webp)$/i.test(safeName) ? safeName.replace(/\.(jpe?g|png|webp)$/i, '.webp') : `${safeName}.webp`;
+      }
+      const path = `${folder}/${Date.now()}_${safeName}`;
       const { error } = await sbClient.storage.from('dar-sarrah-media').upload(path, blob, {
-        contentType: blob.type || 'image/jpeg',
+        contentType,
+        cacheControl: STORAGE_CACHE_CONTROL,
         upsert: true
       });
       if (error) throw new Error(error.message);
@@ -449,7 +456,7 @@ window.DarAPI = (function () {
   async function uploadMediaFile(file, folder, prefix = 'video') {
     if (!file) throw new Error('لم يتم اختيار ملف');
     if (file.size > MAX_VIDEO_BYTES) {
-      throw new Error('حجم الفيديو أكبر من 50 ميقابايت (الحد الأقصى للرفع) — استخدم «تصوير فيديو مباشر» داخل المنصة لأنه يضغط الفيديو تلقائياً!');
+      throw new Error('حجم الفيديو أكبر من 20 ميقابايت (الحد الأقصى للرفع) — استخدم «تصوير فيديو مباشر» داخل المنصة لأنه يضغط الفيديو تلقائياً!');
     }
     if (!isSupabase()) {
       throw new Error('رفع الفيديو يتطلب الاتصال بقاعدة البيانات المباشرة');
@@ -462,6 +469,7 @@ window.DarAPI = (function () {
     const path = `${folder}/videos/${Date.now()}_${prefix}.${ext}`;
     const { error } = await sbClient.storage.from('dar-sarrah-media').upload(path, file, {
       contentType: file.type || 'video/mp4',
+      cacheControl: STORAGE_CACHE_CONTROL,
       upsert: true
     });
     if (error) throw new Error(error.message);
@@ -496,6 +504,7 @@ window.DarAPI = (function () {
     const path = `${folder}/audio/${Date.now()}_${prefix}.${ext}`;
     const { error } = await sbClient.storage.from('dar-sarrah-media').upload(path, file, {
       contentType,
+      cacheControl: STORAGE_CACHE_CONTROL,
       upsert: true
     });
     if (error) throw new Error(error.message);

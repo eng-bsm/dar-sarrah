@@ -21,7 +21,20 @@ window.DarViews.DarHub = (function () {
   let momDraftHours = 24;
   let momCustomMode = false;
 
-  const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB (full Supabase Free tier limit)
+  const MAX_VIDEO_BYTES = 20 * 1024 * 1024; // 20 MB cap to keep Supabase cached egress lean
+  const NEWS_PAGE_SIZE = 10;
+  const newsPageLimits = {}; // scopeKey -> visible post count
+
+  function getNewsLimit(scopeKey) {
+    return newsPageLimits[scopeKey] || NEWS_PAGE_SIZE;
+  }
+
+  function loadMoreNews(scopeKey) {
+    const k = String(scopeKey || 'all:all');
+    newsPageLimits[k] = getNewsLimit(k) + NEWS_PAGE_SIZE;
+    lastNewsHtml = '';
+    render('news');
+  }
 
   // Live In-Platform Video Camera Recorder state
   let recStream = null;
@@ -114,7 +127,7 @@ window.DarViews.DarHub = (function () {
 
   function setMemoryFilter(f) {
     memoryFilter = f || 'all';
-    render();
+    render('news');
   }
 
   function hasPlayingMediaIn(container) {
@@ -126,11 +139,27 @@ window.DarViews.DarHub = (function () {
     return false;
   }
 
-  function render() {
+  function render(onlyTarget = '') {
     if (!DarState.state.currentUser) return;
     const isMomView = DarState.isMomViewMode && DarState.isMomViewMode();
+    const activeTab = DarState.state.activeTab || 'home';
+    const wantMom = onlyTarget ? onlyTarget === 'mom' : (activeTab === 'mom');
+    const wantNews = onlyTarget ? onlyTarget === 'news' : (activeTab === 'news');
+
+    // If called from another tab (e.g. Home modal), mark inactive Mom/News tabs dirty instead of rendering hidden media DOM
+    if (!onlyTarget) {
+      if (!wantMom) {
+        lastMomHtml = '';
+        if (window.DarApp && DarApp.markTabDirty) DarApp.markTabDirty('mom');
+      }
+      if (!wantNews) {
+        lastNewsHtml = '';
+        if (window.DarApp && DarApp.markTabDirty) DarApp.markTabDirty('news');
+      }
+    }
+
     const momEl = document.getElementById('view-mom');
-    if (momEl && !isMomView) {
+    if (wantMom && momEl && !isMomView) {
       const nextMomHtml = renderMomRequests();
       if (nextMomHtml !== lastMomHtml && !hasPlayingMediaIn(momEl)) {
         lastMomHtml = nextMomHtml;
@@ -138,7 +167,7 @@ window.DarViews.DarHub = (function () {
       }
     }
     const newsEl = document.getElementById('view-news');
-    if (newsEl) {
+    if (wantNews && newsEl) {
       const nextNewsHtml = renderMemories();
       if (nextNewsHtml !== lastNewsHtml && !hasPlayingMediaIn(newsEl)) {
         lastNewsHtml = nextNewsHtml;
@@ -199,7 +228,7 @@ window.DarViews.DarHub = (function () {
               <span>👑 استمع لطلب الوالدة بصوتها</span>
               ${r.audioDuration ? `<span>0:${String(r.audioDuration).padStart(2, '0')}</span>` : ''}
             </div>
-            <audio class="feed-audio" src="${DarState.esc(r.audioUrl)}" controls playsinline preload="metadata"></audio>
+            <audio class="feed-audio" src="${DarState.esc(r.audioUrl)}" controls playsinline preload="none"></audio>
           </div>
         ` : ''}
 
@@ -680,7 +709,7 @@ window.DarViews.DarHub = (function () {
     if (isVideo) {
       if (file.size > MAX_VIDEO_BYTES) {
         if (input) input.value = '';
-        DarUI.toast('الفيديو كبير شوي يا أمي، اختاري مقطع أصغر من 50 ميجا 🎬');
+        DarUI.toast('الفيديو كبير شوي يا أمي، اختاري مقطع أصغر من 20 ميجا 🎬');
         return;
       }
       revokeMomShareVideoUrl();
@@ -1101,7 +1130,7 @@ window.DarViews.DarHub = (function () {
             </div>
             <input id="nativeVidCap_mom" type="file" accept="video/*" capture="environment" class="hidden" onchange="DarViews.DarHub.onPickMomProofImg(event)" />
             <div id="inlineRecBox_mom" class="hidden"></div>
-            <div id="momProofImgLbl" class="text-xs font-bold text-muted" style="text-align:center;">اختياري — الفيديو حتى 50 م.ب (التصوير المباشر يُضغط تلقائياً)</div>
+            <div id="momProofImgLbl" class="text-xs font-bold text-muted" style="text-align:center;">اختياري — الفيديو حتى 20 م.ب (التصوير المباشر يُضغط تلقائياً)</div>
             <div id="momMediaPreview" class="hidden" style="text-align:center;"></div>
             <div style="display:flex;gap:8px;">
               <input id="momUpdateText" class="input" placeholder="اكتب تعليقك (مثلاً: بالعافية يا أمي ☕)..." />
@@ -1122,9 +1151,9 @@ window.DarViews.DarHub = (function () {
     if (isVideoFile(file)) {
       if (file.size > MAX_VIDEO_BYTES) {
         pickedMomProofVideo = null;
-        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 50 م.ب — صوّر من داخل المنصة ليُضغط تلقائياً';
+        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 20 م.ب — صوّر من داخل المنصة ليُضغط تلقائياً';
         if (prev) { prev.innerHTML = ''; prev.classList.add('hidden'); }
-        DarUI.toast('حجم الفيديو أكبر من 50 ميقابايت — استخدم «تصوير فيديو» داخل المنصة للضغط التلقائي');
+        DarUI.toast('حجم الفيديو أكبر من 20 ميقابايت — استخدم «تصوير فيديو» داخل المنصة للضغط التلقائي');
         return;
       }
       pickedMomProofImg = '';
@@ -2114,7 +2143,7 @@ window.DarViews.DarHub = (function () {
           <span class="mom-voice-cmt-time">${DarState.esc(DarState.formatRelativeAr(c.at))}${durTxt ? ` • ${durTxt}` : ''}</span>
         </div>
         ${c.text ? `<div class="mom-voice-cmt-text">${DarState.esc(c.text)}</div>` : ''}
-        ${c.audioUrl ? `<audio class="feed-audio" src="${DarState.esc(c.audioUrl)}" controls playsinline preload="metadata"></audio>` : ''}
+        ${c.audioUrl ? `<audio class="feed-audio" src="${DarState.esc(c.audioUrl)}" controls playsinline preload="none"></audio>` : ''}
       </div>
     `;
   }
@@ -2122,6 +2151,10 @@ window.DarViews.DarHub = (function () {
   function renderMomSeniorNews() {
     const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
     const allMemories = DarState.getVisibleMemories();
+    const momScopeKey = 'mom_senior';
+    const momLimit = getNewsLimit(momScopeKey);
+    const visibleMemories = allMemories.slice(0, momLimit);
+    const remainingCount = Math.max(0, allMemories.length - visibleMemories.length);
 
     return `
       <div class="stack-md">
@@ -2139,7 +2172,7 @@ window.DarViews.DarHub = (function () {
             ما فيه أخبار جديدة حالياً يا أمي 🌿<br/>
             اضغطي الزر الذهبي فوق وسجّلي سلام لعيالكِ 💛
           </div>
-        ` : allMemories.map((rawM, idx) => {
+        ` : visibleMemories.map((rawM, idx) => {
           const m = DarState.parseMemory(rawM);
           const meta = KIND_META[m.kind] || KIND_META['ذكريات'];
           const isMomPost = m.kind === 'صوت الوالدة' || DarState.isMomAccount({ name: m.authorName });
@@ -2172,7 +2205,7 @@ window.DarViews.DarHub = (function () {
             : '🔊 رسالة صوتية من الوالدة';
 
           return `
-            <article class="mom-news-card ${isMomPost ? 'is-mom-voice' : ''}">
+            <article id="memCard_${DarState.esc(m.id)}" class="mom-news-card ${isMomPost ? 'is-mom-voice' : ''}">
               <div class="mom-news-head">
                 ${isMomPost ? `
                   <span class="mom-news-vip-pill">👑 صوت الوالدة سَرَّة</span>
@@ -2197,7 +2230,7 @@ window.DarViews.DarHub = (function () {
               ${m.audioUrl ? `
                 <div class="mom-audio-box">
                   <div class="mom-audio-label"><span>${audioLabel}</span>${m.audioDuration ? `<span>0:${String(m.audioDuration).padStart(2, '0')}</span>` : ''}</div>
-                  <audio class="feed-audio" src="${DarState.esc(m.audioUrl)}" controls playsinline preload="metadata"></audio>
+                  <audio class="feed-audio" src="${DarState.esc(m.audioUrl)}" controls playsinline preload="none"></audio>
                 </div>
               ` : ''}
 
@@ -2255,6 +2288,12 @@ window.DarViews.DarHub = (function () {
             </article>
           `;
         }).join('')}
+
+        ${remainingCount > 0 ? `
+          <button type="button" class="btn btn-soft btn-block" style="padding:18px;font-size:19px;font-weight:800;border-radius:18px;" onclick="DarViews.DarHub.loadMoreNews('${momScopeKey}')">
+            عرض المزيد من الأخبار (+${remainingCount}) ▾
+          </button>
+        ` : ''}
       </div>
     `;
   }
@@ -2280,6 +2319,10 @@ window.DarViews.DarHub = (function () {
     const list = (isV40 && memoryFilter && memoryFilter !== 'all')
       ? allInTab.filter(m => ((KIND_META[m.kind] || KIND_META['ذكريات']).group) === memoryFilter)
       : allInTab;
+    const scopeKey = `${activeMajlisTab}:${isV40 ? (memoryFilter || 'all') : 'all'}`;
+    const pageLimit = getNewsLimit(scopeKey);
+    const visibleList = list.slice(0, pageLimit);
+    const remainingCount = Math.max(0, list.length - visibleList.length);
     const canPostHere = DarState.canPostInMajlis(activeMajlisTab);
 
     const heroMeta = {
@@ -2387,7 +2430,14 @@ window.DarViews.DarHub = (function () {
                ? `<button type="button" class="btn btn-soft btn-sm" onclick="DarViews.DarHub.setMemoryFilter('all')">عرض جميع الفئات</button>`
                : (canPostHere ? `<button type="button" class="btn btn-primary btn-sm" onclick="DarViews.DarHub.openNewMemorySheet('${activeMajlisTab}')">+ ${heroMeta.btn}</button>` : '')}
            </div>`
-        : `<div class="stack-md">${list.map(m => renderMemoryCardHtml(m)).join('')}</div>`}
+        : `<div class="stack-md">
+             ${visibleList.map(m => renderMemoryCardHtml(m)).join('')}
+             ${remainingCount > 0 ? `
+               <button type="button" class="btn btn-soft btn-block" style="padding:13px 16px;font-weight:800;" onclick="DarViews.DarHub.loadMoreNews('${DarState.esc(scopeKey)}')">
+                 عرض المزيد من الأخبار (+${remainingCount}) ▾
+               </button>
+             ` : ''}
+           </div>`}
     `;
   }
 
@@ -2461,7 +2511,7 @@ window.DarViews.DarHub = (function () {
   async function togglePresetBlessing(memoryId, key) {
     await DarAPI.toggleMemoryReaction(memoryId, key);
     DarUI.playSound('point');
-    render();
+    render('news');
     openBlessingsSheet(memoryId);
   }
 
@@ -2523,7 +2573,7 @@ window.DarViews.DarHub = (function () {
                 <span>👑 صوت الوالدة سَرَّة المرفق</span>
                 ${m.audioDuration ? `<span>0:${String(m.audioDuration).padStart(2, '0')}</span>` : ''}
               </div>
-              <audio class="feed-audio" src="${DarState.esc(m.audioUrl)}" controls playsinline preload="metadata"></audio>
+              <audio class="feed-audio" src="${DarState.esc(m.audioUrl)}" controls playsinline preload="none"></audio>
             </div>
           </div>
         ` : ''}
@@ -3079,7 +3129,7 @@ window.DarViews.DarHub = (function () {
                 </div>
               ` : hasCurrentVideo ? `
                 <div style="background:var(--bg-subtle);padding:8px 10px;border-radius:12px;display:grid;gap:8px;">
-                  <video src="${DarState.esc(m.imageUrl)}" controls playsinline preload="metadata" style="width:100%;max-height:180px;border-radius:10px;background:#000;"></video>
+                  <video src="${DarState.esc(m.imageUrl)}" controls playsinline preload="none" style="width:100%;max-height:180px;border-radius:10px;background:#000;"></video>
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                     <span class="text-xs text-muted" style="${isMomMode ? 'font-size:15px;font-weight:700;' : ''}">🎬 الفيديو الحالي محفوظ</span>
                     <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearEditMemoryImg()">🗑️ إزالة</button>
@@ -3126,7 +3176,7 @@ window.DarViews.DarHub = (function () {
     if (isVideo) {
       if (file.size > MAX_VIDEO_BYTES) {
         if (input) input.value = '';
-        DarUI.toast('حجم الفيديو يتجاوز 50 ميجا، اختر مقطعاً أقصر 🎬');
+        DarUI.toast('حجم الفيديو يتجاوز 20 ميجا، اختر مقطعاً أقصر 🎬');
         return;
       }
       revokeEditMemPreviewUrl();
@@ -3317,7 +3367,7 @@ window.DarViews.DarHub = (function () {
           ` : `<input id="memAnnual" type="checkbox" class="hidden" />`}
 
           <div class="stack-sm">
-            <label class="field-label" style="margin:0;">إرفاق صورة أو فيديو (اختياري — حتى 50 م.ب)</label>
+            <label class="field-label" style="margin:0;">إرفاق صورة أو فيديو (اختياري — حتى 20 م.ب)</label>
             <div class="media-pick-grid">
               <button type="button" class="media-pick-btn tone-rec" onclick="DarViews.DarHub.openInlineRecorder('memory')">
                 <span>🎥</span>
@@ -3578,7 +3628,7 @@ window.DarViews.DarHub = (function () {
     pickedMomProofVideo = null;
     const lbl = document.getElementById('momProofImgLbl');
     const prev = document.getElementById('momMediaPreview');
-    if (lbl) lbl.textContent = 'اختياري — الفيديو حتى 50 م.ب (التصوير المباشر يُضغط تلقائياً)';
+    if (lbl) lbl.textContent = 'اختياري — الفيديو حتى 20 م.ب (التصوير المباشر يُضغط تلقائياً)';
     if (prev) { prev.innerHTML = ''; prev.classList.add('hidden'); }
   }
 
@@ -3592,9 +3642,9 @@ window.DarViews.DarHub = (function () {
     if (isVideoFile(file)) {
       if (file.size > MAX_VIDEO_BYTES) {
         pickedMemoryVideo = null;
-        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 50 م.ب — صوّر من داخل المنصة ليُضغط تلقائياً';
+        if (lbl) lbl.textContent = '⚠️ الفيديو أكبر من 20 م.ب — صوّر من داخل المنصة ليُضغط تلقائياً';
         if (prev) { prev.innerHTML = ''; prev.classList.add('hidden'); }
-        DarUI.toast('حجم الفيديو أكبر من 50 ميقابايت — استخدم «تصوير فيديو» داخل المنصة للضغط التلقائي');
+        DarUI.toast('حجم الفيديو أكبر من 20 ميقابايت — استخدم «تصوير فيديو» داخل المنصة للضغط التلقائي');
         return;
       }
       pickedMemoryImg = '';
@@ -3954,9 +4004,18 @@ window.DarViews.DarHub = (function () {
       return;
     }
     activeMajlisTab = m.majlis || 'all';
+    memoryFilter = 'all';
+    const isMomMode = Boolean(DarState.isMomViewMode && DarState.isMomViewMode());
+    const fullList = isMomMode ? DarState.getVisibleMemories() : DarState.getVisibleMemories(activeMajlisTab);
+    const targetIdx = fullList.findIndex(x => String(x.id) === String(m.id));
+    const scopeKey = isMomMode ? 'mom_senior' : `${activeMajlisTab}:all`;
+    if (targetIdx >= getNewsLimit(scopeKey)) {
+      newsPageLimits[scopeKey] = targetIdx + 5;
+      lastNewsHtml = '';
+    }
     if (DarState.markMemoryRead) DarState.markMemoryRead(m.id);
     if (window.DarApp && DarApp.updateNavBadges) DarApp.updateNavBadges();
-    render();
+    render('news');
     setTimeout(() => {
       const card = document.getElementById('memCard_' + m.id);
       if (card) {
@@ -4069,6 +4128,7 @@ window.DarViews.DarHub = (function () {
     setSubTab,
     setMemoryFilter,
     setMajlisTab,
+    loadMoreNews,
     onChangeMemMajlis,
     render,
     transcribePostAudio,
