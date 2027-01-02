@@ -88,6 +88,15 @@ window.DarViews.Games = (function () {
         '2. اسحب يمين ويسار لتغيير المسار، لفوق ⬆️ للقفز فوق المخدات والكرة وصندوق الألعاب، ولتحت ⬇️ للزحف تحت طاولة الخدمة السوداء.\n' +
         '3. اجمع اللهايات 👶 والرضّاعات 🍼 والحفاظات 🧷 ودرع الحماية الذهبي 🛡️ والخشخاشة السحرية 🧲 لرفع المضاعف وتتجاوز أرقام العائلة في لوحة الصدارة!'
     },
+    mystery_duel: {
+      title: 'ميدان التحدي المجهول ⚔️🎭',
+      guide:
+        'فكرة «ميدان التحدي المجهول» (1 ضد 1 لايف):\n' +
+        '1. اضغط «ابحث عن خصم مجهول» — يوصل إشعار فوري للعائلة، وأول شخص يقبل يدخل ضدك بقناع مجهول!\n' +
+        '2. طوال المباراة ما تعرف ضد مين تلعب، ومعك 15 ثانية لكل حركة و4 أزرار إيموجي صامت فقط (😂 🔥 👀 🤯).\n' +
+        '3. في «❌⭕ إكس أو المتلاشية»: لكل لاعب 3 علامات فقط — الرابعة تمسح أقدم علامة (اللي عليها ⏳)، ومستحيل تنتهي تعادل!\n' +
+        '4. بعد نهاية المباراة مباشرة تبدأ لحظة «🎭 كشف القناع» ويطلع مين كان خصمك وتقدر تشارك النتيجة في واتساب العائلة!'
+    },
     daily_puzzle: {
       title: 'بازل دار سَرَّة اليومي',
       guide:
@@ -196,9 +205,17 @@ window.DarViews.Games = (function () {
     return Boolean(window.DarBabyRunner && DarBabyRunner.canAccess());
   }
 
+  function canAccessMysteryDuel() {
+    return Boolean(window.DarMysteryDuel && DarMysteryDuel.canAccess());
+  }
+
   function openGame(name, opts = {}) {
     if (name === 'baby_runner' && !canAccessBabyRunner()) {
       DarUI.toast('🔒 هذه اللعبة حالياً في وضع التجربة الخاصة بإشراف بسّام');
+      return;
+    }
+    if (name === 'mystery_duel' && !canAccessMysteryDuel()) {
+      DarUI.toast('🔒 ميدان التحدي المجهول حالياً في وضع التجربة الخاصة بإشراف بسّام');
       return;
     }
     if (DAILY_PREVIEW_GAMES.includes(name) && window.DarDailyGames && !DarDailyGames.canAccessDaily()) {
@@ -220,6 +237,10 @@ window.DarViews.Games = (function () {
         if (activeGame === name && !isTypingInInsan()) render();
       }).catch(() => {});
       startRoomSyncIfNeeded();
+    } else if (activeGame === 'mystery_duel' && window.DarAPI && DarAPI.fetchGameRoom) {
+      DarAPI.fetchGameRoom('mystery_duel').then(() => {
+        if (activeGame === 'mystery_duel') render();
+      }).catch(() => {});
     }
     if (!opts.noScroll && typeof window !== 'undefined' && window.scrollTo) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -227,7 +248,7 @@ window.DarViews.Games = (function () {
   }
 
   const PLAYABLE_FULLSCREEN_GAMES = [
-    'snake', 'g2048', 'baby_runner',
+    'snake', 'g2048', 'baby_runner', 'mystery_duel',
     'wordle', 'daily_puzzle', 'daily_connections', 'daily_sprint', 'daily_memory',
     'tahadi', 'salfa', 'insan'
   ];
@@ -329,6 +350,7 @@ window.DarViews.Games = (function () {
     stopRoomSync();
     if (window.DarDailyGames && DarDailyGames.clearDailyTimers) DarDailyGames.clearDailyTimers();
     if (window.DarBabyRunner && DarBabyRunner.cleanup) DarBabyRunner.cleanup();
+    if (window.DarMysteryDuel && DarMysteryDuel.cleanup) DarMysteryDuel.cleanup();
     syncGameFullscreenMode(true);
   }
 
@@ -378,6 +400,10 @@ window.DarViews.Games = (function () {
       clearTimers();
       activeGame = 'hub';
     }
+    if (activeGame === 'mystery_duel' && !canAccessMysteryDuel()) {
+      clearTimers();
+      activeGame = 'hub';
+    }
 
     syncGameFullscreenMode();
 
@@ -396,6 +422,8 @@ window.DarViews.Games = (function () {
     const isCategoryPage = activeGame === 'cat_daily' || activeGame === 'cat_solo' || activeGame === 'cat_multi';
     const hasPodiumSheet = Boolean(getActiveGamePodiumMeta());
     const showBabyAdminBtn = activeGame === 'baby_runner' && DarState.isPrimaryAdmin() && window.DarBabyRunner;
+    const showMysteryAdminBtn = activeGame === 'mystery_duel' && DarState.isPrimaryAdmin() && window.DarMysteryDuel;
+    const showMysteryBoardBtn = activeGame === 'mystery_duel' && window.DarMysteryDuel;
     const todayLbl = getTodayDateLabel();
 
     const backBar = `
@@ -403,6 +431,8 @@ window.DarViews.Games = (function () {
         <button type="button" class="games-back-btn" onclick="DarViews.Games.openGame('${backTarget}')">${backLabel}</button>
         <div style="display:flex;gap:5px;flex-shrink:0;align-items:center;">
           ${showBabyAdminBtn ? `<button type="button" class="btn btn-primary btn-xs" onclick="DarBabyRunner.openAccessSheet()" title="صلاحية التجربة">👥 الإتاحة</button>` : ''}
+          ${showMysteryAdminBtn ? `<button type="button" class="btn btn-primary btn-xs" onclick="DarMysteryDuel.openAccessSheet()" title="الإتاحة والتدشين">👑 الإتاحة</button>` : ''}
+          ${showMysteryBoardBtn ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarMysteryDuel.openLeaderboardSheet()" title="فرسان الميدان">🏆 الفرسان</button>` : ''}
           ${hasPodiumSheet ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarViews.Games.openActiveGamePodiumSheet()" title="${isDailyChild ? 'صدارة هذا الأسبوع للعبة' : 'لوحة الصدارة'}">${isDailyChild ? '🏆 صدارة الأسبوع' : '🏆 الصدارة'}</button>` : ''}
           ${hasGuide ? `<button type="button" class="btn btn-gold btn-xs" onclick="DarViews.Games.openHelpSheet()">${DarIcons.get('help', 13)} الشرح</button>` : ''}
           ${!isCategoryPage ? `
@@ -424,6 +454,9 @@ window.DarViews.Games = (function () {
       el.innerHTML = backBar + renderSoloCategory();
     } else if (activeGame === 'cat_multi') {
       el.innerHTML = backBar + renderMultiCategory();
+    } else if (activeGame === 'mystery_duel' && window.DarMysteryDuel) {
+      el.innerHTML = backBar + DarMysteryDuel.render();
+      DarMysteryDuel.mount();
     } else if (activeGame === 'daily_puzzle' && window.DarDailyGames) {
       el.innerHTML = backBar + DarDailyGames.renderPuzzle() + `<div class="card card-compact">${renderGamePodium('بازل اليوم', `صدارة بازل اليوم (اليوم • ${todayLbl})`, 'activeGamePodiumSlot', 'today')}</div>`;
       DarDailyGames.startPuzzleClockIfNeeded();
@@ -700,6 +733,30 @@ window.DarViews.Games = (function () {
           </div>
           <div class="portal-cta">ادخل تحديات اليوم ←</div>
         </button>
+
+        ${canAccessMysteryDuel() ? `
+          <!-- 1.5 بوابة ميدان التحدي المجهول (1 ضد 1 لايف بدون كشف هوية) -->
+          <button class="game-portal-card tone-mystery" onclick="DarViews.Games.openGame('mystery_duel')">
+            <div class="row-between" style="width:100%;">
+              <span class="badge" style="background:rgba(255,255,255,0.18);color:#57CEFB;">⚔️ 1 ضد 1 • خصم مجهول</span>
+              ${DarMysteryDuel.isWaitingRoomLive()
+                ? '<span class="badge badge-success">● خصم مجهول ينتظر الآن!</span>'
+                : DarMysteryDuel.getMode() !== 'live'
+                  ? '<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">👑 تجربة خاصة</span>'
+                  : '<span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">🎭 لايف الآن</span>'}
+            </div>
+            <div style="text-align:right;width:100%;">
+              <h3 class="portal-title">⚔️ ميدان التحدي المجهول</h3>
+              <p class="portal-desc">تحدّ شخصاً من العائلة لايف بدون ما تدري من هو… ولحظة «🎭 كشف القناع» بعد النهاية!</p>
+            </div>
+            <div class="portal-tags">
+              <span>❌⭕ إكس أو المتلاشية</span>
+              ${DarMysteryDuel.canAccessC4() ? `<span>🔵🟡 أربع في صف${DarMysteryDuel.getC4Mode() !== 'live' ? ' 🧪' : ''}</span>` : '<span>🔵🟡 أربع في صف (قريباً)</span>'}
+              <span>🎭 كشف القناع</span>
+            </div>
+            <div class="portal-cta">${DarMysteryDuel.isWaitingRoomLive() ? '⚔️ اقبل التحدي المجهول الآن ←' : 'ادخل الميدان ←'}</div>
+          </button>
+        ` : ''}
 
         <!-- 2. بوابة الألعاب الفردية -->
         <button class="game-portal-card tone-solo" onclick="DarViews.Games.openGame('cat_solo')">

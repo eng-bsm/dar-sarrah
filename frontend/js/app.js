@@ -657,19 +657,37 @@ window.DarApp = (function () {
         });
       }
     } else if (table === 'game_rooms' && row && prefs.games) {
-      const gameNames = { tahadi: 'تحدي الدار المباشر 🏆', salfa: 'برا السالفة 🕵️', insan: 'إنسان حيوان نبات ✍️' };
-      const gLabel = gameNames[row.room_key];
-      const wasIdle = !oldRow || !oldRow.status || oldRow.status === 'idle' || oldRow.status === 'finished';
-      const nowOpen = row.status === 'lobby' || row.status === 'playing';
-      if (gLabel && wasIdle && nowOpen && row.host_name !== me) {
-        showLiveAlert({
-          key: `game_open_${row.room_key}_${row.updated_at || ''}`,
-          icon: '🎮',
-          title: 'لعبة جماعية بدأت الآن!',
-          text: `${row.host_name || 'المنسق'} فتح غرفة «${gLabel}» — ادخل العب معانا!`,
-          urgent: true,
-          tab: 'games'
-        });
+      if (row.room_key === 'mystery_duel') {
+        const st = row.state || {};
+        const wasWaiting = oldRow && oldRow.status === 'waiting' && oldRow.state && oldRow.state.matchId === st.matchId;
+        const canSeeMd = Boolean(window.DarMysteryDuel && DarMysteryDuel.canAccess && DarMysteryDuel.canAccess());
+        const isMeCreator = String(st.p1 || '').trim() === String(me || '').trim();
+        if (canSeeMd && row.status === 'waiting' && !wasWaiting && !isMeCreator) {
+          const gLbl = st.gameType === 'c4' ? 'أربع في صف 🔵🟡' : 'إكس أو المتلاشية ❌⭕';
+          showLiveAlert({
+            key: `md_wait_${st.matchId || row.updated_at || ''}`,
+            icon: '⚔️',
+            title: 'خصم مجهول ينتظر تحدياً الآن!',
+            text: `في شخص من العائلة فتح «${gLbl}» وينتظر مين يقبل — ادخل الآن! 🎭🔥`,
+            urgent: true,
+            tab: 'games'
+          });
+        }
+      } else {
+        const gameNames = { tahadi: 'تحدي الدار المباشر 🏆', salfa: 'برا السالفة 🕵️', insan: 'إنسان حيوان نبات ✍️' };
+        const gLabel = gameNames[row.room_key];
+        const wasIdle = !oldRow || !oldRow.status || oldRow.status === 'idle' || oldRow.status === 'finished';
+        const nowOpen = row.status === 'lobby' || row.status === 'playing';
+        if (gLabel && wasIdle && nowOpen && row.host_name !== me) {
+          showLiveAlert({
+            key: `game_open_${row.room_key}_${row.updated_at || ''}`,
+            icon: '🎮',
+            title: 'لعبة جماعية بدأت الآن!',
+            text: `${row.host_name || 'المنسق'} فتح غرفة «${gLabel}» — ادخل العب معانا!`,
+            urgent: true,
+            tab: 'games'
+          });
+        }
       }
     }
 
