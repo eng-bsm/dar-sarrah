@@ -237,8 +237,8 @@ window.DarViews.Games = (function () {
         if (activeGame === name && !isTypingInInsan()) render();
       }).catch(() => {});
       startRoomSyncIfNeeded();
-    } else if (activeGame === 'mystery_duel' && window.DarAPI && DarAPI.fetchGameRoom) {
-      DarAPI.fetchGameRoom('mystery_duel').then(() => {
+    } else if (activeGame === 'mystery_duel' && window.DarMysteryDuel && DarMysteryDuel.syncRooms) {
+      DarMysteryDuel.syncRooms().then(() => {
         if (activeGame === 'mystery_duel') render();
       }).catch(() => {});
     }
@@ -734,16 +734,22 @@ window.DarViews.Games = (function () {
           <div class="portal-cta">ادخل تحديات اليوم ←</div>
         </button>
 
-        ${canAccessMysteryDuel() ? `
-          <!-- 1.5 بوابة ميدان التحدي المجهول (1 ضد 1 لايف بدون كشف هوية) -->
+        ${canAccessMysteryDuel() ? (() => {
+          const mdWaitCnt = DarMysteryDuel.getWaitingCount ? DarMysteryDuel.getWaitingCount() : (DarMysteryDuel.isWaitingRoomLive() ? 1 : 0);
+          const mdPlayCnt = DarMysteryDuel.getLivePlayingCount ? DarMysteryDuel.getLivePlayingCount() : 0;
+          const mdBadge = mdWaitCnt > 0
+            ? `<span class="badge badge-success">● ${mdWaitCnt > 1 ? `${mdWaitCnt} خصوم ينتظرون الآن!` : 'خصم مجهول ينتظر الآن!'}</span>`
+            : mdPlayCnt > 0
+              ? `<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">🔥 ${mdPlayCnt === 1 ? 'مبارزة شغّالة الآن' : `${mdPlayCnt} مبارزات شغّالة`}</span>`
+              : DarMysteryDuel.getMode() !== 'live'
+                ? '<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">👑 تجربة خاصة</span>'
+                : '<span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">🎭 لايف الآن</span>';
+          return `
+          <!-- 1.5 بوابة ميدان التحدي المجهول (1 ضد 1 لايف • حلبات متعددة) -->
           <button class="game-portal-card tone-mystery" onclick="DarViews.Games.openGame('mystery_duel')">
             <div class="row-between" style="width:100%;">
-              <span class="badge" style="background:rgba(255,255,255,0.18);color:#57CEFB;">⚔️ 1 ضد 1 • خصم مجهول</span>
-              ${DarMysteryDuel.isWaitingRoomLive()
-                ? '<span class="badge badge-success">● خصم مجهول ينتظر الآن!</span>'
-                : DarMysteryDuel.getMode() !== 'live'
-                  ? '<span class="badge" style="background:rgba(0,255,134,0.22);color:#A7F3D0;">👑 تجربة خاصة</span>'
-                  : '<span class="badge" style="background:rgba(0,255,134,0.2);color:#A7F3D0;">🎭 لايف الآن</span>'}
+              <span class="badge" style="background:rgba(255,255,255,0.18);color:#57CEFB;">⚔️ 1 ضد 1 • حلبات متعددة</span>
+              ${mdBadge}
             </div>
             <div style="text-align:right;width:100%;">
               <h3 class="portal-title">⚔️ ميدان التحدي المجهول</h3>
@@ -754,9 +760,9 @@ window.DarViews.Games = (function () {
               ${DarMysteryDuel.canAccessC4() ? `<span>🔵🟡 أربع في صف${DarMysteryDuel.getC4Mode() !== 'live' ? ' 🧪' : ''}</span>` : '<span>🔵🟡 أربع في صف (قريباً)</span>'}
               <span>🎭 كشف القناع</span>
             </div>
-            <div class="portal-cta">${DarMysteryDuel.isWaitingRoomLive() ? '⚔️ اقبل التحدي المجهول الآن ←' : 'ادخل الميدان ←'}</div>
-          </button>
-        ` : ''}
+            <div class="portal-cta">${mdWaitCnt > 0 ? '⚔️ اقبل التحدي المجهول الآن ←' : 'ادخل الميدان ←'}</div>
+          </button>`;
+        })() : ''}
 
         <!-- 2. بوابة الألعاب الفردية -->
         <button class="game-portal-card tone-solo" onclick="DarViews.Games.openGame('cat_solo')">

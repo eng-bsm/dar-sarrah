@@ -2086,6 +2086,38 @@ window.DarAPI = (function () {
     return (DarState.state.data.gameRooms || {})[roomKey] || { status: 'idle', hostName: 'بسام', state: {} };
   }
 
+  async function fetchGameRoomsByPrefix(prefix) {
+    const pref = String(prefix || '').trim();
+    if (!pref) return {};
+    if (isSupabase()) {
+      const { data, error } = await sbClient
+        .from('game_rooms')
+        .select('*')
+        .like('room_key', `${pref}%`);
+      if (!error && Array.isArray(data)) {
+        const out = {};
+        if (!DarState.state.data.gameRooms) DarState.state.data.gameRooms = {};
+        data.forEach(r => {
+          const mapped = {
+            status: r.status || 'idle',
+            hostName: r.host_name || 'بسام',
+            state: r.state || {},
+            updatedAt: r.updated_at || ''
+          };
+          DarState.state.data.gameRooms[r.room_key] = mapped;
+          out[r.room_key] = mapped;
+        });
+        return out;
+      }
+    }
+    const all = DarState.state.data.gameRooms || {};
+    const out = {};
+    Object.keys(all).forEach(k => {
+      if (k.startsWith(pref)) out[k] = all[k];
+    });
+    return out;
+  }
+
   async function saveGameRoom(roomKey, status, stateObj, hostOverride) {
     const prevHost = (DarState.state.data.gameRooms[roomKey] || {}).hostName;
     const hostName = hostOverride || prevHost || (DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام');
@@ -3277,6 +3309,7 @@ window.DarAPI = (function () {
     formatPlaysAr,
     parseScoreDetails,
     fetchGameRoom,
+    fetchGameRoomsByPrefix,
     saveGameRoom,
     mutateGameRoom,
     gradeInsanWithAI,

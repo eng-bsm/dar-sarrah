@@ -8,7 +8,20 @@
  * - مؤقت 15 ثانية لكل حركة + إيموجي صامت (😂 🔥 👀 🤯) + وضع تدريب سريع
  */
 window.DarMysteryDuel = (() => {
+  const ROOM_PREFIX = 'mystery_duel';
   const ROOM_KEY = 'mystery_duel';
+  const ROOM_KEYS = [
+    'mystery_duel',
+    'mystery_duel_2',
+    'mystery_duel_3',
+    'mystery_duel_4',
+    'mystery_duel_5',
+    'mystery_duel_6',
+    'mystery_duel_7',
+    'mystery_duel_8',
+    'mystery_duel_9',
+    'mystery_duel_10'
+  ];
   const GAME_KEY = 'التحدي المجهول';
   const MODE_SETTING_KEY = 'وضع_التحدي_المجهول';
   const C4_MODE_SETTING_KEY = 'وضع_اربع_في_صف';
@@ -19,7 +32,10 @@ window.DarMysteryDuel = (() => {
 
   const WAIT_LIMIT_MS = 60000;
   const TURN_LIMIT_MS = 15000;
-  const PUSH_COOLDOWN_MS = 5 * 60 * 1000; // 5 min cooldown to prevent push spam
+  const PLAYING_STALE_MS = 4 * 60 * 1000; // Auto-recycle abandoned live tables after 4 min
+  const FINISHED_RECYCLE_MS = 2 * 60 * 1000; // Finished tables free to recycle after 2 min (or once both players leave)
+  const FINISHED_SHOW_MS = 5 * 60 * 1000;
+  const PUSH_COOLDOWN_MS = 2 * 60 * 1000; // 2 min cooldown to prevent push spam
   const C4_ROWS = 6;
   const C4_COLS = 7;
 
@@ -44,6 +60,7 @@ window.DarMysteryDuel = (() => {
   let lastSeenEmojiTs = 0;
   let lastSeenMatchId = '';
   let revealedMatchIds = new Set();
+  let dismissedMatchIds = new Set();
   let revealTimer = null;
   let pendingMoveLock = false;
   let lastPollSnap = '';
@@ -416,19 +433,63 @@ window.DarMysteryDuel = (() => {
     }
   }
 
-  // ================= LIVE ROOM HELPERS =================
-  function getRoom() {
+  // ================= MULTI-TABLE LIVE ROOM HELPERS =================
+  function getRoomByKey(roomKey) {
     const rooms = (DarState.state.data && DarState.state.data.gameRooms) || {};
-    return rooms[ROOM_KEY] || { status: 'idle', state: {} };
+    return rooms[roomKey] || { status: 'idle', state: {} };
   }
 
-  function isWaitingRoomLive() {
-    const r = getRoom();
+  function isDismissedByMe(st) {
+    const me = normName(getMe());
+    if (!me || !st) return false;
+    if (st.matchId && dismissedMatchIds.has(st.matchId)) return true;
+    const arr = Array.isArray(st.dismissedBy) ? st.dismissedBy : [];
+    return arr.some(n => normName(n) === me);
+  }
+
+  function isRoomWaitingFresh(r) {
     if (!r || r.status !== 'waiting') return false;
     const st = r.state || {};
     const createdAt = Number(st.createdAt || 0);
-    if (!createdAt || (Date.now() - createdAt) > (WAIT_LIMIT_MS + 5000)) return false;
-    if (st.gameType === 'c4' && !canAccessC4()) return false;
+    if (!st.p1 || !createdAt) return false;
+    return (Date.now() - createdAt) <= (WAIT_LIMIT_MS + 5000);
+  }
+
+  function isRoomPlayingFresh(r) {
+    if (!r || r.status !== 'playing') return false;
+    const st = r.state || {};
+    const startedAt = Number(st.startedAt || 0);
+    if (!st.p1 || !st.p2 || !startedAt) return false;
+    return (Date.now() - startedAt) < PLAYING_STALE_MS;
+  }
+
+  function isRoomFinishedForMe(r) {
+    if (!r || r.status !== 'finished') return false;
+    const st = r.state || {};
+    if (!st.matchId || getMySlot(st) === 0) return false;
+    if (isDismissedByMe(st)) return false;
+    const finishedAt = Number(st.finishedAt || 0);
+    if (finishedAt && (Date.now() - finishedAt) > FINISHED_SHOW_MS) return false;
+    return true;
+  }
+
+  function areBothPlayersDismissed(st) {
+    if (!st || !st.p1 || !st.p2) return true;
+    const arr = Array.isArray(st.dismissedBy) ? st.dismissedBy.map(normName) : [];
+    return arr.includes(normName(st.p1)) && arr.includes(normName(st.p2));
+  }
+
+  function isRoomFreeToReuse(r, allowRecentFinished = false) {
+    if (!r || !r.status || r.status === 'idle') return true;
+    if (r.status === 'waiting') return !isRoomWaitingFresh(r);
+    if (r.status === 'playing') return !isRoomPlayingFresh(r);
+    if (r.status === 'finished') {
+      const st = r.state || {};
+      if (areBothPlayersDismissed(st)) return true;
+      const finishedAt = Number(st.finishedAt || 0);
+      if (!finishedAt || (Date.now() - finishedAt) > FINISHED_RECYCLE_MS) return true;
+      return Boolean(allowRecentFinished);
+    }
     return true;
   }
 
@@ -438,6 +499,77 @@ window.DarMysteryDuel = (() => {
     if (normName(st.p1) === me) return 1;
     if (normName(st.p2) === me) return 2;
     return 0;
+  }
+
+  function getMyActiveContext() {
+    let waitingHit = null;
+    let finishedHit = null;
+    for (let i = 0; i < ROOM_KEYS.length; i++) {
+      const rk = ROOM_KEYS[i];
+      const r = getRoomByKey(rk);
+      const st = r.state || {};
+      if (isRoomPlayingFresh(r) && getMySlot(st) > 0) {
+        return { roomKey: rk, room: r, state: st, phase: 'playing', mySlot: getMySlot(st) };
+      }
+      if (!waitingHit && isRoomWaitingFresh(r) && getMySlot(st) === 1) {
+        waitingHit = { roomKey: rk, room: r, state: st, phase: 'waiting', mySlot: 1 };
+      }
+      if (isRoomFinishedForMe(r)) {
+        const finAt = Number(st.finishedAt || 0);
+        if (!finishedHit || finAt > Number(finishedHit.state.finishedAt || 0)) {
+          finishedHit = { roomKey: rk, room: r, state: st, phase: 'finished', mySlot: getMySlot(st) };
+        }
+      }
+    }
+    return waitingHit || finishedHit || null;
+  }
+
+  function getJoinableWaitingRooms(preferredGame = '') {
+    const me = normName(getMe());
+    const list = [];
+    for (let i = 0; i < ROOM_KEYS.length; i++) {
+      const rk = ROOM_KEYS[i];
+      const r = getRoomByKey(rk);
+      if (!isRoomWaitingFresh(r)) continue;
+      const st = r.state || {};
+      if (normName(st.p1) === me) continue;
+      if (st.gameType === 'c4' && !canAccessC4()) continue;
+      if (preferredGame && st.gameType !== preferredGame) continue;
+      list.push({ roomKey: rk, room: r, state: st });
+    }
+    list.sort((a, b) => Number(a.state.createdAt || 0) - Number(b.state.createdAt || 0));
+    return list;
+  }
+
+  function getLivePlayingCount() {
+    let count = 0;
+    for (let i = 0; i < ROOM_KEYS.length; i++) {
+      if (isRoomPlayingFresh(getRoomByKey(ROOM_KEYS[i]))) count++;
+    }
+    return count;
+  }
+
+  function getWaitingCount() {
+    return getJoinableWaitingRooms().length;
+  }
+
+  function isWaitingRoomLive() {
+    return getJoinableWaitingRooms().length > 0;
+  }
+
+  function isInActiveMatch() {
+    const ctx = getMyActiveContext();
+    return Boolean(ctx && (ctx.phase === 'playing' || ctx.phase === 'waiting'));
+  }
+
+  async function syncRooms() {
+    if (window.DarAPI && DarAPI.fetchGameRoomsByPrefix) {
+      return DarAPI.fetchGameRoomsByPrefix(ROOM_PREFIX);
+    }
+    if (window.DarAPI && DarAPI.fetchGameRoom) {
+      return DarAPI.fetchGameRoom(ROOM_KEY);
+    }
+    return {};
   }
 
   function pickMask(exclude = '') {
@@ -531,6 +663,78 @@ window.DarMysteryDuel = (() => {
     });
   }
 
+  function buildNewWaitingState(me, gameType) {
+    return {
+      matchId: 'md_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      gameType,
+      p1: me,
+      p2: '',
+      p1Mask: pickMask(),
+      p2Mask: '',
+      turn: 1,
+      createdAt: Date.now(),
+      startedAt: 0,
+      finishedAt: 0,
+      turnDeadline: 0,
+      moveCount: 0,
+      winner: 0,
+      winReason: '',
+      xoBoard: Array(9).fill(0),
+      xoQueue1: [],
+      xoQueue2: [],
+      xoWinLine: [],
+      c4Board: createEmptyC4(),
+      c4LastDrop: null,
+      c4WinCells: [],
+      lastEmoji: null,
+      recorded: false,
+      dismissedBy: []
+    };
+  }
+
+  async function dismissFinishedContextQuietly(ctx) {
+    if (!ctx || ctx.phase !== 'finished' || !ctx.state || !ctx.state.matchId) return;
+    const me = getMe();
+    const targetMatchId = ctx.state.matchId;
+    dismissedMatchIds.add(targetMatchId);
+    try {
+      await DarAPI.mutateGameRoom(ctx.roomKey, room => {
+        const st = Object.assign({}, room.state || {});
+        if (room.status !== 'finished' || st.matchId !== targetMatchId) return null;
+        const arr = Array.isArray(st.dismissedBy) ? st.dismissedBy.slice() : [];
+        if (!arr.some(n => normName(n) === normName(me))) arr.push(me);
+        st.dismissedBy = arr;
+        if (areBothPlayersDismissed(st)) {
+          return { status: 'idle', state: {}, hostName: 'خصم مجهول 🎭' };
+        }
+        return { status: 'finished', state: st, hostName: 'خصم مجهول 🎭' };
+      });
+    } catch (e) {}
+  }
+
+  function findFreeRoomKey() {
+    // 1) Prefer truly idle / expired / dismissed tables first
+    for (let i = 0; i < ROOM_KEYS.length; i++) {
+      const rk = ROOM_KEYS[i];
+      if (isRoomFreeToReuse(getRoomByKey(rk), false)) return rk;
+    }
+    // 2) Fallback: recycle oldest finished table if all 10 tables are occupied
+    let oldestFinishedKey = '';
+    let oldestFinAt = Infinity;
+    for (let i = 0; i < ROOM_KEYS.length; i++) {
+      const rk = ROOM_KEYS[i];
+      const r = getRoomByKey(rk);
+      if (r && r.status === 'finished') {
+        const t = Number((r.state && r.state.finishedAt) || 0);
+        if (t < oldestFinAt) {
+          oldestFinAt = t;
+          oldestFinishedKey = rk;
+        }
+      }
+    }
+    return oldestFinishedKey || '';
+  }
+
   async function startOrJoinLiveMatch() {
     if (!DarAPI.isSupabase || !DarAPI.isSupabase()) {
       DarUI.toast('التحدي المجهول المباشر يتطلب الاتصال بالإنترنت');
@@ -544,75 +748,116 @@ window.DarMysteryDuel = (() => {
     practice = null;
     clearTimeout(practiceAiTimer);
 
+    // If I'm coming straight from a finished match screen, mark it dismissed so I start fresh
+    const curCtx = getMyActiveContext();
+    if (curCtx && curCtx.phase === 'finished') {
+      await dismissFinishedContextQuietly(curCtx);
+    }
+
     try {
-      const latest = await DarAPI.fetchGameRoom(ROOM_KEY);
-      const st = (latest && latest.state) || {};
-      const freshWait = latest && latest.status === 'waiting' && st.createdAt && (Date.now() - Number(st.createdAt)) < WAIT_LIMIT_MS;
+      await syncRooms();
 
-      // If another player is ALREADY waiting in a game I can play, accept immediately!
-      if (freshWait && normName(st.p1) !== normName(me) && (st.gameType !== 'c4' || canAccessC4())) {
-        await acceptLiveMatch();
-        return;
-      }
-
-      // If a match is actively playing between two other players (within last 3 min), inform politely
-      const freshPlaying = latest && latest.status === 'playing' && st.startedAt && (Date.now() - Number(st.startedAt)) < 180000 && getMySlot(st) === 0;
-      if (freshPlaying) {
-        DarUI.toast('⚔️ فيه مبارزة حامية شغّالة الآن في الميدان! تخلص خلال ثواني وتقدر تدخل 🔥');
+      // If I am ALREADY in a live playing or waiting room, jump right back into it!
+      const liveCtx = getMyActiveContext();
+      if (liveCtx && (liveCtx.phase === 'playing' || liveCtx.phase === 'waiting')) {
         rerender();
         return;
       }
 
-      const matchId = 'md_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      const p1Mask = pickMask();
-      const nextState = {
-        matchId,
-        gameType: selectedGame,
-        p1: me,
-        p2: '',
-        p1Mask,
-        p2Mask: '',
-        turn: 1,
-        createdAt: Date.now(),
-        startedAt: 0,
-        finishedAt: 0,
-        turnDeadline: 0,
-        moveCount: 0,
-        winner: 0,
-        winReason: '',
-        xoBoard: Array(9).fill(0),
-        xoQueue1: [],
-        xoQueue2: [],
-        xoWinLine: [],
-        c4Board: createEmptyC4(),
-        c4LastDrop: null,
-        c4WinCells: [],
-        lastEmoji: null,
-        recorded: false
-      };
+      // 1) Check if another rival is ALREADY waiting for my chosen game — join immediately!
+      const sameGameWaiters = getJoinableWaitingRooms(selectedGame);
+      if (sameGameWaiters.length > 0) {
+        const ok = await acceptLiveMatch(sameGameWaiters[0].roomKey, true);
+        if (ok) return;
+        await syncRooms();
+      }
 
-      // IMPORTANT: hostOverride is ALWAYS anonymous so host_name never reveals who created the match!
-      await DarAPI.saveGameRoom(ROOM_KEY, 'waiting', nextState, 'خصم مجهول 🎭');
-      if (window.DarUI && DarUI.playSound) DarUI.playSound('point');
-      sendAnonymousQueuePush(selectedGame);
-      DarUI.toast('🔔 تم إرسال نداء التحدي المجهول — بانتظار قبول خصمك (60 ثانية) ⚔️');
+      // 2) Otherwise open a brand-new waiting table on the first available arena slot (NEVER blocked by other matches!)
+      let createdOrJoined = false;
+      for (let attempt = 0; attempt < 3 && !createdOrJoined; attempt++) {
+        const freeKey = findFreeRoomKey();
+        if (!freeKey) {
+          DarUI.toast('🔥 ما شاء الله كل الطاولات الـ 10 مشغولة الآن! جرّب بعد لحظات');
+          rerender();
+          return;
+        }
+
+        let outcome = '';
+        await DarAPI.mutateGameRoom(freeKey, room => {
+          const st = Object.assign({}, room.state || {});
+          // Race-condition magic: if someone ELSE just opened this exact slot for the SAME game, join them immediately!
+          if (isRoomWaitingFresh(room) && normName(st.p1) !== normName(me) && st.gameType === selectedGame) {
+            st.p2 = me;
+            st.p2Mask = pickMask(st.p1Mask);
+            st.turn = Math.random() < 0.5 ? 1 : 2;
+            st.startedAt = Date.now();
+            st.turnDeadline = Date.now() + TURN_LIMIT_MS;
+            outcome = 'joined';
+            return { status: 'playing', state: st, hostName: 'خصم مجهول 🎭' };
+          }
+          // If this slot got grabbed by another live match, retry next free slot
+          if (!isRoomFreeToReuse(room, attempt >= 1)) {
+            outcome = 'retry';
+            return null;
+          }
+          outcome = 'created';
+          return {
+            status: 'waiting',
+            state: buildNewWaitingState(me, selectedGame),
+            hostName: 'خصم مجهول 🎭'
+          };
+        });
+
+        if (outcome === 'joined') {
+          createdOrJoined = true;
+          if (window.DarUI && DarUI.playSound) DarUI.playSound('fanfare');
+          DarUI.toast('⚔️ لقينا لك خصم مجهول فوراً — بدأت المباراة! 🎭');
+        } else if (outcome === 'created') {
+          createdOrJoined = true;
+          if (window.DarUI && DarUI.playSound) DarUI.playSound('point');
+          sendAnonymousQueuePush(selectedGame);
+          DarUI.toast('🔔 تم إرسال نداء التحدي المجهول — بانتظار قبول خصمك (60 ثانية) ⚔️');
+        } else {
+          await syncRooms();
+        }
+      }
       rerender();
     } catch (err) {
       DarUI.toast(err.message || 'تعذر فتح غرفة التحدي');
     }
   }
 
-  async function acceptLiveMatch() {
+  async function acceptLiveMatch(targetRoomKey = '', silentIfMissed = false) {
     const me = getMe();
-    if (!me) return;
+    if (!me) return false;
     practice = null;
     clearTimeout(practiceAiTimer);
 
+    const curCtx = getMyActiveContext();
+    if (curCtx && curCtx.phase === 'finished') {
+      await dismissFinishedContextQuietly(curCtx);
+    }
+
     try {
+      let rk = String(targetRoomKey || '').trim();
+      if (!rk) {
+        await syncRooms();
+        const waiters = getJoinableWaitingRooms();
+        if (!waiters.length) {
+          if (!silentIfMissed) DarUI.toast('انتهى التحدي أو دخل لاعب آخر قبلك — افتح تحدي جديد فوراً! ⚔️');
+          rerender();
+          return false;
+        }
+        rk = waiters[0].roomKey;
+      }
+
       let joined = false;
-      await DarAPI.mutateGameRoom(ROOM_KEY, room => {
+      await DarAPI.mutateGameRoom(rk, room => {
         const st = Object.assign({}, room.state || {});
         if (room.status !== 'waiting' || !st.p1 || normName(st.p1) === normName(me)) {
+          return null;
+        }
+        if (st.gameType === 'c4' && !canAccessC4()) {
           return null;
         }
         if (st.createdAt && (Date.now() - Number(st.createdAt)) > (WAIT_LIMIT_MS + 5000)) {
@@ -629,19 +874,27 @@ window.DarMysteryDuel = (() => {
       if (joined) {
         if (window.DarUI && DarUI.playSound) DarUI.playSound('fanfare');
         DarUI.toast('⚔️ بدأت المباراة ضد الخصم المجهول — بالتوفيق! 🎭');
-      } else {
-        DarUI.toast('انتهى التحدي أو دخل لاعب آخر قبلك — افتح تحدي جديد فوراً! ⚔️');
+        rerender();
+        return true;
       }
-      rerender();
+      if (!silentIfMissed) {
+        DarUI.toast('انتهى التحدي أو دخل لاعب آخر قبلك — افتح تحدي جديد فوراً! ⚔️');
+        rerender();
+      }
+      return false;
     } catch (err) {
-      DarUI.toast(err.message || 'تعذر الانضمام للتحدي');
+      if (!silentIfMissed) DarUI.toast(err.message || 'تعذر الانضمام للتحدي');
+      return false;
     }
   }
 
-  async function cancelWaiting() {
+  async function cancelWaiting(targetRoomKey = '') {
     const me = getMe();
+    const ctx = getMyActiveContext();
+    const rk = targetRoomKey || (ctx && ctx.phase === 'waiting' ? ctx.roomKey : '');
+    if (!rk) { rerender(); return; }
     try {
-      await DarAPI.mutateGameRoom(ROOM_KEY, room => {
+      await DarAPI.mutateGameRoom(rk, room => {
         const st = room.state || {};
         if (room.status === 'waiting' && (normName(st.p1) === normName(me) || DarState.isPrimaryAdmin())) {
           return { status: 'idle', state: {}, hostName: 'خصم مجهول 🎭' };
@@ -654,21 +907,15 @@ window.DarMysteryDuel = (() => {
   }
 
   async function leaveFinishedMatch() {
-    const me = getMe();
-    try {
-      await DarAPI.mutateGameRoom(ROOM_KEY, room => {
-        const st = room.state || {};
-        if (room.status === 'finished' && (getMySlot(st) > 0 || DarState.isPrimaryAdmin())) {
-          return { status: 'idle', state: {}, hostName: 'خصم مجهول 🎭' };
-        }
-        return null;
-      });
-    } catch (e) {}
+    const ctx = getMyActiveContext();
+    if (ctx && ctx.phase === 'finished') {
+      await dismissFinishedContextQuietly(ctx);
+    }
     rerender();
   }
 
   async function recordWinIfNeeded(st) {
-    if (!st || st.winner !== 1 && st.winner !== 2) return;
+    if (!st || (st.winner !== 1 && st.winner !== 2)) return;
     const winnerName = st.winner === 1 ? st.p1 : st.p2;
     const loserName = st.winner === 1 ? st.p2 : st.p1;
     if (!winnerName || !window.DarAPI || !DarAPI.saveGameScoreForMember) return;
@@ -684,18 +931,19 @@ window.DarMysteryDuel = (() => {
 
   async function playLiveXO(idx) {
     if (pendingMoveLock) return;
-    const r = getRoom();
-    const st = r.state || {};
-    const mySlot = getMySlot(st);
-    if (r.status !== 'playing' || !mySlot || st.turn !== mySlot) return;
+    const ctx = getMyActiveContext();
+    if (!ctx || ctx.phase !== 'playing') return;
+    const st = ctx.state;
+    const mySlot = ctx.mySlot;
+    if (st.turn !== mySlot) return;
     if (!Array.isArray(st.xoBoard) || st.xoBoard[idx] !== 0) return;
 
     pendingMoveLock = true;
     try {
       let finishedState = null;
-      await DarAPI.mutateGameRoom(ROOM_KEY, room => {
+      await DarAPI.mutateGameRoom(ctx.roomKey, room => {
         const cur = Object.assign({}, room.state || {});
-        if (room.status !== 'playing' || cur.turn !== mySlot) return null;
+        if (room.status !== 'playing' || cur.matchId !== st.matchId || cur.turn !== mySlot) return null;
         const board = Array.isArray(cur.xoBoard) ? cur.xoBoard.slice() : Array(9).fill(0);
         if (board[idx] !== 0) return null;
         const qKey = mySlot === 1 ? 'xoQueue1' : 'xoQueue2';
@@ -737,19 +985,20 @@ window.DarMysteryDuel = (() => {
 
   async function playLiveC4(col) {
     if (pendingMoveLock) return;
-    const r = getRoom();
-    const st = r.state || {};
-    const mySlot = getMySlot(st);
-    if (r.status !== 'playing' || !mySlot || st.turn !== mySlot) return;
+    const ctx = getMyActiveContext();
+    if (!ctx || ctx.phase !== 'playing') return;
+    const st = ctx.state;
+    const mySlot = ctx.mySlot;
+    if (st.turn !== mySlot) return;
     const curBoard = Array.isArray(st.c4Board) ? st.c4Board : createEmptyC4();
     if (getC4DropRow(curBoard, col) === -1) return;
 
     pendingMoveLock = true;
     try {
       let finishedState = null;
-      await DarAPI.mutateGameRoom(ROOM_KEY, room => {
+      await DarAPI.mutateGameRoom(ctx.roomKey, room => {
         const cur = Object.assign({}, room.state || {});
-        if (room.status !== 'playing' || cur.turn !== mySlot) return null;
+        if (room.status !== 'playing' || cur.matchId !== st.matchId || cur.turn !== mySlot) return null;
         const board = (Array.isArray(cur.c4Board) ? cur.c4Board : createEmptyC4()).map(row => row.slice());
         const dropRow = getC4DropRow(board, col);
         if (dropRow === -1) return null;
@@ -790,17 +1039,17 @@ window.DarMysteryDuel = (() => {
   }
 
   async function claimTimeoutIfExpired() {
-    const r = getRoom();
-    const st = r.state || {};
-    if (r.status !== 'playing' || !st.turnDeadline) return;
+    const ctx = getMyActiveContext();
+    if (!ctx || ctx.phase !== 'playing') return;
+    const st = ctx.state;
+    if (!st.turnDeadline) return;
     if (Date.now() < Number(st.turnDeadline) + 700) return;
-    if (getMySlot(st) === 0) return;
 
     let finishedState = null;
     try {
-      await DarAPI.mutateGameRoom(ROOM_KEY, room => {
+      await DarAPI.mutateGameRoom(ctx.roomKey, room => {
         const cur = Object.assign({}, room.state || {});
-        if (room.status !== 'playing' || !cur.turnDeadline || Date.now() < Number(cur.turnDeadline)) return null;
+        if (room.status !== 'playing' || cur.matchId !== st.matchId || !cur.turnDeadline || Date.now() < Number(cur.turnDeadline)) return null;
         cur.winner = cur.turn === 1 ? 2 : 1;
         cur.finishedAt = Date.now();
         cur.winReason = 'انتهى وقت الحركة (15 ثانية) ⏱️';
@@ -829,16 +1078,16 @@ window.DarMysteryDuel = (() => {
       return;
     }
 
-    const r = getRoom();
-    const st = r.state || {};
-    const mySlot = getMySlot(st);
-    if (r.status !== 'playing' || !mySlot) return;
+    const ctx = getMyActiveContext();
+    if (!ctx || ctx.phase !== 'playing') return;
+    const mySlot = ctx.mySlot;
+    const matchId = ctx.state.matchId;
     const nowTs = Date.now();
     lastSeenEmojiTs = nowTs;
     spawnEmojiBubble('mdCardMe', emo);
     try {
-      await DarAPI.mutateGameRoom(ROOM_KEY, room => {
-        if (room.status !== 'playing') return null;
+      await DarAPI.mutateGameRoom(ctx.roomKey, room => {
+        if (room.status !== 'playing' || !room.state || room.state.matchId !== matchId) return null;
         const cur = Object.assign({}, room.state || {});
         cur.lastEmoji = { from: mySlot, emoji: emo, ts: nowTs };
         return { status: 'playing', state: cur, hostName: 'خصم مجهول 🎭' };
@@ -1040,9 +1289,10 @@ window.DarMysteryDuel = (() => {
   }
 
   function shareWhatsApp() {
-    const r = getRoom();
-    const st = r.state || {};
-    const mySlot = getMySlot(st);
+    const ctx = getMyActiveContext();
+    if (!ctx || !ctx.state) return;
+    const st = ctx.state;
+    const mySlot = ctx.mySlot;
     const oppReal = mySlot === 1 ? DarState.displayName(st.p2) : DarState.displayName(st.p1);
     const gTitle = getGameTitleAr(st.gameType);
     const durSec = Math.max(3, Math.round((Number(st.finishedAt || Date.now()) - Number(st.startedAt || Date.now())) / 1000));
@@ -1072,19 +1322,20 @@ window.DarMysteryDuel = (() => {
       return;
     }
 
-    const r = getRoom();
-    const st = r.state || {};
-    if (r.status === 'waiting' && st.createdAt) {
+    const ctx = getMyActiveContext();
+    if (!ctx) return;
+    const st = ctx.state || {};
+    if (ctx.phase === 'waiting' && st.createdAt) {
       const rem = Math.max(0, Math.ceil((Number(st.createdAt) + WAIT_LIMIT_MS - Date.now()) / 1000));
       const secEl = document.getElementById('mdQueueSec');
       if (secEl) secEl.textContent = String(rem);
-      if (rem <= 0 && getMySlot(st) === 1) {
-        cancelWaiting();
+      if (rem <= 0 && ctx.mySlot === 1) {
+        cancelWaiting(ctx.roomKey);
       }
-    } else if (r.status === 'playing' && st.turnDeadline) {
+    } else if (ctx.phase === 'playing' && st.turnDeadline) {
       const rem = Math.max(0, Math.ceil((Number(st.turnDeadline) - Date.now()) / 1000));
       updateTimerDom(rem);
-      if (rem <= 0 && getMySlot(st) > 0) {
+      if (rem <= 0 && ctx.mySlot > 0) {
         claimTimeoutIfExpired();
       }
     }
@@ -1105,43 +1356,71 @@ window.DarMysteryDuel = (() => {
     }
   }
 
+  function buildAllTablesSnap() {
+    const snapObj = {};
+    for (let i = 0; i < ROOM_KEYS.length; i++) {
+      const rk = ROOM_KEYS[i];
+      const r = getRoomByKey(rk);
+      if (r && r.status && r.status !== 'idle') snapObj[rk] = r;
+    }
+    return JSON.stringify(snapObj);
+  }
+
   function mount() {
     if (clockInterval) { clearInterval(clockInterval); clockInterval = null; }
     if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
     clearTimeout(revealTimer); revealTimer = null;
-    const r = getRoom();
-    lastPollSnap = JSON.stringify(r || {});
-    if (r && r.state && r.state.lastEmoji) lastSeenEmojiTs = Number(r.state.lastEmoji.ts || 0);
+
+    const ctx = getMyActiveContext();
+    const curMatchId = (ctx && ctx.state && ctx.state.matchId) || '';
+    if (curMatchId !== lastSeenMatchId) {
+      lastSeenMatchId = curMatchId;
+      lastSeenEmojiTs = Number((ctx && ctx.state && ctx.state.lastEmoji && ctx.state.lastEmoji.ts) || 0);
+    }
+
+    const activeMode = Boolean(ctx && (ctx.phase === 'playing' || ctx.phase === 'waiting'));
+    lastPollSnap = activeMode ? JSON.stringify(ctx.room || {}) : buildAllTablesSnap();
     clockInterval = setInterval(tickClock, 350);
+
+    const pollMs = activeMode ? 1500 : 2500;
     pollInterval = setInterval(async () => {
       if (document.visibilityState === 'hidden') return;
       if (practice) return;
       try {
-        const latest = await DarAPI.fetchGameRoom(ROOM_KEY);
-        const snap = JSON.stringify(latest || {});
-        if (snap === lastPollSnap) return;
-        lastPollSnap = snap;
-        const st = (latest && latest.state) || {};
-        if (latest && latest.status === 'playing' && st.lastEmoji && Number(st.lastEmoji.ts || 0) > lastSeenEmojiTs) {
-          lastSeenEmojiTs = Number(st.lastEmoji.ts);
-          const mySlot = getMySlot(st);
-          if (mySlot && st.lastEmoji.from !== mySlot) {
-            spawnEmojiBubble('mdCardOpp', st.lastEmoji.emoji);
-            return;
+        if (activeMode && ctx && ctx.roomKey) {
+          const latest = await DarAPI.fetchGameRoom(ctx.roomKey);
+          const snap = JSON.stringify(latest || {});
+          if (snap === lastPollSnap) return;
+          lastPollSnap = snap;
+          const st = (latest && latest.state) || {};
+          if (latest && latest.status === 'playing' && st.lastEmoji && Number(st.lastEmoji.ts || 0) > lastSeenEmojiTs) {
+            lastSeenEmojiTs = Number(st.lastEmoji.ts);
+            const mySlot = getMySlot(st);
+            if (mySlot && st.lastEmoji.from !== mySlot) {
+              spawnEmojiBubble('mdCardOpp', st.lastEmoji.emoji);
+              return;
+            }
           }
+          rerender();
+        } else {
+          await syncRooms();
+          const snap = buildAllTablesSnap();
+          if (snap === lastPollSnap) return;
+          lastPollSnap = snap;
+          rerender();
         }
-        rerender();
       } catch (e) {}
-    }, 1500);
+    }, pollMs);
 
     // Handle Mask-Reveal suspense flip if we just landed on a newly finished match
-    const st = (r && r.state) || {};
-    if (r && r.status === 'finished' && st.matchId && !revealedMatchIds.has(st.matchId) && getMySlot(st) > 0) {
+    if (ctx && ctx.phase === 'finished' && ctx.state && ctx.state.matchId && !revealedMatchIds.has(ctx.state.matchId)) {
+      const finSt = ctx.state;
+      const finSlot = ctx.mySlot;
       clearTimeout(revealTimer);
       revealTimer = setTimeout(() => {
-        revealedMatchIds.add(st.matchId);
+        revealedMatchIds.add(finSt.matchId);
         if (window.DarUI && DarUI.playSound) {
-          DarUI.playSound(st.winner === getMySlot(st) ? 'fanfare' : 'point');
+          DarUI.playSound(finSt.winner === finSlot ? 'fanfare' : 'point');
         }
         rerender();
       }, 1050);
@@ -1297,16 +1576,15 @@ window.DarMysteryDuel = (() => {
   function render() {
     if (practice) return renderPracticeView();
 
-    const r = getRoom();
-    const st = r.state || {};
+    const ctx = getMyActiveContext();
     const me = getMe();
     const myDisplay = DarState.displayName(me);
-    const mySlot = getMySlot(st);
     const c4Allowed = canAccessC4();
     if (selectedGame === 'c4' && !c4Allowed) selectedGame = 'xo';
 
     // 1) I AM WAITING FOR AN ANONYMOUS RIVAL
-    if (r.status === 'waiting' && mySlot === 1 && st.createdAt && (Date.now() - Number(st.createdAt)) < (WAIT_LIMIT_MS + 5000)) {
+    if (ctx && ctx.phase === 'waiting') {
+      const st = ctx.state;
       const remSec = Math.max(0, Math.ceil((Number(st.createdAt) + WAIT_LIMIT_MS - Date.now()) / 1000));
       return `
         <div class="stack-md">
@@ -1330,7 +1608,7 @@ window.DarMysteryDuel = (() => {
               <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--se-navy-900);">جاري انتظار خصم مجهول...</h3>
               <p class="text-xs text-muted" style="margin:4px 0 0;">مهلة الانتظار: <strong id="mdQueueSec" style="color:var(--se-blue-500);">${remSec}</strong> ثانية • قناعك: <strong>${DarState.esc(st.p1Mask || '🎭 المقنّع')}</strong></p>
             </div>
-            <button type="button" class="btn btn-soft btn-sm" style="max-width:190px;margin:0 auto;" onclick="DarMysteryDuel.cancelWaiting()">
+            <button type="button" class="btn btn-soft btn-sm" style="max-width:190px;margin:0 auto;" onclick="DarMysteryDuel.cancelWaiting('${DarState.esc(ctx.roomKey)}')">
               إلغاء البحث
             </button>
           </div>
@@ -1339,7 +1617,9 @@ window.DarMysteryDuel = (() => {
     }
 
     // 2) LIVE MATCH IN PROGRESS FOR ME!
-    if (r.status === 'playing' && mySlot > 0) {
+    if (ctx && ctx.phase === 'playing') {
+      const st = ctx.state;
+      const mySlot = ctx.mySlot;
       const oppMask = mySlot === 1 ? (st.p2Mask || '🎭 الخصم المجهول') : (st.p1Mask || '🎭 الخصم المجهول');
       const isXO = st.gameType !== 'c4';
       const myTurn = st.turn === mySlot;
@@ -1393,7 +1673,9 @@ window.DarMysteryDuel = (() => {
     }
 
     // 3) DRAMATIC MASK REVEAL FINALE (when my match just finished!)
-    if (r.status === 'finished' && mySlot > 0) {
+    if (ctx && ctx.phase === 'finished') {
+      const st = ctx.state;
+      const mySlot = ctx.mySlot;
       const revealed = revealedMatchIds.has(st.matchId);
       const oppRealName = mySlot === 1 ? DarState.displayName(st.p2) : DarState.displayName(st.p1);
       const won = st.winner === mySlot;
@@ -1455,12 +1737,18 @@ window.DarMysteryDuel = (() => {
       `;
     }
 
-    // 4) LOBBY SCREEN (with instant Accept Banner if another anonymous rival is waiting!)
-    const someoneWaiting = isWaitingRoomLive() && normName(st.p1) !== normName(me);
+    // 4) LOBBY SCREEN (supports unlimited simultaneous duels + instant accept for any waiting rival!)
+    const waitingRooms = getJoinableWaitingRooms();
+    const livePlayingCount = getLivePlayingCount();
     const myWins = getMyWinsCount();
     const isPrimAdmin = DarState.isPrimaryAdmin();
     const mode = getMode();
     const c4Mode = getC4Mode();
+    const livePlayingLbl = livePlayingCount === 1
+      ? '🔥 مبارزة حامية شغّالة الآن في الميدان — وتقدر تفتح مبارزتك فوراً بدون انتظار!'
+      : (livePlayingCount === 2
+          ? '🔥 مبارزتان حاميتان شغّالتان الآن في الميدان — وتقدر تفتح مبارزتك فوراً!'
+          : `🔥 ${livePlayingCount} مبارزات حامية شغّالة الآن في الميدان — وتقدر تفتح مبارزتك فوراً!`);
 
     return `
       <div class="stack-md">
@@ -1470,24 +1758,24 @@ window.DarMysteryDuel = (() => {
           </div>
         ` : ''}
 
-        ${someoneWaiting ? `
+        ${waitingRooms.length > 0 ? waitingRooms.slice(0, 3).map((w, idx) => `
           <div class="md-waiting-alert">
             <div class="row-between">
-              <span class="badge badge-success">● خصم مجهول ينتظر الآن!</span>
-              <span class="text-xs font-bold" style="color:#047857;">${getGameTitleAr(st.gameType)}</span>
+              <span class="badge badge-success">● ${waitingRooms.length > 1 ? `خصم مجهول #${idx + 1} ينتظر الآن!` : 'خصم مجهول ينتظر الآن!'}</span>
+              <span class="text-xs font-bold" style="color:#047857;">${getGameTitleAr(w.state.gameType)}</span>
             </div>
             <div style="font-size:13.5px;font-weight:800;color:var(--se-navy-900);">
               🎭 أحد أفراد العائلة فتح تحدياً مجهولاً — مين قدها يقبل الآن؟
             </div>
-            <button type="button" class="btn btn-success btn-block" style="font-weight:900;" onclick="DarMysteryDuel.acceptLiveMatch()">
+            <button type="button" class="btn btn-success btn-block" style="font-weight:900;" onclick="DarMysteryDuel.acceptLiveMatch('${DarState.esc(w.roomKey)}')">
               ⚔️ اقبل التحدي وادخل الحلبة فوراً!
             </button>
           </div>
-        ` : ''}
+        `).join('') : ''}
 
         <div class="md-hero stack-sm">
           <div class="row-between">
-            <span class="md-pill-live">● تحدي لايف 1 ضد 1</span>
+            <span class="md-pill-live">● تحدي لايف 1 ضد 1 • حلبات متعددة</span>
             <span style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.9);">دار سَرَّة 👑</span>
           </div>
           <div>
@@ -1496,6 +1784,11 @@ window.DarMysteryDuel = (() => {
               العب ضد شخص من العائلة بدون ما تدري من هو… وتنكشف الهوية بلحظة نهاية المباراة! 🎭
             </p>
           </div>
+          ${livePlayingCount > 0 ? `
+            <div style="padding:6px 10px;border-radius:11px;background:rgba(0,255,134,0.14);border:1px solid rgba(0,255,134,0.35);font-size:11.5px;font-weight:700;color:#D1FAE5;">
+              ${livePlayingLbl}
+            </div>
+          ` : ''}
           <div class="row-between" style="padding-top:8px;border-top:1px solid rgba(255,255,255,0.16);font-size:12px;">
             <span>رصيدك في الميدان: <strong style="color:#00FF86;">${myWins} انتصار</strong></span>
             <button type="button" onclick="DarMysteryDuel.openLeaderboardSheet()" style="background:rgba(255,255,255,0.15);color:#FDE68A;border:1px solid rgba(255,255,255,0.28);border-radius:999px;padding:2px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">
@@ -1560,7 +1853,9 @@ window.DarMysteryDuel = (() => {
   }
 
   return {
+    ROOM_PREFIX,
     ROOM_KEY,
+    ROOM_KEYS,
     GAME_KEY,
     canAccess,
     canAccessC4,
@@ -1569,6 +1864,10 @@ window.DarMysteryDuel = (() => {
     getTesters,
     isInvitedTesterOnly,
     isWaitingRoomLive,
+    getWaitingCount,
+    getLivePlayingCount,
+    isInActiveMatch,
+    syncRooms,
     openAccessSheet,
     toggleTesterCheck,
     filterTesterList,

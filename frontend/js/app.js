@@ -655,12 +655,14 @@ window.DarApp = (function () {
         });
       }
     } else if (table === 'game_rooms' && row && prefs.games) {
-      if (row.room_key === 'mystery_duel') {
+      if (String(row.room_key || '').startsWith('mystery_duel')) {
         const st = row.state || {};
         const wasWaiting = oldRow && oldRow.status === 'waiting' && oldRow.state && oldRow.state.matchId === st.matchId;
         const canSeeMd = Boolean(window.DarMysteryDuel && DarMysteryDuel.canAccess && DarMysteryDuel.canAccess());
+        const canSeeThisGame = st.gameType !== 'c4' || Boolean(window.DarMysteryDuel && DarMysteryDuel.canAccessC4 && DarMysteryDuel.canAccessC4());
+        const alreadyInDuel = Boolean(window.DarMysteryDuel && DarMysteryDuel.isInActiveMatch && DarMysteryDuel.isInActiveMatch());
         const isMeCreator = String(st.p1 || '').trim() === String(me || '').trim();
-        if (canSeeMd && row.status === 'waiting' && !wasWaiting && !isMeCreator) {
+        if (canSeeMd && canSeeThisGame && !alreadyInDuel && row.status === 'waiting' && !wasWaiting && !isMeCreator) {
           const gLbl = st.gameType === 'c4' ? 'أربع في صف 🔵🟡' : 'إكس أو المتلاشية ❌⭕';
           showLiveAlert({
             key: `md_wait_${st.matchId || row.updated_at || ''}`,
@@ -1430,7 +1432,17 @@ window.DarApp = (function () {
     const pendingPay = DarState.isAdmin() ? (DarState.state.data.payments || []).filter(p => p.status === 'قيد المراجعة').length : 0;
     const pendingNames = DarState.canManageMemberProfiles() ? DarState.getPendingNameRequests().length : 0;
     const pendingAdmin = pendingPay + pendingNames;
-    const liveGames = Object.values(DarState.state.data.gameRooms || {}).some(r => r && r.status && r.status !== 'idle' && r.status !== 'finished');
+    const liveGames = Object.entries(DarState.state.data.gameRooms || {}).some(([k, r]) => {
+      if (!r || !r.status || r.status === 'idle' || r.status === 'finished') return false;
+      if (String(k || '').startsWith('mystery_duel')) {
+        return Boolean(
+          window.DarMysteryDuel &&
+          DarMysteryDuel.canAccess && DarMysteryDuel.canAccess() &&
+          (DarMysteryDuel.isWaitingRoomLive() || DarMysteryDuel.getLivePlayingCount() > 0)
+        );
+      }
+      return true;
+    });
     const unreadNotifs = DarState.getUnreadNotifCount();
     const unreadNews = DarState.getUnreadMemoriesCount ? DarState.getUnreadMemoriesCount() : 0;
 
