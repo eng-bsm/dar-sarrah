@@ -654,8 +654,15 @@ window.DarApp = (function () {
           qattaCode: row.qatta_code
         });
       }
-    } else if (table === 'game_rooms' && row && prefs.games) {
-      if (String(row.room_key || '').startsWith('mystery_duel')) {
+    } else if (table === 'game_rooms' && row && String(row.room_key || '').startsWith('mystery_duel')) {
+      if (window.DarMysteryDuel && DarMysteryDuel.onRealtimeRoom) {
+        DarMysteryDuel.onRealtimeRoom(row);
+      }
+      updateNavBadges();
+      if (DarState.state.activeTab === 'games' && DarViews.Games && DarViews.Games.getActiveGame && DarViews.Games.getActiveGame() === 'hub') {
+        DarViews.Games.render();
+      }
+      if (prefs.games) {
         const st = row.state || {};
         const wasWaiting = oldRow && oldRow.status === 'waiting' && oldRow.state && oldRow.state.matchId === st.matchId;
         const canSeeMd = Boolean(window.DarMysteryDuel && DarMysteryDuel.canAccess && DarMysteryDuel.canAccess());
@@ -673,21 +680,22 @@ window.DarApp = (function () {
             tab: 'games'
           });
         }
-      } else {
-        const gameNames = { tahadi: 'تحدي الدار المباشر 🏆', salfa: 'برا السالفة 🕵️', insan: 'إنسان حيوان نبات ✍️' };
-        const gLabel = gameNames[row.room_key];
-        const wasIdle = !oldRow || !oldRow.status || oldRow.status === 'idle' || oldRow.status === 'finished';
-        const nowOpen = row.status === 'lobby' || row.status === 'playing';
-        if (gLabel && wasIdle && nowOpen && row.host_name !== me) {
-          showLiveAlert({
-            key: `game_open_${row.room_key}_${row.updated_at || ''}`,
-            icon: '🎮',
-            title: 'لعبة جماعية بدأت الآن!',
-            text: `${row.host_name || 'المنسق'} فتح غرفة «${gLabel}» — ادخل العب معانا!`,
-            urgent: true,
-            tab: 'games'
-          });
-        }
+      }
+      return;
+    } else if (table === 'game_rooms' && row && prefs.games) {
+      const gameNames = { tahadi: 'تحدي الدار المباشر 🏆', salfa: 'برا السالفة 🕵️', insan: 'إنسان حيوان نبات ✍️' };
+      const gLabel = gameNames[row.room_key];
+      const wasIdle = !oldRow || !oldRow.status || oldRow.status === 'idle' || oldRow.status === 'finished';
+      const nowOpen = row.status === 'lobby' || row.status === 'playing';
+      if (gLabel && wasIdle && nowOpen && row.host_name !== me) {
+        showLiveAlert({
+          key: `game_open_${row.room_key}_${row.updated_at || ''}`,
+          icon: '🎮',
+          title: 'لعبة جماعية بدأت الآن!',
+          text: `${row.host_name || 'المنسق'} فتح غرفة «${gLabel}» — ادخل العب معانا!`,
+          urgent: true,
+          tab: 'games'
+        });
       }
     }
 
