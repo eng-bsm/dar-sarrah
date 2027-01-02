@@ -13,6 +13,8 @@ window.DarViews.DarHub = (function () {
   let pickedMemoryVideo = null;
   let pickedMomProofVideo = null;
   let pickedMomShareImg = '';
+  let pickedMomShareVideoFile = null;
+  let pickedMomShareVideoUrl = '';
   let lastMomHtml = '';
   let lastNewsHtml = '';
   let momDraftKind = 'خفيف';
@@ -659,17 +661,59 @@ window.DarViews.DarHub = (function () {
     }
   }
 
+  function revokeMomShareVideoUrl() {
+    if (pickedMomShareVideoUrl) {
+      try { URL.revokeObjectURL(pickedMomShareVideoUrl); } catch (e) {}
+      pickedMomShareVideoUrl = '';
+    }
+  }
+
   async function onPickMomSharePhoto(input) {
     const file = input && input.files && input.files[0];
     if (!file) return;
+    const isVideo = Boolean(
+      (file.type && file.type.startsWith('video/')) ||
+      /\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(file.name || '')
+    );
+    const wrap = document.getElementById('momSharePhotoPreview');
+
+    if (isVideo) {
+      if (file.size > MAX_VIDEO_BYTES) {
+        if (input) input.value = '';
+        DarUI.toast('الفيديو كبير شوي يا أمي، اختاري مقطع أصغر من 50 ميجا 🎬');
+        return;
+      }
+      revokeMomShareVideoUrl();
+      pickedMomShareImg = '';
+      pickedMomShareVideoFile = file;
+      pickedMomShareVideoUrl = URL.createObjectURL(file);
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      if (wrap) {
+        wrap.innerHTML = `
+          <div class="mom-photo-preview-box">
+            <video src="${pickedMomShareVideoUrl}" controls playsinline preload="metadata" style="width:100%;max-height:260px;border-radius:14px;background:#000;"></video>
+            <div style="font-size:15px;font-weight:800;color:#065F46;text-align:center;">✅ الفيديو جاهز (${sizeMb} ميجا)! تقدرين ترسلينه الآن أو تضيفين كلام أو صوتكِ عليه 🎬💛</div>
+            <button type="button" class="btn btn-danger-soft btn-block btn-sm" onclick="DarViews.DarHub.clearMomSharePhoto()">
+              ✕ إزالة الفيديو واختيار غيره
+            </button>
+          </div>
+        `;
+        wrap.classList.remove('hidden');
+      }
+      DarUI.playSound('point');
+      DarUI.toast('✅ تم تجهيز الفيديو يا أمي — اضغطي أرسلي الآن 🎬💛');
+      return;
+    }
+
     try {
       DarUI.toast('جاري تجهيز الصورة...');
+      revokeMomShareVideoUrl();
+      pickedMomShareVideoFile = null;
       const compressed = await DarState.compressImage(file, 1100, 0.82);
       pickedMomShareImg = (compressed && compressed.dataUrl) ? compressed.dataUrl : String(compressed || '');
       if (!pickedMomShareImg.startsWith('data:image/')) {
         throw new Error('invalid image');
       }
-      const wrap = document.getElementById('momSharePhotoPreview');
       if (wrap) {
         wrap.innerHTML = `
           <div class="mom-photo-preview-box">
@@ -686,12 +730,14 @@ window.DarViews.DarHub = (function () {
       DarUI.toast('✅ تم تجهيز الصورة يا أمي — تقدرين تضيفين صوتكِ عليها أو ترسلينها الآن 💛');
     } catch (err) {
       pickedMomShareImg = '';
-      DarUI.toast('تعذر قراءة الصورة، جرّبي صورة أخرى');
+      DarUI.toast('تعذر قراءة الصورة، جرّبي صورة أو فيديو آخر');
     }
   }
 
   function clearMomSharePhoto() {
     pickedMomShareImg = '';
+    pickedMomShareVideoFile = null;
+    revokeMomShareVideoUrl();
     const inp = document.getElementById('momSharePhotoInput');
     if (inp) inp.value = '';
     const wrap = document.getElementById('momSharePhotoPreview');
@@ -701,35 +747,37 @@ window.DarViews.DarHub = (function () {
   function openMomVoiceMessageSheet() {
     DarUI.resetAudioRecorder();
     pickedMomShareImg = '';
+    pickedMomShareVideoFile = null;
+    revokeMomShareVideoUrl();
     DarUI.openSheet({
-      title: '🎤📸 أرسلي صوت أو صورة لعيالكِ',
-      subtitle: 'تقدرين تختارين صورة + تسجّلين صوتكِ عليها سوا في نفس الوقت 💛',
+      title: '🎤📸🎬 أرسلي صوت أو صورة أو فيديو لعيالكِ',
+      subtitle: 'تقدرين تختارين صورة أو فيديو من جوالكِ + تسجّلين صوتكِ عليها في نفس الوقت 💛',
       html: `
         <form onsubmit="DarViews.DarHub.submitMomVoiceMessage(event)" class="stack-md">
-          <!-- خيار 1: اختيار صورة من الجوال -->
+          <!-- خيار 1: اختيار صورة أو فيديو من الجوال -->
           <label class="mom-photo-pick-btn">
-            <input type="file" id="momSharePhotoInput" accept="image/*" class="hidden" onchange="DarViews.DarHub.onPickMomSharePhoto(this)" />
-            <span style="font-size:32px;line-height:1;">📸</span>
+            <input type="file" id="momSharePhotoInput" accept="image/*,video/*" class="hidden" onchange="DarViews.DarHub.onPickMomSharePhoto(this)" />
+            <span style="font-size:32px;line-height:1;">📸🎬</span>
             <span style="text-align:right;flex:1;">
-              <strong style="display:block;font-size:20px;color:#78350F;">1) اختاري صورة من جوالكِ</strong>
-              <span style="display:block;font-size:14.5px;font-weight:700;color:#92400E;margin-top:2px;">من الألبوم أو الكاميرا (اختياري)</span>
+              <strong style="display:block;font-size:20px;color:#78350F;">1) اختاري صورة أو فيديو من جوالكِ</strong>
+              <span style="display:block;font-size:14.5px;font-weight:700;color:#92400E;margin-top:2px;">من الألبوم أو الكاميرا — صور وفيديوهات (اختياري)</span>
             </span>
           </label>
 
           <div id="momSharePhotoPreview" class="hidden"></div>
 
-          <!-- خيار 2: تسجيل مقطع صوتي (يُرفق مع الصورة أو لحاله!) -->
+          <!-- خيار 2: تسجيل مقطع صوتي (يُرفق مع الصورة/الفيديو أو لحاله!) -->
           <button type="button" id="momVoiceRecBtn" class="mom-rec-hero-btn" onclick="DarViews.DarHub.toggleMomVoiceRec()">
             <span class="mom-rec-emoji">🎙️</span>
-            <span class="mom-rec-main">2) سجّلي صوتكِ (مع الصورة أو لحاله)</span>
+            <span class="mom-rec-main">2) سجّلي صوتكِ (مع الصورة/الفيديو أو لحاله)</span>
           </button>
 
           <div id="momVoiceRecPreview" class="hidden"></div>
 
-          <!-- خيار 3: كتابة أو إملاء صوتي يتحول لنص مكتوب على الصورة -->
+          <!-- خيار 3: كتابة أو إملاء صوتي يتحول لنص مكتوب -->
           <div class="field">
             <div class="row-between" style="margin-bottom:6px;gap:8px;flex-wrap:wrap;">
-              <label class="field-label" style="font-size:18px;color:#001233;font-weight:800;margin:0;">أو اكتبي كلام على الصورة (اختياري):</label>
+              <label class="field-label" style="font-size:18px;color:#001233;font-weight:800;margin:0;">أو اكتبي كلام مع المشاركة (اختياري):</label>
               <button type="button" id="momDictateBtn" class="btn btn-soft btn-xs" style="border:2px solid #0066CC;color:#001F5E;font-size:15px;font-weight:800;padding:6px 12px;" onclick="DarUI.toggleSpeech('momVoiceMsgText','momDictateBtn')">
                 🗣️ اكتبي بصوتكِ
               </button>
@@ -757,20 +805,28 @@ window.DarViews.DarHub = (function () {
     }
     const text = (document.getElementById('momVoiceMsgText')?.value || '').trim();
     const hasPhoto = Boolean(pickedMomShareImg);
+    const hasVideo = Boolean(pickedMomShareVideoFile);
     const hasAudio = Boolean(rec.file);
-    if (!hasAudio && !hasPhoto && !text) {
-      DarUI.toast('سجّلي صوتكِ أو اختاري صورة من جوالكِ أولاً يا أمي 💛');
+    if (!hasAudio && !hasPhoto && !hasVideo && !text) {
+      DarUI.toast('سجّلي صوتكِ أو اختاري صورة أو فيديو من جوالكِ أولاً يا أمي 💛');
       return;
     }
     const btn = document.getElementById('momVoiceSubmitBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'جاري الإرسال لكل العائلة...'; }
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = hasVideo ? 'جاري رفع الفيديو لكل العائلة... انتظري لحظات 🎬' : 'جاري الإرسال لكل العائلة...';
+    }
     try {
       const kind = hasAudio ? 'صوت الوالدة' : 'لحظات مع الوالدة';
-      const fallbackTitle = hasPhoto && hasAudio
-        ? 'صورة ورسالة صوتية من الوالدة سَرَّة 👑💛'
-        : hasPhoto
-          ? 'صورة من الوالدة سَرَّة 👑💛'
-          : 'رسالة صوتية من الوالدة سَرَّة 👑💛';
+      const fallbackTitle = hasVideo && hasAudio
+        ? 'فيديو ورسالة صوتية من الوالدة سَرَّة 👑🎬'
+        : hasVideo
+          ? 'فيديو من الوالدة سَرَّة 👑🎬'
+          : hasPhoto && hasAudio
+            ? 'صورة ورسالة صوتية من الوالدة سَرَّة 👑💛'
+            : hasPhoto
+              ? 'صورة من الوالدة سَرَّة 👑💛'
+              : 'رسالة صوتية من الوالدة سَرَّة 👑💛';
 
       await DarAPI.addMemory({
         kind,
@@ -779,14 +835,17 @@ window.DarViews.DarHub = (function () {
         eventDate: new Date().toISOString().slice(0, 10),
         isAnnual: false,
         imageDataUrl: pickedMomShareImg || '',
+        mediaFile: pickedMomShareVideoFile || null,
         audioFile: rec.file || null,
         audioDuration: rec.seconds || 0,
         majlis: 'all'
       });
       pickedMomShareImg = '';
+      pickedMomShareVideoFile = null;
+      revokeMomShareVideoUrl();
       DarUI.closeSheet();
       DarUI.playSound('fanfare');
-      DarUI.toast(hasPhoto && !hasAudio ? '👑 تم إرسال صورتكِ لجميع العائلة 💛' : '👑 تم إرسال مشاركتكِ لجميع العائلة 💛');
+      DarUI.toast(hasVideo ? '👑 تم إرسال الفيديو لجميع العائلة 🎬💛' : (hasPhoto && !hasAudio ? '👑 تم إرسال صورتكِ لجميع العائلة 💛' : '👑 تم إرسال مشاركتكِ لجميع العائلة 💛'));
       await DarApp.refreshData(false);
     } catch (err) {
       DarUI.toast(err.message || 'تعذر إرسال المشاركة');
@@ -2066,12 +2125,12 @@ window.DarViews.DarHub = (function () {
 
     return `
       <div class="stack-md">
-        <!-- 1. زر عملاق ذهبي لإرسال صوت أو صورة من الوالدة للعائلة -->
+        <!-- 1. زر عملاق ذهبي لإرسال صوت أو صورة أو فيديو من الوالدة للعائلة -->
         <button type="button" class="mom-voice-msg-cta" data-mom-assist="voice_msg" onclick="DarViews.DarHub.openMomVoiceMessageSheet()">
           <span class="mom-voice-msg-ico">🎤</span>
           <span style="text-align:right;flex:1;min-width:0;">
-            <strong class="mom-voice-msg-title">أرسلي صوت أو صورة لعيالكِ 📸</strong>
-            <span class="mom-voice-msg-sub">سجّلي صوتكِ أو اختاري صورة من جوالكِ للكل 💛</span>
+            <strong class="mom-voice-msg-title">أرسلي صوت أو صورة أو فيديو لعيالكِ 📸🎬</strong>
+            <span class="mom-voice-msg-sub">سجّلي صوتكِ أو اختاري صورة أو فيديو من جوالكِ للكل 💛</span>
           </span>
         </button>
 
@@ -2084,6 +2143,8 @@ window.DarViews.DarHub = (function () {
           const m = DarState.parseMemory(rawM);
           const meta = KIND_META[m.kind] || KIND_META['ذكريات'];
           const isMomPost = m.kind === 'صوت الوالدة' || DarState.isMomAccount({ name: m.authorName });
+          const canEditPost = Boolean(DarState.canEditMemory && DarState.canEditMemory(m));
+          const canDeletePost = Boolean(DarState.canDeleteMemory && DarState.canDeleteMemory(m));
           const reactions = m.reactions || {};
           const comments = Array.isArray(m.comments) ? m.comments : [];
           const whenText = DarState.formatRelativeAr(m.createdAt) || DarState.formatDateAr(m.eventDate);
@@ -2105,6 +2166,10 @@ window.DarViews.DarHub = (function () {
                 ? (reactorList.length <= 3 ? reactorList.join('، ') : `${reactorList.slice(0, 3).join('، ')} و ${reactorList.length - 3} من العائلة`)
                 : `${reactorList.length} من العائلة`)
             : '';
+
+          const audioLabel = m.imageUrl
+            ? (DarState.isVideoUrl(m.imageUrl) ? '🔊 صوت الوالدة المرفق مع الفيديو' : '🔊 صوت الوالدة المرفق مع الصورة')
+            : '🔊 رسالة صوتية من الوالدة';
 
           return `
             <article class="mom-news-card ${isMomPost ? 'is-mom-voice' : ''}">
@@ -2131,13 +2196,20 @@ window.DarViews.DarHub = (function () {
 
               ${m.audioUrl ? `
                 <div class="mom-audio-box">
-                  <div class="mom-audio-label"><span>🔊 صوت الوالدة المرفق مع الصورة</span>${m.audioDuration ? `<span>0:${String(m.audioDuration).padStart(2, '0')}</span>` : ''}</div>
+                  <div class="mom-audio-label"><span>${audioLabel}</span>${m.audioDuration ? `<span>0:${String(m.audioDuration).padStart(2, '0')}</span>` : ''}</div>
                   <audio class="feed-audio" src="${DarState.esc(m.audioUrl)}" controls playsinline preload="metadata"></audio>
                 </div>
               ` : ''}
 
               ${m.title ? `<h3 class="mom-news-title">${DarState.esc(m.title)}</h3>` : ''}
               ${m.body && m.body !== m.title ? `<p class="mom-news-body">${DarState.esc(m.body)}</p>` : ''}
+
+              ${(canEditPost || canDeletePost) ? `
+                <div class="mom-post-manage-row">
+                  ${canEditPost ? `<button type="button" class="mom-post-manage-btn" onclick="DarViews.DarHub.openEditMemorySheet('${m.id}')">✏️ تعديل المنشور</button>` : ''}
+                  ${canDeletePost ? `<button type="button" class="mom-post-manage-btn is-danger" onclick="DarViews.DarHub.confirmDeleteMemory('${m.id}')">🗑️ حذف</button>` : ''}
+                </div>
+              ` : ''}
 
               ${reactorSummary ? `
                 <div class="mom-news-reactors">❤️ تفاعل معها: <strong>${DarState.esc(reactorSummary)}</strong></div>
@@ -2938,7 +3010,14 @@ window.DarViews.DarHub = (function () {
     }
   }
 
-  let editMemMediaState = { mode: 'keep', url: '' };
+  let editMemMediaState = { mode: 'keep', url: '', file: null, previewUrl: '' };
+
+  function revokeEditMemPreviewUrl() {
+    if (editMemMediaState && editMemMediaState.previewUrl) {
+      try { URL.revokeObjectURL(editMemMediaState.previewUrl); } catch (e) {}
+      editMemMediaState.previewUrl = '';
+    }
+  }
 
   function openEditMemorySheet(memoryId) {
     const m = (DarState.state.data.memories || []).map(DarState.parseMemory).find(x => String(x.id) === String(memoryId));
@@ -2947,48 +3026,88 @@ window.DarViews.DarHub = (function () {
       DarUI.toast('تعديل المنشور متاح للناشر أو الأدمن فقط');
       return;
     }
-    editMemMediaState = { mode: 'keep', url: m.imageUrl || '' };
+    revokeEditMemPreviewUrl();
+    editMemMediaState = { mode: 'keep', url: m.imageUrl || '', file: null, previewUrl: '' };
+    const isMomMode = Boolean(DarState.isMomViewMode && DarState.isMomViewMode());
     const kinds = ['خبر', 'تتويج 🏆', 'ذكريات', 'مولود', 'ذكرى زواج', 'تخرج'];
     if (m.kind && !kinds.includes(m.kind)) kinds.unshift(m.kind);
+    const hasCurrentVideo = Boolean(m.imageUrl && DarState.isVideoUrl(m.imageUrl));
+    const hasCurrentImage = Boolean(m.imageUrl && !hasCurrentVideo && !DarState.isAudioUrl(m.imageUrl));
+    const lblStyle = isMomMode ? 'style="font-size:18px;font-weight:800;color:#001233;"' : '';
+    const inpStyle = isMomMode ? 'style="font-size:20px;line-height:1.5;min-height:54px;"' : '';
+
     DarUI.openSheet({
-      title: '✏️ تعديل المنشور',
-      subtitle: `نُشر في ${m.majlis === 'male' ? 'مجلس الرجال' : m.majlis === 'female' ? 'مجلس البنات والسيدات' : 'ساحة الدار'}`,
+      title: isMomMode ? '✏️ تعديل منشوركِ' : '✏️ تعديل المنشور',
+      subtitle: isMomMode
+        ? 'عدّلي الكلام أو بدّلي الصورة/الفيديو ثم اضغطي حفظ 💛'
+        : `نُشر في ${m.majlis === 'male' ? 'مجلس الرجال' : m.majlis === 'female' ? 'مجلس البنات والسيدات' : 'ساحة الدار'}`,
       html: `
         <form onsubmit="DarViews.DarHub.submitEditMemory(event, '${m.id}')" class="stack-md">
+          ${isMomMode ? `
+            <input type="hidden" id="editMemKind" value="${DarState.esc(m.kind || 'لحظات مع الوالدة')}" />
+            <input type="hidden" id="editMemDate" value="${DarState.esc(String(m.eventDate || '').slice(0, 10))}" />
+          ` : `
+            <div class="field">
+              <label class="field-label" for="editMemKind">التصنيف</label>
+              <select id="editMemKind" class="select">
+                ${kinds.map(k => `<option value="${k}" ${m.kind === k ? 'selected' : ''}>${k}</option>`).join('')}
+              </select>
+            </div>
+          `}
           <div class="field">
-            <label class="field-label" for="editMemKind">التصنيف</label>
-            <select id="editMemKind" class="select">
-              ${kinds.map(k => `<option value="${k}" ${m.kind === k ? 'selected' : ''}>${k}</option>`).join('')}
-            </select>
+            <label class="field-label" for="editMemTitle" ${lblStyle}>${isMomMode ? 'العنوان أو الكلام الرئيسي' : 'العنوان'}</label>
+            <input id="editMemTitle" class="input" ${inpStyle} required maxlength="120" value="${DarState.esc(m.title || '')}" />
           </div>
           <div class="field">
-            <label class="field-label" for="editMemTitle">العنوان</label>
-            <input id="editMemTitle" class="input" required maxlength="120" value="${DarState.esc(m.title || '')}" />
+            <label class="field-label" for="editMemBody" ${lblStyle}>${isMomMode ? 'تفاصيل إضافية (اختياري)' : 'التفاصيل'}</label>
+            <textarea id="editMemBody" class="textarea" rows="3" ${isMomMode ? 'style="font-size:20px;line-height:1.55;min-height:92px;"' : ''} placeholder="أضف تفاصيل أو نص المنشور...">${DarState.esc(m.body || '')}</textarea>
           </div>
+          ${isMomMode ? '' : `
+            <div class="field">
+              <label class="field-label" for="editMemDate">تاريخ المناسبة</label>
+              <input id="editMemDate" class="input" type="date" value="${DarState.esc(String(m.eventDate || '').slice(0, 10))}" />
+            </div>
+          `}
           <div class="field">
-            <label class="field-label" for="editMemBody">التفاصيل</label>
-            <textarea id="editMemBody" class="textarea" rows="3" placeholder="أضف تفاصيل أو نص المنشور...">${DarState.esc(m.body || '')}</textarea>
-          </div>
-          <div class="field">
-            <label class="field-label" for="editMemDate">تاريخ المناسبة</label>
-            <input id="editMemDate" class="input" type="date" value="${DarState.esc(String(m.eventDate || '').slice(0, 10))}" />
-          </div>
-          <div class="field">
-            <label class="field-label">الصورة المرفقة (اختياري)</label>
-            <div id="editMemImgPreview" style="margin-bottom:6px;">
-              ${m.imageUrl && !DarState.isVideoUrl(m.imageUrl) && !DarState.isAudioUrl(m.imageUrl) ? `
+            <label class="field-label" ${lblStyle}>الصورة أو الفيديو المرفق (اختياري)</label>
+            <div id="editMemImgPreview" style="margin-bottom:8px;">
+              ${hasCurrentImage ? `
                 <div style="display:flex;align-items:center;gap:10px;background:var(--bg-subtle);padding:8px 10px;border-radius:12px;">
-                  <img src="${DarState.esc(m.imageUrl)}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;" alt="" />
-                  <span class="text-xs text-muted" style="flex:1;">الصورة الحالية محفوظة</span>
+                  <img src="${DarState.esc(m.imageUrl)}" style="width:58px;height:58px;object-fit:cover;border-radius:10px;" alt="" />
+                  <span class="text-xs text-muted" style="flex:1;${isMomMode ? 'font-size:15px;font-weight:700;' : ''}">الصورة الحالية محفوظة</span>
                   <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearEditMemoryImg()">🗑️ إزالة</button>
                 </div>
-              ` : m.imageUrl ? `<div class="text-xs text-muted">مرفق وسائط حالي محفوظ</div>` : ''}
+              ` : hasCurrentVideo ? `
+                <div style="background:var(--bg-subtle);padding:8px 10px;border-radius:12px;display:grid;gap:8px;">
+                  <video src="${DarState.esc(m.imageUrl)}" controls playsinline preload="metadata" style="width:100%;max-height:180px;border-radius:10px;background:#000;"></video>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <span class="text-xs text-muted" style="${isMomMode ? 'font-size:15px;font-weight:700;' : ''}">🎬 الفيديو الحالي محفوظ</span>
+                    <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearEditMemoryImg()">🗑️ إزالة</button>
+                  </div>
+                </div>
+              ` : m.imageUrl ? `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg-subtle);padding:8px 10px;border-radius:12px;">
+                  <span class="text-xs text-muted">مرفق وسائط حالي محفوظ</span>
+                  <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearEditMemoryImg()">🗑️ إزالة</button>
+                </div>
+              ` : ''}
             </div>
-            <input id="editMemImgInput" type="file" accept="image/*" class="input" onchange="DarViews.DarHub.onPickEditMemoryImg(this)" />
+            ${isMomMode ? `
+              <label class="mom-photo-pick-btn" style="padding:12px 14px;">
+                <input id="editMemImgInput" type="file" accept="image/*,video/*" class="hidden" onchange="DarViews.DarHub.onPickEditMemoryImg(this)" />
+                <span style="font-size:26px;line-height:1;">📸🎬</span>
+                <span style="text-align:right;flex:1;">
+                  <strong style="display:block;font-size:17px;color:#78350F;">تغيير أو إضافة صورة أو فيديو</strong>
+                  <span style="display:block;font-size:13px;font-weight:700;color:#92400E;">من الألبوم أو الكاميرا</span>
+                </span>
+              </label>
+            ` : `
+              <input id="editMemImgInput" type="file" accept="image/*,video/*" class="input" onchange="DarViews.DarHub.onPickEditMemoryImg(this)" />
+            `}
           </div>
           <div style="display:flex;gap:8px;">
-            <button type="submit" id="editMemSaveBtn" class="btn btn-primary" style="flex:1;">حفظ التعديلات ✓</button>
-            <button type="button" class="btn btn-soft" onclick="DarUI.closeSheet()">إلغاء</button>
+            <button type="submit" id="editMemSaveBtn" class="btn btn-primary" style="flex:1;${isMomMode ? 'padding:16px;font-size:20px;font-weight:800;border-radius:16px;' : ''}">حفظ التعديلات ✓</button>
+            <button type="button" class="btn btn-soft" style="${isMomMode ? 'padding:16px;font-size:18px;font-weight:800;border-radius:16px;' : ''}" onclick="DarUI.closeSheet()">إلغاء</button>
           </div>
         </form>
       `
@@ -2998,11 +3117,41 @@ window.DarViews.DarHub = (function () {
   async function onPickEditMemoryImg(input) {
     const file = input && input.files && input.files[0];
     if (!file) return;
+    const isVideo = Boolean(
+      (file.type && file.type.startsWith('video/')) ||
+      /\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(file.name || '')
+    );
+    const prev = document.getElementById('editMemImgPreview');
+
+    if (isVideo) {
+      if (file.size > MAX_VIDEO_BYTES) {
+        if (input) input.value = '';
+        DarUI.toast('حجم الفيديو يتجاوز 50 ميجا، اختر مقطعاً أقصر 🎬');
+        return;
+      }
+      revokeEditMemPreviewUrl();
+      const previewUrl = URL.createObjectURL(file);
+      editMemMediaState = { mode: 'replace_video', url: '', file, previewUrl };
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      if (prev) {
+        prev.innerHTML = `
+          <div style="background:#ECFDF5;padding:8px 10px;border-radius:12px;border:1px solid #A7F3D0;display:grid;gap:8px;">
+            <video src="${previewUrl}" controls playsinline preload="metadata" style="width:100%;max-height:180px;border-radius:10px;background:#000;"></video>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="text-xs font-bold" style="color:#065F46;">🎬 تم تجهيز الفيديو الجديد (${sizeMb} ميجا) ✓</span>
+              <button type="button" class="btn btn-danger-soft btn-xs" onclick="DarViews.DarHub.clearEditMemoryImg()">🗑️ إزالة</button>
+            </div>
+          </div>
+        `;
+      }
+      return;
+    }
+
     try {
+      revokeEditMemPreviewUrl();
       const res = await DarState.compressImage(file, 1200, 0.82);
       const dataUrl = (res && typeof res === 'object' && res.dataUrl) ? res.dataUrl : String(res || '');
-      editMemMediaState = { mode: 'replace', url: dataUrl };
-      const prev = document.getElementById('editMemImgPreview');
+      editMemMediaState = { mode: 'replace', url: dataUrl, file: null, previewUrl: '' };
       if (prev) {
         prev.innerHTML = `
           <div style="display:flex;align-items:center;gap:10px;background:#ECFDF5;padding:8px 10px;border-radius:12px;border:1px solid #A7F3D0;">
@@ -3013,12 +3162,13 @@ window.DarViews.DarHub = (function () {
         `;
       }
     } catch (e) {
-      DarUI.toast('تعذر قراءة الصورة');
+      DarUI.toast('تعذر قراءة الملف المختار');
     }
   }
 
   function clearEditMemoryImg() {
-    editMemMediaState = { mode: 'remove', url: '' };
+    revokeEditMemPreviewUrl();
+    editMemMediaState = { mode: 'remove', url: '', file: null, previewUrl: '' };
     const prev = document.getElementById('editMemImgPreview');
     if (prev) prev.innerHTML = '<div class="text-xs text-muted">سيتم إزالة المرفق عند الحفظ</div>';
     const inp = document.getElementById('editMemImgInput');
@@ -3028,7 +3178,8 @@ window.DarViews.DarHub = (function () {
   async function submitEditMemory(e, memoryId) {
     e.preventDefault();
     const btn = document.getElementById('editMemSaveBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'جاري الحفظ...'; }
+    const isVideoUpload = editMemMediaState.mode === 'replace_video' && editMemMediaState.file;
+    if (btn) { btn.disabled = true; btn.textContent = isVideoUpload ? 'جاري رفع الفيديو وحفظ التعديل...' : 'جاري الحفظ...'; }
     try {
       const title = document.getElementById('editMemTitle')?.value.trim() || '';
       const body = document.getElementById('editMemBody')?.value.trim() || '';
@@ -3037,10 +3188,14 @@ window.DarViews.DarHub = (function () {
       let imageUrl;
       if (editMemMediaState.mode === 'remove') {
         imageUrl = '';
+      } else if (isVideoUpload) {
+        imageUrl = await DarAPI.uploadMediaFile(editMemMediaState.file, 'memories', 'memory_edit');
       } else if (editMemMediaState.mode === 'replace' && editMemMediaState.url) {
         imageUrl = await DarAPI.uploadMedia(editMemMediaState.url, 'memories', 'memory_edit.jpg');
       }
       await DarAPI.updateMemory(memoryId, { title, body, kind, eventDate, imageUrl });
+      revokeEditMemPreviewUrl();
+      editMemMediaState = { mode: 'keep', url: '', file: null, previewUrl: '' };
       DarUI.closeSheet();
       DarUI.playSound('correct');
       DarUI.toast('تم حفظ تعديل المنشور ✓');

@@ -7,7 +7,9 @@ window.DarBabyRunner = (() => {
   const GAME_KEY = 'مغامرات عبدالرحمن وجود';
   const MODE_SETTING_KEY = 'وضع_لعبة_النونو';
   const TESTERS_SETTING_KEY = 'مختبرو_لعبة_النونو';
-  const ASSET_VER = (window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION) || '20261224v50';
+  const LAUNCH_AT_KEY = 'تاريخ_تدشين_لعبة_النونو';
+  const FONT_AR = '"Tajawal", "IBM Plex Sans Arabic", system-ui, sans-serif';
+  const ASSET_VER = (window.DAR_CONFIG && window.DAR_CONFIG.APP_VERSION) || '20270102v76';
   const ASSET_BASE = '../assets/baby-runner/';
 
   const ASSET_FILES = {
@@ -15,6 +17,8 @@ window.DarBabyRunner = (() => {
     carpet_calm: 'carpet_calm.webp',
     portrait_abdulrahman: 'portrait_abdulrahman.webp',
     portrait_joud: 'portrait_joud.webp',
+    cheer_joud: 'cheer_joud.webp',
+    cheer_abd: 'cheer_abd.webp',
     abd_crawl1: 'abd_crawl1.webp',
     abd_crawl2: 'abd_crawl2.webp',
     abd_jump: 'abd_jump.webp',
@@ -30,7 +34,8 @@ window.DarBabyRunner = (() => {
     item_pacifier: 'item_pacifier.webp',
     item_bottle: 'item_bottle.webp',
     item_diaper: 'item_diaper.webp',
-    item_magnet: 'item_magnet.webp'
+    item_magnet: 'item_magnet.webp',
+    item_shield: 'item_shield.webp'
   };
 
   const IMG = {};
@@ -149,15 +154,34 @@ window.DarBabyRunner = (() => {
 
     const html = `
       <div class="stack-md">
-        <div style="padding:11px 13px;border-radius:16px;background:linear-gradient(135deg,rgba(0,31,94,0.07),rgba(245,158,11,0.12));border:1px solid rgba(245,158,11,0.35);">
-          <div style="font-size:13px;font-weight:800;color:var(--se-navy-900);margin-bottom:6px;">
+        <div style="padding:12px 13px;border-radius:16px;background:linear-gradient(135deg,rgba(0,31,94,0.07),rgba(245,158,11,0.14));border:1.5px solid rgba(245,158,11,0.40);">
+          <div style="font-size:13.5px;font-weight:800;color:var(--se-navy-900);margin-bottom:8px;">
             ${mode === 'live' ? '🚀 الوضع الحالي: مفتوحة لجميع أفراد العائلة' : '🔒 الوضع الحالي: وضع التجربة (الأدمن + المختبرين المختارين فقط)'}
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${mode === 'live'
-              ? `<button type="button" class="btn btn-soft btn-xs" onclick="DarBabyRunner.setMode('admin_only')">🔒 إرجاع لوضع التجربة الخاص</button>`
-              : `<button type="button" class="btn btn-gold btn-xs" onclick="DarBabyRunner.setMode('live')">🚀 إطلاق اللعبة لجميع العائلة</button>`}
-          </div>
+          ${mode === 'live' ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-soft btn-xs" onclick="DarBabyRunner.setMode('admin_only')">🔒 إرجاع لوضع التجربة الخاص</button>
+            </div>
+          ` : `
+            <div class="stack-xs" style="background:rgba(255,255,255,0.75);padding:10px;border-radius:12px;border:1px solid rgba(0,31,94,0.1);margin-bottom:9px;">
+              <div style="font-size:12px;font-weight:800;color:#001F5E;">🎉 خيارات التدشين الرسمي للعائلة:</div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#1E293B;cursor:pointer;">
+                <input type="checkbox" id="brLaunchPushChk" checked style="width:17px;height:17px;accent-color:#0066CC;" />
+                <span>🔔 إرسال إشعار فوري لجوالات العائلة</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#1E293B;cursor:pointer;">
+                <input type="checkbox" id="brLaunchPostChk" checked style="width:17px;height:17px;accent-color:#0066CC;" />
+                <span>📣 نشر منشور تدشين في ساحة الدار (تقدر تعدّله بأي وقت)</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#1E293B;cursor:pointer;">
+                <input type="checkbox" id="brLaunchResetChk" style="width:17px;height:17px;accent-color:#DC2626;" />
+                <span>🧹 تصفير أرقام التجربة قبل التدشين (اتركه فاضي لو تبي رقمك يبقى تحدّي لهم!)</span>
+              </label>
+            </div>
+            <button type="button" id="brLaunchOfficialBtn" class="btn btn-gold btn-block btn-sm" style="font-weight:900;" onclick="DarBabyRunner.launchOfficial()">
+              🚀 تدشين اللعبة رسمياً لجميع العائلة الآن
+            </button>
+          `}
         </div>
 
         <div class="stack-xs">
@@ -168,7 +192,7 @@ window.DarBabyRunner = (() => {
           <input type="search" id="brTesterSearch" class="input" placeholder="ابحث باسم العضو..." oninput="DarBabyRunner.filterTesterList(this.value)" />
         </div>
 
-        <div id="brTestersList" class="stack-xs" style="max-height:42vh;overflow-y:auto;padding-left:2px;">
+        <div id="brTestersList" class="stack-xs" style="max-height:36vh;overflow-y:auto;padding-left:2px;">
           ${renderListHtml('')}
         </div>
 
@@ -181,8 +205,8 @@ window.DarBabyRunner = (() => {
 
     DarBabyRunner._renderTesterListFn = renderListHtml;
     DarUI.openSheet({
-      title: '👑 صلاحيات «مغامرات عبدالرحمن و جود»',
-      subtitle: 'حدد الأشخاص الذين تظهر لهم اللعبة لتجربتها وإعطائك ملاحظاتهم',
+      title: '👑 صلاحيات وتدشين «مغامرات عبدالرحمن و جود»',
+      subtitle: 'حدد المختبرين الآن، أو دشّن اللعبة رسمياً للعائلة يوم تقرر 🚀',
       html
     });
   }
@@ -221,6 +245,65 @@ window.DarBabyRunner = (() => {
       if (window.DarViews && DarViews.Games) DarViews.Games.render();
     } catch (err) {
       DarUI.toast(err.message || 'تعذر حفظ الصلاحيات');
+    }
+  }
+
+  async function launchOfficial() {
+    if (!DarState.isPrimaryAdmin()) return;
+    const sendPush = Boolean(document.getElementById('brLaunchPushChk')?.checked);
+    const publishPost = Boolean(document.getElementById('brLaunchPostChk')?.checked);
+    const resetScores = Boolean(document.getElementById('brLaunchResetChk')?.checked);
+    if (!confirm('تأكيد تدشين لعبة «مغامرات عبدالرحمن و جود» رسمياً لجميع أفراد العائلة الآن؟ 🚀')) return;
+
+    const btn = document.getElementById('brLaunchOfficialBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'جاري التدشين الرسمي...'; }
+    try {
+      if (resetScores && DarAPI.isSupabase && DarAPI.isSupabase()) {
+        const sb = DarAPI.getSupabaseClient();
+        if (sb) await sb.from('game_scores').delete().eq('game', GAME_KEY);
+      }
+
+      await DarAPI.saveSettings({
+        [MODE_SETTING_KEY]: 'live',
+        [LAUNCH_AT_KEY]: new Date().toISOString()
+      });
+
+      if (publishPost && DarAPI.addMemory) {
+        const myBest = resetScores ? 0 : getMyCloudBest();
+        const challengeLine = myBest > 0
+          ? `\nورقمي القياسي حالياً ${myBest.toLocaleString('en-US')} نقطة — ورّونا من يقدر يتجاوزه! 🔥👑`
+          : '\nادخلوا الآن وورّونا من يمسك المركز الأول في الصدارة! 🔥👑';
+        await DarAPI.addMemory({
+          kind: 'خبر',
+          title: '🎉 وصلت لعبة «مغامرات عبدالرحمن و جود» في مجلس الوالدة! 👶🎀',
+          body: 'بشرى حلوة لكل العائلة 💛\nدشّنا اليوم لعبة جديدة حصرية لدار سَرَّة داخل مجلس الوالدة الحقيقي! اختاروا عبدالرحمن أو جود، اجمعوا الرضّاعات واللهايات وتفادوا الحواجز وجود وعبدالرحمن يشجّعونكم عند الباب 🍼👏' + challengeLine,
+          eventDate: new Date().toISOString().slice(0, 10),
+          isAnnual: false,
+          directImageUrl: 'https://eng-bsm.github.io/dar-sarrah/assets/baby-runner/room_bg.webp',
+          majlis: 'all',
+          skipPush: true
+        });
+      }
+
+      if (sendPush && DarAPI.sendWebPush) {
+        const me = DarState.state.currentUser ? DarState.state.currentUser.name : '';
+        DarAPI.sendWebPush({
+          title: '🎉 مفاجأة دار سَرَّة وصلت!',
+          body: 'انفتحت لعبة «مغامرات عبدالرحمن و جود» في مجلس الوالدة 👶🎀🍼 — ادخل وجرّب تتجاوز الرقم القياسي!',
+          tab: 'games',
+          excludeMember: me,
+          targetMembers: DarAPI.getEligiblePushTargetsForMajlis ? DarAPI.getEligiblePushTargetsForMajlis('all') : []
+        });
+      }
+
+      DarUI.closeSheet();
+      if (window.DarUI && DarUI.playSound) DarUI.playSound('fanfare');
+      DarUI.toast('🚀 تم تدشين «مغامرات عبدالرحمن و جود» رسمياً لجميع العائلة! 🎉');
+      if (window.DarApp && DarApp.refreshData) await DarApp.refreshData(false);
+      else if (window.DarViews && DarViews.Games) DarViews.Games.render();
+    } catch (err) {
+      DarUI.toast(err.message || 'تعذر إتمام التدشين، حاول مرة أخرى');
+      if (btn) { btn.disabled = false; btn.textContent = '🚀 تدشين اللعبة رسمياً لجميع العائلة الآن'; }
     }
   }
 
@@ -269,15 +352,23 @@ window.DarBabyRunner = (() => {
     osc.connect(gain); gain.connect(ac.destination);
     osc.start(now); osc.stop(now + dur + 0.02);
   }
+  function haptic(pattern) {
+    try { if (navigator && navigator.vibrate) navigator.vibrate(pattern); } catch (_) {}
+  }
+
   const SCALE = [523, 587, 659, 698, 784, 880, 988, 1047];
   const SFX = {
+    tick(go) { playTone(go ? 880 : 520, go ? 0.16 : 0.08, 'triangle', 0.12, go ? 1180 : 480); },
     lane() { playTone(400, 0.055, 'triangle', 0.08, 580); },
-    jump() { playTone(350, 0.13, 'sine', 0.12, 840); playTone(560, 0.09, 'triangle', 0.07, 1050, 0.03); },
+    jump() { playTone(350, 0.13, 'sine', 0.12, 860); playTone(560, 0.09, 'triangle', 0.07, 1080, 0.03); },
     fastFall() { playTone(520, 0.10, 'sine', 0.10, 190); },
     slide() { playTone(480, 0.11, 'sine', 0.09, 210); },
     pacifier(i) { const f = SCALE[i % SCALE.length]; playTone(f, 0.085, 'sine', 0.12, f * 1.15); },
     bottle() { playTone(620, 0.08, 'sine', 0.12, 930); playTone(930, 0.11, 'triangle', 0.11, 1240, 0.065); },
     diaper() { playTone(300, 0.07, 'triangle', 0.13, 720); playTone(720, 0.10, 'sine', 0.13, 1180, 0.06); playTone(980, 0.11, 'sine', 0.10, 1420, 0.12); },
+    shield() { [523, 784, 1047, 1568].forEach((f, i) => playTone(f, 0.11, 'triangle', 0.11, f * 1.04, i * 0.045)); },
+    shieldBreak() { playTone(740, 0.12, 'sawtooth', 0.11, 240); playTone(980, 0.14, 'triangle', 0.12, 1320, 0.05); },
+    nearMiss() { playTone(784, 0.07, 'sine', 0.09, 1180); },
     magnet() { [523, 659, 784, 1047, 1318].forEach((f, i) => playTone(f, 0.10, 'triangle', 0.10, f * 1.06, i * 0.04)); },
     milestone() { [587, 740, 880, 1175, 1397].forEach((f, i) => playTone(f, 0.12, 'sine', 0.12, f * 1.08, i * 0.055)); },
     mission() { [659, 880, 1175].forEach((f, i) => playTone(f, 0.11, 'triangle', 0.12, f * 1.05, i * 0.055)); },
@@ -301,23 +392,23 @@ window.DarBabyRunner = (() => {
   const MISSION_TEMPLATES = [
     { type: 'pacifier', target: 10, reward: 120, label: 'اجمع 10 لهايات 👶' },
     { type: 'slide',    target: 3,  reward: 150, label: 'ازحف تحت 3 طاولات 🪑' },
-    { type: 'diaper',   target: 2,  reward: 160, label: 'اجمع حفاظتين 😂🧷' },
+    { type: 'jump',     target: 4,  reward: 140, label: 'اقفز 4 حواجز ⬆️' },
     { type: 'bottle',   target: 4,  reward: 150, label: 'اجمع 4 رضّاعات 🍼' },
-    { type: 'jump',     target: 4,  reward: 140, label: 'اقفز 4 مخدات 🛋️' }
+    { type: 'diaper',   target: 2,  reward: 160, label: 'اجمع حفاظتين 😂🧷' }
   ];
 
   const IDLE_TV_SLOGANS = {
     abdulrahman: [
       'يلا يا عبدالرحمن! 🔥',
+      'جود تشجّعك عند الباب! 🍼',
       'كفو يا بطل الصالة! 🔵',
-      'أسرع على السجادة! 🚀',
       'دار سَرَّة تشجعك! 👑',
       'تقدر تكسر الرقم! 🏆'
     ],
     joud: [
       'كفو يا جود! 🩷✨',
+      'عبدالرحمن يشجّعك! 🍼',
       'أميرة الحبو وصلت! 👑',
-      'أسرع يا بطلة! 🚀',
       'دار سَرَّة تشجعك! 💛',
       'تقدرين تكسرين الرقم! 🏆'
     ]
@@ -330,7 +421,6 @@ window.DarBabyRunner = (() => {
       .sort((a, b) => DarState.num(a.score) - DarState.num(b.score));
 
     if (liveScores.length >= 1) {
-      // Pick up to 3 distinct ascending real family targets!
       const picked = [];
       const seen = new Set();
       liveScores.forEach(g => {
@@ -348,7 +438,6 @@ window.DarBabyRunner = (() => {
       return chosen.map(m => ({ ...m, spawned: false, passed: false }));
     }
 
-    // Friendly starter milestones before the family logs real scores
     return [
       { name: 'الهدف الأول', score: 250, icon: '🔥', spawned: false, passed: false },
       { name: 'تحدي الصالة', score: 550, icon: '🚀', spawned: false, passed: false },
@@ -364,7 +453,6 @@ window.DarBabyRunner = (() => {
 
   // ================= ENGINE STATE & REALISTIC ROOM GEOMETRY =================
   const W = 540, H = 960;
-  // Shifts Mom's authentic Pixar living room up slightly (52px) for a longer runway while keeping REAL plush sofas 100% intact!
   const ROOM_SHIFT_Y = 52;
   const HORIZON_Y = 510;
   const BOTTOM_Y = 960;
@@ -375,16 +463,19 @@ window.DarBabyRunner = (() => {
   let canvas = null, ctx = null;
   let selectedHero = 'abdulrahman';
   let padVisible = false;
-  let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'crashing' | 'gameover'
+  let gameState = 'menu'; // 'menu' | 'countdown' | 'playing' | 'paused' | 'crashing' | 'gameover'
   let rafId = null, lastTs = 0;
 
-  let score = 0, distancePts = 0, bonusPts = 0, speed = 0.68, worldDist = 0, timeElapsed = 0;
+  let score = 0, distancePts = 0, bonusPts = 0, speed = 0.64, worldDist = 0, timeElapsed = 0;
   let streak = 0, multiplier = 1, pacifierNoteIdx = 0;
   let pacifiers = 0, bottles = 0, diapers = 0, magnetTimer = 0;
+  let hasShield = false, invulnTimer = 0;
+  let countdownTimer = 0, lastCountdownStep = 4;
+  let cheerExciteTimer = 0, cheerHearts = [];
   let tutorialCount = 0, currentRankIdx = 0, crashTimer = 0;
   let camX = 0, camY = 0, screenShake = 0;
+  let lastFinalScore = 0;
 
-  // Dynamic Live TV Banner state!
   let tvMessage = 'يلا يا عبدالرحمن! 🔥';
   let tvMsgTimer = 0;
   let tvRotateIdx = 0;
@@ -399,21 +490,20 @@ window.DarBabyRunner = (() => {
   };
 
   let obstacles = [], items = [], particles = [], floatTexts = [];
-  let spawnCooldown = 0.42, bannerTimer = null;
-  let boundKeyHandler = null;
+  let spawnCooldown = 0.48, bannerTimer = null;
+  let boundKeyHandler = null, boundMouseMove = null, boundMouseUp = null;
 
   function isRunning() {
-    return (gameState === 'playing' || gameState === 'crashing' || gameState === 'paused')
+    return (gameState === 'playing' || gameState === 'countdown' || gameState === 'crashing' || gameState === 'paused')
       && Boolean(document.getElementById('brGameCanvas'));
   }
 
   function cleanup() {
     if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
     clearTimeout(bannerTimer);
-    if (boundKeyHandler) {
-      window.removeEventListener('keydown', boundKeyHandler);
-      boundKeyHandler = null;
-    }
+    if (boundKeyHandler) { window.removeEventListener('keydown', boundKeyHandler); boundKeyHandler = null; }
+    if (boundMouseMove) { window.removeEventListener('mousemove', boundMouseMove); boundMouseMove = null; }
+    if (boundMouseUp) { window.removeEventListener('mouseup', boundMouseUp); boundMouseUp = null; }
     gameState = 'menu';
     canvas = null;
     ctx = null;
@@ -422,6 +512,24 @@ window.DarBabyRunner = (() => {
   function setTvMessage(msg, holdSec = 2.4) {
     tvMessage = msg;
     tvMsgTimer = holdSec;
+  }
+
+  function exciteDoorCheerer(dur = 1.6) {
+    cheerExciteTimer = Math.max(cheerExciteTimer, dur);
+    const bgShiftX = -camX * 0.20;
+    const cx = 407 + bgShiftX;
+    const cy = 434 + camY * 0.35;
+    const icons = selectedHero === 'abdulrahman' ? ['🩷', '✨', '🍼'] : ['💙', '✨', '🍼'];
+    for (let i = 0; i < 2; i++) {
+      cheerHearts.push({
+        x: cx + (Math.random() - 0.5) * 38,
+        y: cy - 10,
+        vy: -36 - Math.random() * 24,
+        vx: (Math.random() - 0.5) * 18,
+        txt: icons[Math.floor(Math.random() * icons.length)],
+        life: 0.9, maxLife: 0.9
+      });
+    }
   }
 
   function project(laneFloat, z) {
@@ -490,10 +598,9 @@ window.DarBabyRunner = (() => {
     }
   }
 
-  // ================= SMART SUBWAY-SURFERS WAVE PATTERNS =================
+  // ================= GOLDEN SWEET-SPOT WAVE PATTERNS =================
   function spawnWave() {
-    const s = Math.floor(score);
-    const phase = s < 300 ? 1 : (s < 800 ? 2 : 3);
+    const phase = timeElapsed < 18 ? 1 : (timeElapsed < 45 ? 2 : 3);
     const lanes = [0, 1, 2];
     for (let i = lanes.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -502,93 +609,122 @@ window.DarBabyRunner = (() => {
 
     const patternRoll = Math.random();
 
-    if (patternRoll < 0.28) {
-      // Jump over cushions + elevated arc of pacifiers
+    if (phase === 3 && patternRoll < 0.24) {
+      obstacles.push({ lane: lanes[0], z: 0.99, type: 'table', speedMult: 1.0, rot: 0, passed: false, nearMissed: false, showHint: false });
+      obstacles.push({ lane: lanes[1], z: 0.99, type: 'pillows', speedMult: 1.0, rot: 0, passed: false, nearMissed: false, showHint: false });
+      obstacles.push({ lane: lanes[2], z: 0.99, type: 'crate', speedMult: 1.0, rot: 0, passed: false, nearMissed: false, showHint: false });
+      items.push({ lane: lanes[0], z: 0.99, kind: 'diaper', elev: 14, bobOffset: 0.2, collected: false });
+      items.push({ lane: lanes[1], z: 0.99, kind: 'bottle', elev: 72, bobOffset: 0.8, collected: false });
+    } else if (patternRoll < 0.29) {
       const lane = lanes[0];
-      obstacles.push({ lane, z: 0.99, type: 'pillows', speedMult: 1.0, rot: 0, passed: false, showHint: tutorialCount < 3 });
+      const jumpObs = Math.random() < 0.55 ? 'pillows' : 'crate';
+      obstacles.push({ lane, z: 0.99, type: jumpObs, speedMult: 1.0, rot: 0, passed: false, nearMissed: false, showHint: tutorialCount < 3 });
       tutorialCount++;
       for (let k = 0; k < 4; k++) {
-        items.push({ lane, z: 0.91 + k * 0.065, kind: k === 2 ? 'bottle' : 'pacifier', elev: (k === 1 || k === 2) ? 74 : 24, bobOffset: k * 0.6, collected: false });
+        items.push({ lane, z: 0.91 + k * 0.068, kind: k === 2 ? 'bottle' : 'pacifier', elev: (k === 1 || k === 2) ? 74 : 24, bobOffset: k * 0.6, collected: false });
       }
-      if (phase >= 2) {
-        obstacles.push({ lane: lanes[1], z: 1.01, type: Math.random() < 0.5 ? 'crate' : 'ball', speedMult: 1.0, rot: 0, passed: false, showHint: false });
+      if (phase >= 2 || Math.random() < 0.45) {
+        obstacles.push({ lane: lanes[1], z: 1.01, type: Math.random() < 0.5 ? 'crate' : 'ball', speedMult: 1.0, rot: 0, passed: false, nearMissed: false, showHint: false });
       }
-    } else if (patternRoll < 0.58) {
-      // Slide under tall black wooden service table + diaper & pacifiers tucked under!
+    } else if (patternRoll < 0.56) {
       const lane = lanes[0];
-      obstacles.push({ lane, z: 0.99, type: 'table', speedMult: 1.0, rot: 0, passed: false, showHint: tutorialCount < 3 });
+      obstacles.push({ lane, z: 0.99, type: 'table', speedMult: 1.0, rot: 0, passed: false, nearMissed: false, showHint: tutorialCount < 3 });
       tutorialCount++;
       for (let k = 0; k < 3; k++) {
-        items.push({ lane, z: 0.95 + k * 0.072, kind: k === 1 ? 'diaper' : 'pacifier', elev: 14, bobOffset: k * 0.6, collected: false });
+        items.push({ lane, z: 0.95 + k * 0.074, kind: k === 1 ? 'diaper' : 'pacifier', elev: 14, bobOffset: k * 0.6, collected: false });
       }
-      if (phase >= 2) {
-        obstacles.push({ lane: lanes[1], z: 1.02, type: 'crate', speedMult: 1.0, rot: 0, passed: false, showHint: false });
+      if (phase >= 2 || Math.random() < 0.45) {
+        obstacles.push({ lane: lanes[1], z: 1.02, type: Math.random() < 0.55 ? 'crate' : 'pillows', speedMult: 1.0, rot: 0, passed: false, nearMissed: false, showHint: false });
       }
     } else {
-      const doubleChance = phase === 1 ? 0.28 : (phase === 2 ? 0.66 : 0.84);
+      const doubleChance = phase === 1 ? 0.42 : (phase === 2 ? 0.68 : 0.82);
       const count = Math.random() < doubleChance ? 2 : 1;
       for (let i = 0; i < count; i++) {
         const lane = lanes[i];
         const r = Math.random();
         let type = 'crate';
-        if (phase === 1) type = r < 0.36 ? 'table' : (r < 0.72 ? 'pillows' : 'crate');
-        else type = r < 0.28 ? 'table' : (r < 0.54 ? 'ball' : (r < 0.78 ? 'pillows' : 'crate'));
+        if (phase === 1) type = r < 0.34 ? 'table' : (r < 0.68 ? 'pillows' : 'crate');
+        else type = r < 0.27 ? 'table' : (r < 0.54 ? 'ball' : (r < 0.78 ? 'pillows' : 'crate'));
         obstacles.push({
           lane, z: 0.99 + i * 0.03, type,
-          speedMult: type === 'ball' ? 1.34 : 1.0,
-          rot: 0, passed: false,
-          showHint: tutorialCount < 3 && (type === 'table' || type === 'pillows')
+          speedMult: type === 'ball' ? 1.20 : 1.0,
+          rot: 0, passed: false, nearMissed: false,
+          showHint: tutorialCount < 3
         });
-        if (type === 'table' || type === 'pillows') tutorialCount++;
+        tutorialCount++;
       }
 
       const openLane = lanes[count];
-      const spawnMagnet = magnetTimer <= 0 && Math.random() < 0.15;
-      const spawnDiaper = !spawnMagnet && Math.random() < 0.30;
+      const spawnShield = !hasShield && timeElapsed > 18 && Math.random() < 0.09;
+      const spawnMagnet = !spawnShield && magnetTimer <= 0 && Math.random() < 0.14;
+      const spawnDiaper = !spawnShield && !spawnMagnet && Math.random() < 0.28;
       for (let k = 0; k < 4; k++) {
         let kind = 'pacifier';
-        if (k === 1 && spawnMagnet) kind = 'magnet';
+        if (k === 1 && spawnShield) kind = 'shield';
+        else if (k === 1 && spawnMagnet) kind = 'magnet';
         else if (k === 2 && spawnDiaper) kind = 'diaper';
         else if (k === 3 && Math.random() < 0.45) kind = 'bottle';
-        items.push({ lane: openLane, z: 0.96 + k * 0.075, kind, elev: 18, bobOffset: k * 0.55, collected: false });
+        items.push({ lane: openLane, z: 0.96 + k * 0.078, kind, elev: 18, bobOffset: k * 0.55, collected: false });
       }
     }
 
-    const baseGap = phase === 1 ? 1.12 : (phase === 2 ? 0.86 : 0.68);
-    spawnCooldown = Math.max(0.46, baseGap - Math.min(0.20, s / 6500));
+    const baseGap = phase === 1 ? 1.06 : (phase === 2 ? 0.84 : 0.66);
+    spawnCooldown = Math.max(0.56, baseGap - Math.min(0.10, timeElapsed / 520));
   }
 
-  // ================= ZERO-LAG ARCADE INPUT (NATIVE TOUCH + FAST-FALL + GUARANTEED SLIDE) =================
+  function checkLaneSwapNearMiss(prevLane) {
+    const pPos = project(player.laneX, PLAYER_Z);
+    for (const o of obstacles) {
+      if (!o.nearMissed && o.lane === prevLane && o.z > PLAYER_Z + 0.02 && o.z < PLAYER_Z + 0.18) {
+        o.nearMissed = true;
+        bonusPts += 25;
+        SFX.nearMiss();
+        haptic(10);
+        exciteDoorCheerer(1.1);
+        spawnParticles(pPos.x, pPos.y - 35, '#38BDF8', 10);
+        addFloatText(pPos.x, pPos.y - 82, '⚡ تفادي احترافي! +25', '#38BDF8');
+        break;
+      }
+    }
+  }
+
+  // ================= ZERO-LAG ARCADE INPUT =================
   function performAction(act) {
     if (gameState !== 'playing') return;
     const pPos = project(player.laneX, PLAYER_Z);
 
     if (act === 'left') {
       if (player.lane > 0) {
+        const prev = player.lane;
         player.lane--;
         player.tilt = -0.22;
-        player.squashX = 0.90; player.squashY = 1.08;
+        player.squashX = 0.92; player.squashY = 1.06;
         SFX.lane();
+        haptic(6);
         spawnParticles(pPos.x, pPos.y, '#FDE68A', 4);
+        checkLaneSwapNearMiss(prev);
       }
     } else if (act === 'right') {
       if (player.lane < 2) {
+        const prev = player.lane;
         player.lane++;
         player.tilt = 0.22;
-        player.squashX = 0.90; player.squashY = 1.08;
+        player.squashX = 0.92; player.squashY = 1.06;
         SFX.lane();
+        haptic(6);
         spawnParticles(pPos.x, pPos.y, '#FDE68A', 4);
+        checkLaneSwapNearMiss(prev);
       }
     } else if (act === 'up') {
-      // Instant jump — cancels any active slide immediately!
-      if (!player.isJumping || player.jumpH < 0.12) {
+      if (!player.isJumping || player.jumpH < 0.14) {
         player.isJumping = true;
-        player.jumpH = Math.max(0.03, player.jumpH);
-        player.jumpVel = 3.95;
+        player.jumpH = Math.max(0.04, player.jumpH);
+        player.jumpVel = 4.05;
         player.slideTimer = 0;
         player.slideGrace = 0;
-        player.squashX = 0.84; player.squashY = 1.20;
+        player.squashX = 0.88; player.squashY = 1.14;
         SFX.jump();
+        haptic(8);
         spawnParticles(pPos.x, pPos.y, '#FFFFFF', 7);
       } else {
         player.queuedAction = 'up';
@@ -596,17 +732,16 @@ window.DarBabyRunner = (() => {
       }
     } else if (act === 'down') {
       if (player.isJumping) {
-        // Fast-fall slam straight into a guaranteed slide!
-        player.jumpVel = -10.2;
+        player.jumpVel = -10.6;
         player.queuedAction = 'down';
         player.queueTimer = 0.40;
         SFX.fastFall();
       } else {
-        // Generous 0.95s slide so early swipe-down ALWAYS glides cleanly under the table!
-        player.slideTimer = 0.95;
+        player.slideTimer = 0.82;
         player.slideGrace = 0.18;
-        player.squashX = 1.22; player.squashY = 0.62;
+        player.squashX = 1.06; player.squashY = 0.88;
         SFX.slide();
+        haptic(8);
         spawnParticles(pPos.x, pPos.y + 4, '#FDE68A', 8);
         addFloatText(pPos.x, pPos.y - 45, '⬇️ زحف!', '#7DD3FC');
       }
@@ -618,27 +753,22 @@ window.DarBabyRunner = (() => {
     const stageEl = document.getElementById('brStageWrap') || frameEl;
     if (!frameEl || !stageEl) return;
 
-    // 1) DEDICATED NATIVE TOUCH HANDLERS (Zero Android/iOS browser scroll hijack delay!)
     let tStartX = 0, tStartY = 0, tActive = false, tConsumed = false;
     stageEl.addEventListener('touchstart', (e) => {
       if (gameState !== 'playing') return;
       if (e.target.closest('button')) return;
       const t = e.touches[0];
       if (!t) return;
-      tStartX = t.clientX;
-      tStartY = t.clientY;
-      tActive = true;
-      tConsumed = false;
+      tStartX = t.clientX; tStartY = t.clientY; tActive = true; tConsumed = false;
     }, { passive: true });
 
     stageEl.addEventListener('touchmove', (e) => {
       if (!tActive || gameState !== 'playing') return;
-      e.preventDefault(); // Stops browser scroll immediately for 0ms arcade response!
+      e.preventDefault();
       if (tConsumed) return;
       const t = e.touches[0];
       if (!t) return;
-      const dx = t.clientX - tStartX;
-      const dy = t.clientY - tStartY;
+      const dx = t.clientX - tStartX, dy = t.clientY - tStartY;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
       tConsumed = true;
       if (Math.abs(dx) > Math.abs(dy)) performAction(dx > 0 ? 'right' : 'left');
@@ -649,36 +779,35 @@ window.DarBabyRunner = (() => {
       if (tActive && !tConsumed && gameState === 'playing') {
         const t = e.changedTouches && e.changedTouches[0];
         if (t) {
-          const dx = t.clientX - tStartX;
-          const dy = t.clientY - tStartY;
+          const dx = t.clientX - tStartX, dy = t.clientY - tStartY;
           if (Math.max(Math.abs(dx), Math.abs(dy)) >= 8) {
             if (Math.abs(dx) > Math.abs(dy)) performAction(dx > 0 ? 'right' : 'left');
             else performAction(dy < 0 ? 'up' : 'down');
           }
         }
       }
-      tActive = false;
-      tConsumed = false;
+      tActive = false; tConsumed = false;
     }, { passive: true });
 
-    // 2) Desktop Mouse Drag Support
     let mDown = false, mStartX = 0, mStartY = 0, mConsumed = false;
     frameEl.addEventListener('mousedown', (e) => {
       if (gameState !== 'playing' || e.target.closest('button')) return;
       mDown = true; mStartX = e.clientX; mStartY = e.clientY; mConsumed = false;
     });
-    window.addEventListener('mousemove', (e) => {
+
+    if (boundMouseMove) window.removeEventListener('mousemove', boundMouseMove);
+    if (boundMouseUp) window.removeEventListener('mouseup', boundMouseUp);
+    if (boundKeyHandler) window.removeEventListener('keydown', boundKeyHandler);
+
+    boundMouseMove = (e) => {
       if (!mDown || mConsumed || gameState !== 'playing') return;
       const dx = e.clientX - mStartX, dy = e.clientY - mStartY;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 14) return;
       mConsumed = true;
       if (Math.abs(dx) > Math.abs(dy)) performAction(dx > 0 ? 'right' : 'left');
       else performAction(dy < 0 ? 'up' : 'down');
-    });
-    window.addEventListener('mouseup', () => { mDown = false; mConsumed = false; });
-
-    // 3) Keyboard Arrows / WASD
-    if (boundKeyHandler) window.removeEventListener('keydown', boundKeyHandler);
+    };
+    boundMouseUp = () => { mDown = false; mConsumed = false; };
     boundKeyHandler = (e) => {
       if (!document.getElementById('brGameCanvas')) return;
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
@@ -691,6 +820,8 @@ window.DarBabyRunner = (() => {
       else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') { e.preventDefault(); performAction('up'); }
       else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); performAction('down'); }
     };
+    window.addEventListener('mousemove', boundMouseMove);
+    window.addEventListener('mouseup', boundMouseUp);
     window.addEventListener('keydown', boundKeyHandler);
   }
 
@@ -714,15 +845,25 @@ window.DarBabyRunner = (() => {
     if (btn) btn.classList.toggle('active', padVisible);
   }
 
+  function beginCountdown(isResume = false) {
+    gameState = 'countdown';
+    countdownTimer = 1.56;
+    lastCountdownStep = 4;
+    if (!isResume) exciteDoorCheerer(2.0);
+    cancelAnimationFrame(rafId);
+    lastTs = performance.now();
+    rafId = requestAnimationFrame(loop);
+  }
+
   function startGame() {
     ensureAudio();
-    gameState = 'playing';
-    score = 0; distancePts = 0; bonusPts = 0; speed = 0.68; worldDist = 0; timeElapsed = 0;
+    score = 0; distancePts = 0; bonusPts = 0; speed = 0.64; worldDist = 0; timeElapsed = 0;
     streak = 0; multiplier = 1; pacifierNoteIdx = 0;
     pacifiers = 0; bottles = 0; diapers = 0; magnetTimer = 0;
+    hasShield = false; invulnTimer = 0;
     tutorialCount = 0; currentRankIdx = 0; crashTimer = 0;
-    obstacles = []; items = []; particles = []; floatTexts = []; activeGates = [];
-    spawnCooldown = 0.36; screenShake = 0; camX = 0; camY = 0;
+    obstacles = []; items = []; particles = []; floatTexts = []; activeGates = []; cheerHearts = [];
+    spawnCooldown = 0.48; screenShake = 0; camX = 0; camY = 0;
 
     player.lane = 1; player.laneX = 1; player.jumpH = 0; player.jumpVel = 0;
     player.isJumping = false; player.slideTimer = 0; player.slideGrace = 0;
@@ -741,22 +882,17 @@ window.DarBabyRunner = (() => {
     const goOv = document.getElementById('brGameOverOverlay');
     const hud = document.getElementById('brHudLayer');
     const mWrap = document.getElementById('brMagnetBarWrap');
+    const sPill = document.getElementById('brShieldPill');
     if (startOv) startOv.classList.add('hidden');
     if (pauseOv) pauseOv.classList.add('hidden');
     if (goOv) goOv.classList.add('hidden');
     if (hud) hud.style.display = 'flex';
     if (mWrap) mWrap.classList.remove('show');
+    if (sPill) sPill.classList.remove('show');
 
-    const startMsg = selectedHero === 'joud'
-      ? '🩷 انطلقي يا جود! اهربي قبل ما يغيرون الحفاظة! 🧷😂'
-      : '🔵 انطلق يا عبدالرحمن! سابق على الرضّاعة عند الجدة! 🍼';
-    showBanner(startMsg, 1950);
-    setTvMessage(selectedHero === 'joud' ? 'انطلقي يا جود! 🩷🔥' : 'انطلق يا عبدالرحمن! 🔵🔥', 3.0);
-
+    setTvMessage(selectedHero === 'joud' ? 'استعدّي يا جود! 🩷🔥' : 'استعد يا عبدالرحمن! 🔵🔥', 2.4);
     updateHUD();
-    cancelAnimationFrame(rafId);
-    lastTs = performance.now();
-    rafId = requestAnimationFrame(loop);
+    beginCountdown(false);
   }
 
   function togglePause() {
@@ -766,11 +902,9 @@ window.DarBabyRunner = (() => {
       const pOv = document.getElementById('brPauseOverlay');
       if (pOv) pOv.classList.remove('hidden');
     } else if (gameState === 'paused') {
-      gameState = 'playing';
       const pOv = document.getElementById('brPauseOverlay');
       if (pOv) pOv.classList.add('hidden');
-      lastTs = performance.now();
-      rafId = requestAnimationFrame(loop);
+      beginCountdown(true);
     }
   }
 
@@ -790,15 +924,71 @@ window.DarBabyRunner = (() => {
     drawIdleScene();
   }
 
+  function smashWithShield(obsIndex) {
+    const o = obstacles[obsIndex];
+    const oPos = project(o.lane, o.z);
+    hasShield = false;
+    invulnTimer = 1.15;
+    screenShake = 9;
+    SFX.shieldBreak();
+    haptic([20, 30, 20]);
+    spawnParticles(oPos.x, oPos.y - 40, '#38BDF8', 22);
+    spawnParticles(oPos.x, oPos.y - 40, '#FDE047', 16);
+    addFloatText(oPos.x, oPos.y - 90, '🛡️ درع الحماية أنقذك!', '#7DD3FC');
+    showBanner('🛡️ درع الحماية كسر العائق! كمّل السباق 🔥', 1600);
+    setTvMessage('درع الحماية أنقذه! 🛡️🔥', 2.5);
+    exciteDoorCheerer(2.0);
+    obstacles.splice(obsIndex, 1);
+  }
+
   function beginFunnyCrash() {
     gameState = 'crashing';
     crashTimer = 0.72;
     screenShake = 13;
     SFX.crash();
+    haptic([35, 30, 45]);
     setTvMessage('أوووبس! 😂💫 حاول ثاني!', 3.0);
     const pPos = project(player.laneX, PLAYER_Z);
     spawnParticles(pPos.x, pPos.y - 50, '#FDE047', 18);
     addFloatText(pPos.x, pPos.y - 110, 'أوووبس! 💫', '#FEF08A');
+  }
+
+  function buildRankGapText(finalScore) {
+    const me = normName(DarState.state.currentUser && DarState.state.currentUser.name);
+    const bestByMember = new Map();
+    (DarState.state.data.games || []).forEach(g => {
+      if (g.game !== GAME_KEY) return;
+      const k = normName(g.memberName);
+      if (!k) return;
+      const sc = Math.round(DarState.num(g.score));
+      if (!bestByMember.has(k) || sc > bestByMember.get(k).score) {
+        bestByMember.set(k, { key: k, name: DarState.displayName(g.memberName), score: sc });
+      }
+    });
+    const prevMy = bestByMember.get(me);
+    const effectiveMyScore = Math.max(finalScore, prevMy ? prevMy.score : 0);
+    if (me) {
+      bestByMember.set(me, {
+        key: me,
+        name: DarState.displayName(DarState.state.currentUser.name),
+        score: effectiveMyScore,
+        isMe: true
+      });
+    }
+    const sorted = Array.from(bestByMember.values()).sort((a, b) => b.score - a.score);
+    const myIdx = sorted.findIndex(x => x.isMe);
+    if (myIdx === -1 || sorted.length <= 1) {
+      return '👑 سجّلت أول رقم قياسي لك في غرفة الوالدة! 🔥';
+    }
+    if (myIdx === 0) {
+      const diff = Math.max(0, effectiveMyScore - sorted[1].score);
+      return diff > 0
+        ? `👑 كفو! أنت المركز #١ متصدر العائلة بفارق ${diff.toLocaleString('en-US')} نقطة!`
+        : '👑 كفو! أنت المركز #١ متصدر العائلة!';
+    }
+    const above = sorted[myIdx - 1];
+    const gap = Math.max(1, above.score - effectiveMyScore);
+    return `🏅 ترتيبك الآن: المركز #${myIdx + 1} — باقي ${gap.toLocaleString('en-US')} نقطة وتعدّي ${above.name}! 🔥`;
   }
 
   function finishGameOver() {
@@ -806,12 +996,12 @@ window.DarBabyRunner = (() => {
     cancelAnimationFrame(rafId);
 
     const finalScore = Math.floor(score);
+    lastFinalScore = finalScore;
     const prevBest = getMyCloudBest();
     const isNewBest = finalScore > prevBest;
     const rank = getRankForScore(finalScore);
     const heroLabel = selectedHero === 'joud' ? 'جود 🩷' : 'عبدالرحمن 🔵';
 
-    // Save high score directly to Supabase game_scores!
     if (finalScore > 0 && window.DarAPI && DarAPI.saveGameScore) {
       DarAPI.saveGameScore(GAME_KEY, finalScore, `${heroLabel} • ${rank.label}`).then(() => {
         if (window.DarViews && DarViews.Games && DarViews.Games.refreshVisiblePodium) {
@@ -833,19 +1023,29 @@ window.DarBabyRunner = (() => {
       : (isNewBest ? 'خرافي يا عبدالرحمن! 🔵👑' : 'بطل يا عبدالرحمن! 🔵');
     const goRank = document.getElementById('brGoRankBanner');
     if (goRank) goRank.textContent = `لقبك في الجولة: ${rank.label}`;
+    const goGap = document.getElementById('brGoRankGap');
+    if (goGap) goGap.textContent = buildRankGapText(finalScore);
     const goSc = document.getElementById('brGoScore');
     if (goSc) goSc.textContent = finalScore.toLocaleString('en-US');
     const goBest = document.getElementById('brGoBest');
     if (goBest) goBest.textContent = Math.max(prevBest, finalScore).toLocaleString('en-US');
     const goLoot = document.getElementById('brGoLoot');
     if (goLoot) goLoot.textContent = `👶${pacifiers} 🍼${bottles} 🧷${diapers}`;
-    const goMs = document.getElementById('brGoMilestoneSummary');
-    if (goMs) {
-      goMs.textContent = passedMilestones === 0
-        ? '🎯 الجولة الجاية بتتجاوز أول هدف على السجادة!'
-        : `🔥 كفو! تجاوزت ${passedMilestones} ${passedMilestones === 1 ? 'هدف عائلي' : 'أهداف عائلية'} في هالجولة!`;
-    }
     if (goOv) goOv.classList.remove('hidden');
+  }
+
+  function shareWhatsApp() {
+    const heroTxt = selectedHero === 'joud' ? 'جود 🩷' : 'عبدالرحمن 🔵';
+    const rank = getRankForScore(lastFinalScore);
+    const url = (window.DAR_CONFIG && window.DAR_CONFIG.APP_URL) || 'https://eng-bsm.github.io/dar-sarrah/';
+    const text =
+      `👶🍼 مغامرات عبدالرحمن و جود — دار سَرَّة\n` +
+      `سجّلت ${lastFinalScore.toLocaleString('en-US')} نقطة مع ${heroTxt}!\n` +
+      `اللقب: ${rank.label}\n` +
+      `غنائم الجولة: 👶${pacifiers} 🍼${bottles} 🧷${diapers}\n\n` +
+      `من يقدر يتجاوز رقمي في مجلس الوالدة؟ 🔥👇\n` +
+      url;
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
   }
 
   function updateHUD() {
@@ -853,7 +1053,10 @@ window.DarBabyRunner = (() => {
     const scEl = document.getElementById('brHudScore');
     if (scEl) scEl.textContent = s.toLocaleString('en-US');
     const cbEl = document.getElementById('brHudCombo');
-    if (cbEl) cbEl.textContent = `x${multiplier}`;
+    if (cbEl) {
+      cbEl.textContent = multiplier >= 4 ? '🔥 x4' : `x${multiplier}`;
+      cbEl.classList.toggle('fever', multiplier >= 4);
+    }
     const pEl = document.getElementById('brHudPacifiers');
     if (pEl) pEl.textContent = pacifiers;
     const bEl = document.getElementById('brHudBottles');
@@ -867,6 +1070,7 @@ window.DarBabyRunner = (() => {
       currentRankIdx = rIdx;
       showBanner(`🎖️ ترقية لقب: ${rank.label}!`, 1850);
       setTvMessage(`ترقية! ${rank.label}`, 2.8);
+      exciteDoorCheerer(2.0);
       SFX.mission();
     }
     const rkEl = document.getElementById('brHudRank');
@@ -877,11 +1081,14 @@ window.DarBabyRunner = (() => {
     if (pill) {
       if (nextMs) {
         const rem = Math.max(0, nextMs.score - s);
-        pill.textContent = `${nextMs.icon} باقي ${rem} لـ ${nextMs.name}`;
+        pill.textContent = `${nextMs.icon} باقي ${rem} وتعدّي ${nextMs.name}`;
       } else {
         pill.textContent = '👑 متصدر دار سَرَّة!';
       }
     }
+
+    const sPill = document.getElementById('brShieldPill');
+    if (sPill) sPill.classList.toggle('show', hasShield);
 
     const mWrap = document.getElementById('brMagnetBarWrap');
     const mFill = document.getElementById('brMagnetFill');
@@ -897,9 +1104,15 @@ window.DarBabyRunner = (() => {
 
   // ================= SIMULATION =================
   function update(dt) {
-    timeElapsed += dt;
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 36);
+    if (cheerExciteTimer > 0) cheerExciteTimer = Math.max(0, cheerExciteTimer - dt);
+    if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
 
+    for (let i = cheerHearts.length - 1; i >= 0; i--) {
+      const h = cheerHearts[i];
+      h.x += h.vx * dt; h.y += h.vy * dt; h.life -= dt;
+      if (h.life <= 0) cheerHearts.splice(i, 1);
+    }
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 400 * dt; pt.life -= dt;
@@ -911,58 +1124,73 @@ window.DarBabyRunner = (() => {
       if (ft.life <= 0) floatTexts.splice(i, 1);
     }
 
+    if (gameState === 'countdown') {
+      countdownTimer -= dt;
+      const step = Math.ceil(countdownTimer / 0.52);
+      if (step !== lastCountdownStep && step >= 1 && step <= 3) {
+        lastCountdownStep = step;
+        SFX.tick(false);
+        haptic(8);
+      }
+      if (countdownTimer <= 0) {
+        gameState = 'playing';
+        SFX.tick(true);
+        haptic(15);
+        const startMsg = selectedHero === 'joud'
+          ? '🩷 انطلقي يا جود! عبدالرحمن يشجّعك عند الباب! 🍼'
+          : '🔵 انطلق يا عبدالرحمن! جود تشجّعك عند الباب! 🍼';
+        showBanner(startMsg, 1750);
+        setTvMessage(selectedHero === 'joud' ? 'انطلقي يا جود! 🩷🔥' : 'انطلق يا عبدالرحمن! 🔵🔥', 2.8);
+      }
+      return;
+    }
+
     if (gameState === 'crashing') {
       crashTimer -= dt;
       if (crashTimer <= 0) finishGameOver();
       return;
     }
 
-    // Rotate motivational TV messages cleanly every 4.5s when no special event message is showing
-    if (tvMsgTimer > 0) {
-      tvMsgTimer -= dt;
-    } else {
+    timeElapsed += dt;
+
+    if (tvMsgTimer > 0) tvMsgTimer -= dt;
+    else {
       const pool = IDLE_TV_SLOGANS[selectedHero] || IDLE_TV_SLOGANS.abdulrahman;
       tvRotateIdx = (tvRotateIdx + 1) % pool.length;
       tvMessage = pool[tvRotateIdx];
       tvMsgTimer = 4.2;
     }
 
-    const s = Math.floor(score);
-    const targetSpeed = Math.min(1.85, 0.68 + (s / 1350) * 0.70 + (s >= 800 ? 0.22 : 0));
-    speed += (targetSpeed - speed) * Math.min(1, dt * 3.0);
-    worldDist += speed * dt * 2.1;
+    const targetSpeed = Math.min(1.52, 0.64 + timeElapsed * 0.0135);
+    speed += (targetSpeed - speed) * Math.min(1, dt * 2.8);
+    worldDist += speed * dt * 2.05;
     distancePts += speed * dt * 36 * multiplier;
     score = distancePts + bonusPts;
 
     if (magnetTimer > 0) magnetTimer = Math.max(0, magnetTimer - dt);
 
-    // ULTRA-SNAPPY instant lane snap!
     const laneDiff = player.lane - player.laneX;
     player.laneX += laneDiff * Math.min(1, dt * 30);
     if (Math.abs(laneDiff) < 0.01) player.laneX = player.lane;
 
-    // Gentle 3D camera sway + vertical jump/slide bounce
     camX += ((player.laneX - 1) * 34 - camX) * Math.min(1, dt * 12);
-    const targetCamY = player.isJumping ? 22 * player.jumpH : (player.slideTimer > 0 ? -14 : 0);
+    const targetCamY = player.isJumping ? 20 * player.jumpH : (player.slideTimer > 0 ? -8 : 0);
     camY += (targetCamY - camY) * Math.min(1, dt * 12);
 
-    // Smooth natural baby crawl rhythm (NO strobe flicker!)
     player.animPhase += dt * (4.3 + speed * 2.1);
 
-    // Recover squash/stretch gently (unless currently tucked in a slide!)
-    const tgtSX = player.slideTimer > 0 ? 1.18 : 1.0;
-    const tgtSY = player.slideTimer > 0 ? 0.62 : 1.0;
+    const tgtSX = player.slideTimer > 0 ? 1.04 : 1.0;
+    const tgtSY = player.slideTimer > 0 ? 0.90 : 1.0;
     player.squashX += (tgtSX - player.squashX) * Math.min(1, dt * 14);
     player.squashY += (tgtSY - player.squashY) * Math.min(1, dt * 14);
     player.tilt *= Math.max(0, 1 - dt * 13);
 
-    // Jump physics
     if (player.isJumping) {
       player.jumpH += player.jumpVel * dt;
-      player.jumpVel -= 14.0 * dt;
+      player.jumpVel -= 13.8 * dt;
       if (player.jumpH <= 0) {
         player.jumpH = 0; player.jumpVel = 0; player.isJumping = false;
-        player.squashX = 1.16; player.squashY = 0.85;
+        player.squashX = 1.12; player.squashY = 0.88;
         const pPos = project(player.laneX, PLAYER_Z);
         spawnParticles(pPos.x, pPos.y + 4, '#FDE68A', 5);
         if (player.queuedAction && player.queueTimer > 0) {
@@ -975,19 +1203,18 @@ window.DarBabyRunner = (() => {
 
     if (player.slideTimer > 0) {
       player.slideTimer = Math.max(0, player.slideTimer - dt);
-      if (Math.random() < dt * 14) {
+      if (Math.random() < dt * 16) {
         const pPos = project(player.laneX, PLAYER_Z);
         particles.push({
-          x: pPos.x + (Math.random() - 0.5) * 44, y: pPos.y + 4,
-          vx: (Math.random() - 0.5) * 35, vy: -15 - Math.random() * 25,
-          size: 3.5 + Math.random() * 3, color: '#FEF3C7', life: 0.25, maxLife: 0.25
+          x: pPos.x + (Math.random() - 0.5) * 36, y: pPos.y + 2,
+          vx: (Math.random() - 0.5) * 28, vy: -12 - Math.random() * 20,
+          size: 3 + Math.random() * 2.5, color: '#FEF3C7', life: 0.22, maxLife: 0.22
         });
       }
     } else if (player.slideGrace > 0) {
       player.slideGrace = Math.max(0, player.slideGrace - dt);
     }
 
-    // Family Milestones on carpet
     milestones.forEach(m => {
       if (!m.spawned && score >= Math.max(10, m.score - 55)) {
         m.spawned = true;
@@ -1002,8 +1229,10 @@ window.DarBabyRunner = (() => {
         passedMilestones++;
         bonusPts += 50;
         SFX.milestone();
-        showBanner(`${g.ms.icon} تجاوزت ${g.ms.name} (${g.ms.score})! +50`, 2200);
-        setTvMessage(`تجاوزت ${g.ms.name}! 👑🔥`, 3.2);
+        haptic([15, 25, 15]);
+        exciteDoorCheerer(2.4);
+        showBanner(`${g.ms.icon} تجاوزت ${g.ms.name} (${g.ms.score})! +50`, 2100);
+        setTvMessage(`تجاوزت ${g.ms.name}! 👑🔥`, 3.0);
         const pPos = project(player.laneX, PLAYER_Z);
         spawnParticles(pPos.x, pPos.y - 60, '#FDE047', 24);
       }
@@ -1013,17 +1242,20 @@ window.DarBabyRunner = (() => {
     spawnCooldown -= dt;
     if (spawnCooldown <= 0) spawnWave();
 
-    // Obstacles + Generous Slide & Jump Hitboxes
     for (let i = obstacles.length - 1; i >= 0; i--) {
       const o = obstacles[i];
       o.z -= speed * o.speedMult * dt * 0.62;
       if (o.type === 'ball') o.rot += dt * 11;
 
-      if (Math.abs(o.z - PLAYER_Z) < 0.044 && Math.abs(o.lane - player.laneX) < 0.35) {
+      if (invulnTimer <= 0 && Math.abs(o.z - PLAYER_Z) < 0.043 && Math.abs(o.lane - player.laneX) < 0.34) {
         let dodged = false;
-        if ((o.type === 'pillows' || o.type === 'ball') && player.jumpH > 0.22) dodged = true;
+        if ((o.type === 'pillows' || o.type === 'ball' || o.type === 'crate') && player.jumpH > 0.16) dodged = true;
         if (o.type === 'table' && (player.slideTimer > 0 || player.slideGrace > 0) && !player.isJumping) dodged = true;
         if (!dodged) {
+          if (hasShield) {
+            smashWithShield(i);
+            continue;
+          }
           beginFunnyCrash();
           return;
         }
@@ -1036,7 +1268,7 @@ window.DarBabyRunner = (() => {
             advanceMission('slide', 1);
             setTvMessage('زحف احترافي! 🔥⬇️', 2.0);
           }
-          if (o.type === 'pillows' && player.jumpH > 0.14) {
+          if ((o.type === 'pillows' || o.type === 'crate' || o.type === 'ball') && player.jumpH > 0.12) {
             advanceMission('jump', 1);
           }
         }
@@ -1044,7 +1276,6 @@ window.DarBabyRunner = (() => {
       if (o.z < -0.16) obstacles.splice(i, 1);
     }
 
-    // 100%-Baby Collectibles + Magnet Rattle
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
       it.z -= speed * dt * 0.62;
@@ -1056,7 +1287,7 @@ window.DarBabyRunner = (() => {
 
       if (!it.collected && Math.abs(it.z - PLAYER_Z) < 0.075 && Math.abs(it.lane - player.laneX) < 0.48) {
         const needJump = it.elev > 50 && magnetTimer <= 0;
-        if (!needJump || player.jumpH > 0.15) {
+        if (!needJump || player.jumpH > 0.12) {
           it.collected = true;
           const pPos = project(it.lane, Math.max(0.05, it.z));
           if (it.kind === 'pacifier') {
@@ -1064,7 +1295,13 @@ window.DarBabyRunner = (() => {
             const nextMult = Math.min(4, 1 + Math.floor(streak / 5));
             if (nextMult > multiplier) {
               multiplier = nextMult;
-              setTvMessage(`ولّعت الصالة! 🔥 x${multiplier}`, 2.4);
+              if (multiplier === 4) {
+                showBanner('🔥 وضع الحماس x4! النقاط مضاعفة ٤ مرات!', 1750);
+                setTvMessage('وضع الحماس x4! 🔥🚀', 3.0);
+                exciteDoorCheerer(2.5);
+              } else {
+                setTvMessage(`ولّعت الصالة! 🔥 x${multiplier}`, 2.4);
+              }
             }
             const pts = 15 * multiplier; bonusPts += pts;
             SFX.pacifier(pacifierNoteIdx++);
@@ -1076,6 +1313,8 @@ window.DarBabyRunner = (() => {
             multiplier = Math.min(4, 1 + Math.floor(streak / 5));
             const pts = 35 * multiplier; bonusPts += pts;
             SFX.bottle();
+            haptic(10);
+            exciteDoorCheerer(1.4);
             spawnParticles(pPos.x, pPos.y - 40, '#FFFFFF', 12);
             addFloatText(pPos.x, pPos.y - 62, `🍼 +${pts}`, '#FEF08A');
             advanceMission('bottle', 1);
@@ -1084,14 +1323,27 @@ window.DarBabyRunner = (() => {
             multiplier = Math.min(4, 1 + Math.floor(streak / 5));
             const pts = 60 * multiplier; bonusPts += pts;
             SFX.diaper();
+            haptic(12);
+            exciteDoorCheerer(1.5);
             spawnParticles(pPos.x, pPos.y - 42, '#FDE68A', 14);
             addFloatText(pPos.x, pPos.y - 66, `🧷 +${pts}!`, '#FDE047');
             setTvMessage('حفاظة دبل! 😂🧷', 2.3);
             advanceMission('diaper', 1);
+          } else if (it.kind === 'shield') {
+            hasShield = true;
+            bonusPts += 40;
+            SFX.shield();
+            haptic([12, 20, 12]);
+            exciteDoorCheerer(2.0);
+            spawnParticles(pPos.x, pPos.y - 44, '#38BDF8', 22);
+            showBanner('🛡️ حصلت على درع الحماية! يحميك من صدمة!', 1700);
+            setTvMessage('درع الحماية مفعّل! 🛡️✨', 2.8);
           } else if (it.kind === 'magnet') {
             magnetTimer = 5.5;
             bonusPts += 40;
             SFX.magnet();
+            haptic(15);
+            exciteDoorCheerer(1.8);
             spawnParticles(pPos.x, pPos.y - 44, '#FACC15', 20);
             showBanner('🧲 الخشخاشة السحرية! تسحب كل شي!', 1600);
             setTvMessage('المغناطيس شغّال! 🧲✨', 3.0);
@@ -1125,6 +1377,60 @@ window.DarBabyRunner = (() => {
     ctx.restore();
   }
 
+  // ================= DOORWAY CHEERER (JOUD / ABDULRAHMAN CHEERING BY THE DOOR) =================
+  function drawDoorwayCheerer(bgShiftX) {
+    const cheerKey = selectedHero === 'joud' ? 'cheer_abd' : 'cheer_joud';
+    const im = IMG[cheerKey];
+    if (!im || !im.naturalWidth) return;
+
+    const excited = cheerExciteTimer > 0 || multiplier >= 4;
+    const bounceSpeed = excited ? 14 : 6.2;
+    const bounceAmp = excited ? 7.5 : 3.2;
+    const bob = Math.abs(Math.sin(timeElapsed * bounceSpeed)) * bounceAmp;
+    const tilt = Math.sin(timeElapsed * bounceSpeed * 0.5) * (excited ? 0.10 : 0.045);
+
+    const cx = 407 + bgShiftX;
+    const cy = 452 + camY * 0.35;
+    const drawH = 74;
+    const drawW = drawH * (im.naturalWidth / im.naturalHeight);
+
+    drawShadow(cx, cy + 2, drawW * 0.34, 6.5, 0.32);
+
+    ctx.save();
+    ctx.translate(cx, cy - bob);
+    ctx.rotate(tilt);
+    ctx.drawImage(im, -drawW / 2, -drawH, drawW, drawH);
+
+    if (excited) {
+      const bubbleY = -drawH - 12;
+      const msg = selectedHero === 'joud' ? 'كفو يا جود! 🍼' : 'كفو يا بطل! 🍼';
+      ctx.font = `900 10px ${FONT_AR}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(msg).width + 12;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.strokeStyle = selectedHero === 'joud' ? '#38BDF8' : '#F472B6';
+      ctx.lineWidth = 1.6;
+      roundRect(ctx, -tw / 2, bubbleY - 10, tw, 19, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#001F5E';
+      ctx.fillText(msg, 0, bubbleY - 0.5);
+    }
+    ctx.restore();
+
+    cheerHearts.forEach(h => {
+      const a = Math.max(0, h.life / h.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = `700 ${Math.round(h.size)}px ${FONT_AR}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(h.emoji, h.x + bgShiftX, h.y + camY * 0.35);
+      ctx.restore();
+    });
+  }
+
   // ================= AUTHENTIC PIXAR LIVING ROOM + 3D CALM CARPET + LIVE TV BROADCAST =================
   function drawRoomAndCarpet() {
     const hy = HORIZON_Y + camY * 0.35;
@@ -1135,7 +1441,6 @@ window.DarBabyRunner = (() => {
     const bg = IMG.room_bg;
     if (bg && bg.naturalWidth) {
       ctx.drawImage(bg, bgShiftX - 18, -ROOM_SHIFT_Y + camY * 0.35, W + 36, H);
-      // Extend clean warm base below shifted 52px margin if visible
       ctx.fillStyle = '#D5BC94';
       ctx.fillRect(0, H - ROOM_SHIFT_Y + camY * 0.35, W, 90);
     } else {
@@ -1151,14 +1456,12 @@ window.DarBabyRunner = (() => {
     roundRect(ctx, tvX, tvY, tvW, tvH, 6);
     ctx.clip();
 
-    // Subtle glowing golden broadcast rim inside the starry TV
     const tvGlow = ctx.createLinearGradient(tvX, tvY, tvX, tvY + tvH);
     tvGlow.addColorStop(0, 'rgba(0, 26, 74, 0.36)');
     tvGlow.addColorStop(1, 'rgba(0, 15, 46, 0.68)');
     ctx.fillStyle = tvGlow;
     ctx.fillRect(tvX, tvY, tvW, tvH);
 
-    // Circular Hero Portrait on the right side of the TV screen
     const portKey = selectedHero === 'joud' ? 'portrait_joud' : 'portrait_abdulrahman';
     const portIm = IMG[portKey];
     const pr = 19;
@@ -1179,15 +1482,13 @@ window.DarBabyRunner = (() => {
       ctx.stroke();
     }
 
-    // Top tiny Dar Sarrah channel tag
-    ctx.font = '800 9.5px system-ui, Tahoma, sans-serif';
+    ctx.font = `800 9.5px ${FONT_AR}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FDE68A';
     ctx.fillText('👑 دار سَرَّة', tvX + 51, tvY + 18);
 
-    // Live motivational Arabic slogan (wrapped cleanly inside left half of TV!)
-    ctx.font = '900 12.5px system-ui, Tahoma, sans-serif';
+    ctx.font = `900 12.5px ${FONT_AR}`;
     ctx.fillStyle = '#FFFFFF';
     ctx.shadowColor = 'rgba(245, 158, 11, 0.85)';
     ctx.shadowBlur = 8;
@@ -1204,6 +1505,9 @@ window.DarBabyRunner = (() => {
       ctx.fillText(line1, tvX + 52, tvY + 50);
     }
     ctx.restore();
+
+    // 2.5) Enthusiastic Doorway Cheerer (Joud / Abdulrahman holding baby bottle & pacifier!)
+    drawDoorwayCheerer(bgShiftX);
 
     // 3) TRUE 3D SCROLLING CALM ARABIC CARPET tucked cleanly along the EXACT real sofa edges!
     const carp = IMG.carpet_calm;
@@ -1246,7 +1550,6 @@ window.DarBabyRunner = (() => {
         ctx.drawImage(carp, 2, srcY, texW - 4, 2, cx - halfW - 2, y0, (halfW + 2) * 2, sliceH);
       }
 
-      // Soft warm shadow under TV stand so carpet blends seamlessly into the living room
       const hGrad = ctx.createLinearGradient(0, hy, 0, hy + 72);
       hGrad.addColorStop(0, 'rgba(46, 30, 14, 0.45)');
       hGrad.addColorStop(0.5, 'rgba(46, 30, 14, 0.12)');
@@ -1254,7 +1557,6 @@ window.DarBabyRunner = (() => {
       ctx.fillStyle = hGrad;
       ctx.fillRect(0, hy, W, 72);
 
-      // Soft ambient occlusion shadow where the carpet meets the REAL left & right plush sofas!
       ctx.strokeStyle = 'rgba(46, 28, 12, 0.34)';
       ctx.lineWidth = 14;
       ctx.beginPath();
@@ -1262,7 +1564,6 @@ window.DarBabyRunner = (() => {
       ctx.moveTo(topR, hy); ctx.lineTo(botR, by);
       ctx.stroke();
 
-      // Subtle active lane glow
       const activeLane = Math.round(player.laneX);
       const lTopA = project(activeLane - 0.5, 0.99);
       const lTopB = project(activeLane + 0.5, 0.99);
@@ -1303,7 +1604,7 @@ window.DarBabyRunner = (() => {
       ctx.stroke();
 
       if (rp.scale > 0.34) {
-        ctx.font = `900 ${Math.round(13.5 * rp.scale)}px system-ui, Tahoma, sans-serif`;
+        ctx.font = `900 ${Math.round(13.5 * rp.scale)}px ${FONT_AR}`;
         const lbl = `${g.ms.icon} ${g.ms.name}: ${g.ms.score}`;
         const tw = ctx.measureText(lbl).width + 20, th = 26 * rp.scale;
         ctx.fillStyle = 'rgba(0, 17, 46, 0.92)';
@@ -1326,7 +1627,7 @@ window.DarBabyRunner = (() => {
     const im = IMG[spKey];
     if (!im || !im.naturalWidth) return;
 
-    const baseSize = o.type === 'table' ? 168 : (o.type === 'ball' ? 104 : 142);
+    const baseSize = o.type === 'table' ? 186 : (o.type === 'ball' ? 106 : 144);
     const drawW = baseSize * p.scale;
     const drawH = drawW * (im.naturalHeight / im.naturalWidth);
     const fadeAlpha = o.z > 0.86 ? Math.max(0, (0.99 - o.z) / 0.13) : 1;
@@ -1344,11 +1645,11 @@ window.DarBabyRunner = (() => {
     }
     ctx.restore();
 
-    if (o.showHint && o.z > 0.24 && o.z < 0.72 && (o.type === 'table' || o.type === 'pillows')) {
+    if (o.showHint && o.z > 0.24 && o.z < 0.72 && (o.type === 'table' || o.type === 'pillows' || o.type === 'crate')) {
       ctx.save();
       const hintY = p.y - drawH - 8 * p.scale;
-      const lbl = o.type === 'table' ? '⬇️ اسحب لتحت وازحف' : '⬆️ اسحب لفوق واقفز';
-      ctx.font = `800 ${Math.max(10, Math.round(12 * p.scale))}px system-ui, Tahoma, sans-serif`;
+      const lbl = o.type === 'table' ? '⬇️ ازحف تحتها' : '⬆️ اقفز فوقها';
+      ctx.font = `800 ${Math.max(10, Math.round(12 * p.scale))}px ${FONT_AR}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = o.type === 'table' ? 'rgba(14, 165, 233, 0.95)' : 'rgba(245, 158, 11, 0.96)';
       const tw = ctx.measureText(lbl).width + 14, th = 22 * p.scale;
@@ -1366,14 +1667,15 @@ window.DarBabyRunner = (() => {
     const p = project(it.lane, it.z);
     const spKey = it.kind === 'pacifier' ? 'item_pacifier'
       : (it.kind === 'bottle' ? 'item_bottle'
-      : (it.kind === 'diaper' ? 'item_diaper' : 'item_magnet'));
+      : (it.kind === 'diaper' ? 'item_diaper'
+      : (it.kind === 'shield' ? 'item_shield' : 'item_magnet')));
     const im = IMG[spKey];
     if (!im || !im.naturalWidth) return;
 
     const fadeAlpha = it.z > 0.86 ? Math.max(0, (0.99 - it.z) / 0.13) : 1;
     const bob = Math.sin(timeElapsed * 6.5 + it.bobOffset) * 7 * p.scale;
     const elev = (it.elev || 18) * p.scale;
-    const baseW = it.kind === 'magnet' ? 84 : (it.kind === 'diaper' ? 76 : (it.kind === 'bottle' ? 74 : 66));
+    const baseW = it.kind === 'shield' ? 86 : (it.kind === 'magnet' ? 84 : (it.kind === 'diaper' ? 76 : (it.kind === 'bottle' ? 74 : 66)));
     const drawW = baseW * p.scale;
     const drawH = drawW * (im.naturalHeight / im.naturalWidth);
     const cy = p.y - elev - drawH / 2 + bob;
@@ -1382,12 +1684,13 @@ window.DarBabyRunner = (() => {
 
     ctx.save();
     ctx.globalAlpha = fadeAlpha;
-    const auraR = Math.max(4, drawW * 0.70);
+    const auraR = Math.max(4, drawW * 0.72);
     if (Number.isFinite(p.x) && Number.isFinite(cy) && Number.isFinite(auraR)) {
       const auraGrad = ctx.createRadialGradient(p.x, cy, 2, p.x, cy, auraR);
-      const auraCol = it.kind === 'magnet' ? 'rgba(250, 204, 21, 0.75)'
+      const auraCol = it.kind === 'shield' ? 'rgba(56, 189, 248, 0.88)'
+        : (it.kind === 'magnet' ? 'rgba(250, 204, 21, 0.75)'
         : (it.kind === 'diaper' ? 'rgba(255, 255, 255, 0.72)'
-        : (it.kind === 'bottle' ? 'rgba(254, 240, 138, 0.65)' : 'rgba(56, 189, 248, 0.56)'));
+        : (it.kind === 'bottle' ? 'rgba(254, 240, 138, 0.65)' : 'rgba(56, 189, 248, 0.56)')));
       auraGrad.addColorStop(0, auraCol);
       auraGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.fillStyle = auraGrad;
@@ -1412,7 +1715,7 @@ window.DarBabyRunner = (() => {
       scaleMod = 1.05;
     } else if (player.slideTimer > 0) {
       poseKey = `${prefix}_slide`;
-      scaleMod = 0.94;
+      scaleMod = 0.96;
     } else {
       poseKey = (Math.floor(player.animPhase) % 2 === 0) ? `${prefix}_crawl1` : `${prefix}_crawl2`;
     }
@@ -1420,59 +1723,128 @@ window.DarBabyRunner = (() => {
     const im = IMG[poseKey];
     if (!im || !im.naturalWidth) return;
 
-    const drawW = 136 * p.scale * scaleMod;
+    const drawW = 104 * p.scale * scaleMod;
     const drawH = drawW * (im.naturalHeight / im.naturalWidth);
     const shScale = Math.max(0.42, 1 - player.jumpH * 0.56);
-    drawShadow(p.x, p.y + 8, drawW * 0.44 * shScale * player.squashX, 15 * shScale, 0.42 * shScale);
+    drawShadow(p.x, p.y + 6, drawW * 0.44 * shScale * player.squashX, 12 * shScale, 0.42 * shScale);
 
-    // Smooth, gentle baby crawl bob & shoulder rock (zero jerky flicker!)
     const crawlBob = (gameState === 'playing' && !player.isJumping && player.slideTimer <= 0)
-      ? Math.abs(Math.sin(player.animPhase * Math.PI * 0.5)) * 5.5 : 0;
+      ? Math.abs(Math.sin(player.animPhase * Math.PI * 0.5)) * 4.8 : 0;
     const crawlWiggle = (gameState === 'playing' && !player.isJumping && player.slideTimer <= 0)
       ? Math.sin(player.animPhase * Math.PI * 0.5) * 0.04 : 0;
-    const slideDrop = player.slideTimer > 0 ? 16 : 0;
+    const slideDrop = player.slideTimer > 0 ? 5 : 0;
 
     ctx.save();
-    ctx.translate(p.x, p.y - yLift - crawlBob + 12 + slideDrop);
+    if (invulnTimer > 0 && Math.floor(invulnTimer * 18) % 2 === 0) {
+      ctx.globalAlpha = 0.55;
+    }
+    ctx.translate(p.x, p.y - yLift - crawlBob + 9 + slideDrop);
     ctx.rotate(player.tilt + crawlWiggle);
     ctx.scale(player.squashX, player.squashY);
+
+    if (player.slideTimer > 0 && gameState === 'playing') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      for (let s = -1; s <= 1; s += 2) {
+        const sx = s * (drawW * 0.46);
+        ctx.beginPath();
+        ctx.moveTo(sx, -drawH * 0.58);
+        ctx.lineTo(sx + s * 8, -drawH * 0.22);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     if (magnetTimer > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 3.5;
       ctx.setLineDash([10, 8]);
       ctx.beginPath();
       ctx.ellipse(0, -drawH * 0.45, drawW * 0.65, drawH * 0.56, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-    } else if (multiplier >= 3 && gameState === 'playing') {
-      ctx.strokeStyle = selectedHero === 'joud' ? 'rgba(244, 114, 182, 0.82)' : 'rgba(56, 189, 248, 0.82)';
+    } else if (multiplier >= 4 && gameState === 'playing') {
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.90)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.ellipse(0, -4, drawW * 0.48, 15, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -3, drawW * 0.52, 14, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (multiplier >= 3 && gameState === 'playing') {
+      ctx.strokeStyle = selectedHero === 'joud' ? 'rgba(244, 114, 182, 0.82)' : 'rgba(56, 189, 248, 0.82)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(0, -3, drawW * 0.48, 13, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     ctx.drawImage(im, -drawW / 2, -drawH, drawW, drawH);
+
+    if (hasShield) {
+      ctx.save();
+      const pulse = 1 + Math.sin(timeElapsed * 8) * 0.04;
+      const rX = drawW * 0.62 * pulse;
+      const rY = drawH * 0.62 * pulse;
+      const shGrad = ctx.createRadialGradient(0, -drawH * 0.48, rX * 0.25, 0, -drawH * 0.48, rX);
+      shGrad.addColorStop(0, 'rgba(56, 189, 248, 0.06)');
+      shGrad.addColorStop(0.75, 'rgba(56, 189, 248, 0.24)');
+      shGrad.addColorStop(1, 'rgba(253, 224, 71, 0.68)');
+      ctx.fillStyle = shGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, -drawH * 0.48, rX, rY, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.92)';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (gameState === 'crashing') {
       const starY = -drawH - 12;
       ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(0, starY, 44, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, starY, 38, 11, 0, 0, Math.PI * 2);
       ctx.stroke();
       for (let k = 0; k < 3; k++) {
         const ang = timeElapsed * 11 + k * ((Math.PI * 2) / 3);
-        const sx = Math.cos(ang) * 44;
-        const sy = starY + Math.sin(ang) * 13;
-        ctx.font = '22px system-ui';
+        const sx = Math.cos(ang) * 38;
+        const sy = starY + Math.sin(ang) * 11;
+        ctx.font = `20px ${FONT_AR}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('⭐', sx, sy);
       }
     }
+    ctx.restore();
+  }
+
+  function drawCountdownOverlay() {
+    if (gameState !== 'countdown') return;
+    const step = Math.max(1, Math.min(3, Math.ceil(countdownTimer / 0.52)));
+    const frac = (countdownTimer % 0.52) / 0.52;
+    const popScale = 0.85 + Math.sin(frac * Math.PI) * 0.32;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 17, 46, 0.34)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.translate(W / 2, H * 0.48);
+    ctx.scale(popScale, popScale);
+    ctx.beginPath();
+    ctx.arc(0, 0, 68, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 24, 68, 0.90)';
+    ctx.fill();
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = '#FDE047';
+    ctx.stroke();
+    ctx.font = `900 68px ${FONT_AR}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(245, 158, 11, 0.85)';
+    ctx.shadowBlur = 16;
+    ctx.fillText(String(step), 0, 3);
     ctx.restore();
   }
 
@@ -1485,7 +1857,6 @@ window.DarBabyRunner = (() => {
 
     const drawList = [];
     obstacles.forEach(o => {
-      // TRUE SLIDE-UNDER VISUAL DEPTH: When baby is sliding under a black table, draw the table ON TOP of the baby!
       let sortZ = o.z;
       if (o.type === 'table' && (player.slideTimer > 0 || player.slideGrace > 0) && Math.abs(o.lane - player.laneX) < 0.65 && Math.abs(o.z - PLAYER_Z) < 0.14) {
         sortZ = PLAYER_Z - 0.05;
@@ -1502,13 +1873,25 @@ window.DarBabyRunner = (() => {
       else drawPlayer();
     });
 
-    if (score >= 800 && gameState === 'playing') {
+    if (multiplier >= 4 && gameState === 'playing') {
       ctx.save();
-      ctx.strokeStyle = 'rgba(253, 230, 138, 0.28)';
+      const edgeL = ctx.createLinearGradient(0, 0, 44, 0);
+      edgeL.addColorStop(0, 'rgba(249, 115, 22, 0.28)');
+      edgeL.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = edgeL;
+      ctx.fillRect(0, 0, 44, H);
+
+      const edgeR = ctx.createLinearGradient(W, 0, W - 44, 0);
+      edgeR.addColorStop(0, 'rgba(249, 115, 22, 0.28)');
+      edgeR.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = edgeR;
+      ctx.fillRect(W - 44, 0, 44, H);
+
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.34)';
       ctx.lineWidth = 2.5;
       for (let i = 0; i < 6; i++) {
-        const sx = (i % 2 === 0 ? 18 + i * 14 : W - 18 - i * 14);
-        const sy = ((timeElapsed * 1020 + i * 170) % H);
+        const sx = (i % 2 === 0 ? 16 + i * 12 : W - 16 - i * 12);
+        const sy = ((timeElapsed * 1040 + i * 170) % H);
         ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, sy + 64); ctx.stroke();
       }
       ctx.restore();
@@ -1526,7 +1909,7 @@ window.DarBabyRunner = (() => {
       const a = Math.max(0, ft.life / ft.maxLife);
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.font = '900 22px system-ui, Tahoma, sans-serif';
+      ctx.font = `900 22px ${FONT_AR}`;
       ctx.textAlign = 'center';
       ctx.strokeStyle = 'rgba(0, 17, 46, 0.90)';
       ctx.lineWidth = 5;
@@ -1536,6 +1919,7 @@ window.DarBabyRunner = (() => {
       ctx.restore();
     });
 
+    drawCountdownOverlay();
     ctx.restore();
   }
 
@@ -1545,11 +1929,11 @@ window.DarBabyRunner = (() => {
   }
 
   function loop(ts) {
-    if (gameState !== 'playing' && gameState !== 'crashing') return;
+    if (gameState !== 'playing' && gameState !== 'crashing' && gameState !== 'countdown') return;
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
     update(dt);
-    if (gameState === 'playing' || gameState === 'crashing') {
+    if (gameState === 'playing' || gameState === 'crashing' || gameState === 'countdown') {
       renderFrame();
       rafId = requestAnimationFrame(loop);
     }
@@ -1573,7 +1957,7 @@ window.DarBabyRunner = (() => {
             </div>
             ${mode !== 'live' && testers.length ? `<div style="font-size:11px;color:var(--se-ink-600);margin-top:2px;">المختبرون: ${DarState.esc(testerNames + moreTxt)}</div>` : ''}
           </div>
-          <button type="button" class="btn btn-primary btn-xs" onclick="DarBabyRunner.openAccessSheet()">👥 صلاحية التجربة</button>
+          <button type="button" class="btn btn-primary btn-xs" onclick="DarBabyRunner.openAccessSheet()">👥 صلاحية التجربة / التدشين</button>
         </div>
       </div>
     `;
@@ -1623,9 +2007,12 @@ window.DarBabyRunner = (() => {
               <div class="br-milestone-pill" id="brHudMilestone">🔥 هدف قريب</div>
             </div>
 
-            <div class="br-magnet-bar" id="brMagnetBarWrap">
-              <span>🧲 الخشخاشة السحرية!</span>
-              <div class="br-magnet-track"><div class="br-magnet-fill" id="brMagnetFill"></div></div>
+            <div class="br-power-row">
+              <div class="br-shield-pill" id="brShieldPill">🛡️ درع الحماية مفعّل</div>
+              <div class="br-magnet-bar" id="brMagnetBarWrap">
+                <span>🧲 مغناطيس!</span>
+                <div class="br-magnet-track"><div class="br-magnet-fill" id="brMagnetFill"></div></div>
+              </div>
             </div>
           </div>
 
@@ -1664,9 +2051,9 @@ window.DarBabyRunner = (() => {
               </div>
 
               <div class="br-hints">
-                <span>👆 سحب فوري ↔️⬆️⬇️</span>
-                <span>⬇️ زحف تحت الطاولة</span>
-                <span>🧲 خشخاشة مغناطيس</span>
+                <span>⬆️ اقفز فوق المخدات والصناديق</span>
+                <span>⬇️ ازحف تحت الطاولة</span>
+                <span>🛡️ درع الحماية + 🧲 مغناطيس</span>
               </div>
 
               <button type="button" class="br-btn-play" onclick="DarBabyRunner.startGame()">🚀 ابدأ السباق الآن!</button>
@@ -1687,7 +2074,7 @@ window.DarBabyRunner = (() => {
           <div class="br-overlay centered hidden" id="brGameOverOverlay">
             <div class="br-modal">
               <div class="br-badge" id="brGoBadge">💫 أوووبس! انتهت الجولة</div>
-              <img id="brGoHeroImg" src="${assetUrl('portrait_abdulrahman')}" alt="البطل" style="width:70px;height:70px;border-radius:50%;object-fit:cover;margin:0 auto;border:3px solid #F59E0B;" />
+              <img id="brGoHeroImg" src="${assetUrl('portrait_abdulrahman')}" alt="البطل" style="width:68px;height:68px;border-radius:50%;object-fit:cover;margin:0 auto;border:3px solid #F59E0B;" />
               <h3 class="br-title" id="brGoHeadline">بطل يا عبدالرحمن! 🔵</h3>
               <div class="br-rank-banner" id="brGoRankBanner">لقبك في الجولة: 👶 بطل الحبو</div>
 
@@ -1697,11 +2084,10 @@ window.DarBabyRunner = (() => {
                 <div class="br-go-box"><small>غنائم النونو</small><strong id="brGoLoot" style="font-size:12.5px;">👶0 🍼0 🧷0</strong></div>
               </div>
 
-              <div class="br-ladder">
-                <div class="br-ladder-head" style="justify-content:center;" id="brGoMilestoneSummary">🔥 جولة رائعة!</div>
-              </div>
+              <div class="br-rank-gap" id="brGoRankGap">🏅 جولة رائعة في غرفة الوالدة!</div>
 
               <button type="button" class="br-btn-play" onclick="DarBabyRunner.startGame()">🔄 جولة ثانية فوراً!</button>
+              <button type="button" class="br-btn-wa" onclick="DarBabyRunner.shareWhatsApp()">📲 شارك التحدي في واتساب العائلة</button>
               <button type="button" class="br-btn-sec" onclick="DarBabyRunner.showStartScreen()">👶 تغيير البطل</button>
             </div>
           </div>
@@ -1739,6 +2125,7 @@ window.DarBabyRunner = (() => {
     filterTesterList,
     saveTesters,
     setMode,
+    launchOfficial,
     isRunning,
     cleanup,
     render,
@@ -1748,6 +2135,7 @@ window.DarBabyRunner = (() => {
     startGame,
     togglePause,
     showStartScreen,
+    shareWhatsApp,
     performAction
   };
 })();

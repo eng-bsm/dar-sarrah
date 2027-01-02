@@ -1002,7 +1002,7 @@ window.DarAPI = (function () {
   }
 
   // ================= Memories & Celebrations (مجالس وأخبار الدار) =================
-  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl, mediaFile = null, audioFile = null, audioDuration = 0, majlis = 'all' }) {
+  async function addMemory({ kind, title, body, eventDate, isAnnual, imageDataUrl, directImageUrl = '', mediaFile = null, audioFile = null, audioDuration = 0, majlis = 'all', skipPush = false }) {
     const cleanMajlis = ['all', 'male', 'female'].includes(majlis) ? majlis : 'all';
     if (!DarState.canPostInMajlis(cleanMajlis)) {
       throw new Error(cleanMajlis === 'all' ? 'النشر في ساحة الدار (العام) مخصص للأدمن والمشرفين فقط' : 'لا تملك صلاحية النشر في هذا المجلس');
@@ -1012,6 +1012,8 @@ window.DarAPI = (function () {
     let extraAudioUrl = '';
     if (mediaFile) {
       imageUrl = await uploadMediaFile(mediaFile, 'memories', 'memory');
+    } else if (directImageUrl) {
+      imageUrl = String(directImageUrl);
     } else if (imageDataUrl) {
       imageUrl = await uploadMedia(imageDataUrl, 'memories', 'memory.jpg');
     }
@@ -1034,14 +1036,16 @@ window.DarAPI = (function () {
         kind, title, body: encodedBody, event_date: eventDate, is_annual: Boolean(isAnnual), image_url: imageUrl, author_name: authorName
       });
       if (error) throw new Error(error.message);
-      const majLabel = majlis === 'male' ? 'مجلس الرجال' : majlis === 'female' ? 'مجلس البنات' : 'ساحة الدار';
-      sendWebPush({
-        title: `📰 خبر جديد في ${majLabel}`,
-        body: `${DarState.displayName(authorName)}: ${title}`,
-        tab: 'news',
-        excludeMember: authorName,
-        targetMembers: getEligiblePushTargetsForMajlis(majlis)
-      });
+      if (!skipPush) {
+        const majLabel = majlis === 'male' ? 'مجلس الرجال' : majlis === 'female' ? 'مجلس البنات' : 'ساحة الدار';
+        sendWebPush({
+          title: `📰 خبر جديد في ${majLabel}`,
+          body: `${DarState.displayName(authorName)}: ${title}`,
+          tab: 'news',
+          excludeMember: authorName,
+          targetMembers: getEligiblePushTargetsForMajlis(majlis)
+        });
+      }
       return { ok: true };
     }
     const extra = DarState.loadExtraLocal();

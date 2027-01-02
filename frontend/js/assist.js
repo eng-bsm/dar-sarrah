@@ -1,23 +1,38 @@
 /**
- * دار سَرَّة — «💛 نادِ بسام» Lag-Free Mom Screen Mirror, Element Spotlight & Voice Assist (v44)
- * - Zero DOM thrashing: only updates assist dock when state signature actually changes
- * - Replaces blind % taps with a live Mom Screen Mirror (exact data-mom-assist element targeting)
- * - Highlights the EXACT button on Mom's iPhone with a pulsing golden ring + «👆 بسام يقول: اضغطي هنا»
- * - In Remote Tap mode, shows the glowing hand for 600ms BEFORE clicking so Mom clearly sees every step
- * - Includes explicit iOS Safari «🔊 افتحي صوت بسام» audio unlock button
+ * دار سَرَّة — «💛 نادِ بسام» Lag-Free Mom Screen Mirror, Element Spotlight & Two-Way Live Voice (v76)
+ * - Multi-STUN + OpenRelay TURN (UDP/TCP 80 & 443) for Saudi 4G/5G/WiFi NAT traversal
+ * - Visible offscreen 1x1 <audio playsinline autoplay> + synchronous iOS user-gesture audio priming
+ * - Reliable Supabase Realtime subscribe wait + mom_ready -> rtc_offer -> rtc_answer handshake with auto-retry
+ * - Explicit { type, sdp } serialization for Safari/WebKit compatibility
+ * - Audio unlock button on BOTH Mom's dock and Bassam's dock
  */
 window.DarAssist = (function () {
   const CHANNEL_NAME = 'dar-assist-live';
   const SETTING_KEY = 'جلسة_مساعدة_بسام';
   const RTC_CONFIG = {
+    iceCandidatePoolSize: 4,
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' }
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      {
+        urls: [
+          'turn:openrelay.metered.ca:80',
+          'turn:openrelay.metered.ca:80?transport=tcp',
+          'turn:openrelay.metered.ca:443',
+          'turn:openrelay.metered.ca:443?transport=tcp',
+          'turns:openrelay.metered.ca:443?transport=tcp'
+        ],
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
     ]
   };
+  const SILENT_WAV_DATA_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
   let channel = null;
   let subscribed = false;
+  let subscribeWaiters = [];
 
   // Session state
   let sessionId = '';
@@ -43,12 +58,16 @@ window.DarAssist = (function () {
   let micMuted = false;
   let audioNeedsUnlock = false;
   let pendingIceCandidates = [];
+  let offerRetryTimer = null;
+  let offerRetryCount = 0;
+  let iceRestartTried = false;
+  let micErrorMsg = '';
 
   const MIRROR_ACTIONS = [
     { id: 'voice_req', tab: 'home', icon: '🎙️', title: 'اطلبي أي شي بصوتك', desc: 'يفتح للوالدة الطلب الصوتي بخطوتين' },
     { id: 'done_req', tab: 'home', icon: '✅', title: 'وصلني الطلب', desc: 'يؤكد استلام أول طلب نشط' },
     { id: 'news_tab', tab: '', icon: '📰', title: 'تبويب: أخبار العائلة', desc: 'ينقلها لمجلة أخبار وصور العائلة' },
-    { id: 'voice_msg', tab: 'news', icon: '🎤', title: 'أرسلي رسالة صوتية لعيالك', desc: 'تسجيل سلام أو دعوة لكل العائلة' },
+    { id: 'voice_msg', tab: 'news', icon: '🎤', title: 'أرسلي صوت أو صورة أو فيديو', desc: 'مشاركة صوت أو صورة أو فيديو لكل العائلة' },
     { id: 'voice_comment', tab: 'news', icon: '💬', title: 'علّقي بصوتك على الخبر', desc: 'تسجيل تعليق صوتي تحت أول صورة/خبر' },
     { id: 'home_tab', tab: '', icon: '🏠', title: 'تبويب: بيتي وطلباتي', desc: 'يرجعها لشاشة بيتها وطلباتها' }
   ];
@@ -63,7 +82,46 @@ window.DarAssist = (function () {
   }
 
   function getStatus() {
-    return { status, role, sessionId, voiceStatus, micMuted, helperMode, momState };
+    return { status, role, sessionId, voiceStatus, micMuted, audioNeedsUnlock, helperMode, momState };
+  }
+
+  function primeAudioElement() {
+    ensureOverlayDom();
+    const audioEl = document.getElementById('darAssistAudio');
+    if (audioEl) {
+      try {
+        audioEl.muted = false;
+        audioEl.volume = 1;
+        if (!audioEl.srcObject) {
+          audioEl.src = SILENT_WAV_DATA_URI;
+          const p = audioEl.play();
+          if (p && p.catch) p.catch(() => {});
+        }
+      } catch (e) {}
+    }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        const ctx = new AC();
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        setTimeout(() => { try { ctx.close(); } catch (e) {} }, 250);
+      }
+    } catch (e) {}
+  }
+
+  function waitForSubscribed(timeoutMs = 3500) {
+    if (subscribed && channel) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        resolve(ok);
+      };
+      const t = setTimeout(() => finish(Boolean(subscribed)), timeoutMs);
+      subscribeWaiters.push(() => finish(true));
+    });
   }
 
   // ================= Channel Lifecycle =================
@@ -91,6 +149,9 @@ window.DarAssist = (function () {
       .subscribe((st) => {
         subscribed = st === 'SUBSCRIBED';
         if (subscribed) {
+          const waiters = subscribeWaiters.slice();
+          subscribeWaiters = [];
+          waiters.forEach(fn => { try { fn(); } catch (e) {} });
           checkPersistedSession();
         }
       });
@@ -112,6 +173,7 @@ window.DarAssist = (function () {
       }
       channel = null;
       subscribed = false;
+      subscribeWaiters = [];
     }
     renderOverlay(true);
   }
@@ -202,6 +264,8 @@ window.DarAssist = (function () {
       DarUI.toast('المساعدة الحية تتطلب الاتصال المباشر بالإنترنت');
       return;
     }
+    // Unlock audio element synchronously inside Mom's tap gesture for iOS Safari!
+    primeAudioElement();
     init();
 
     sessionId = 'ast_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
@@ -212,9 +276,14 @@ window.DarAssist = (function () {
     voiceStatus = 'connecting';
     micMuted = false;
     audioNeedsUnlock = false;
+    micErrorMsg = '';
+    renderOverlay(true);
 
-    // Request mic inside Mom's direct tap gesture so mobile Safari/Chrome allows audio!
-    await acquireMicrophone(true);
+    // Request mic inside Mom's tap gesture + wait for realtime channel before broadcasting
+    await Promise.all([
+      acquireMicrophone(false),
+      waitForSubscribed(3500)
+    ]);
 
     const payload = {
       sessionId,
@@ -242,6 +311,8 @@ window.DarAssist = (function () {
   // ================= Admin Joins Live Session =================
   async function acceptHelpAsAdmin(targetSessionId = '') {
     if (!DarState.isAdmin()) return;
+    // Unlock audio element synchronously inside Bassam's tap gesture for iOS Safari!
+    primeAudioElement();
     init();
 
     const sid = targetSessionId || (ringingSession && ringingSession.sessionId) || ('ast_' + Date.now());
@@ -256,8 +327,16 @@ window.DarAssist = (function () {
     ringingSession = null;
     voiceStatus = 'connecting';
     micMuted = false;
+    audioNeedsUnlock = false;
+    offerRetryCount = 0;
+    iceRestartTried = false;
+    micErrorMsg = '';
+    renderOverlay(true);
 
-    await acquireMicrophone(true);
+    await Promise.all([
+      acquireMicrophone(false),
+      waitForSubscribed(3500)
+    ]);
 
     const payload = {
       sessionId,
@@ -271,10 +350,16 @@ window.DarAssist = (function () {
     saveSessionSetting(payload);
     renderOverlay(true);
 
-    startVoiceOffer().catch(() => {
-      voiceStatus = 'unavailable';
-      renderOverlay();
-    });
+    // Wait briefly for Mom's `mom_ready` reply; if Mom already replied or is slow, trigger offer cleanly
+    clearTimeout(offerRetryTimer);
+    offerRetryTimer = setTimeout(() => {
+      if (role === 'helper' && status === 'active' && voiceStatus !== 'connected' && (!pc || pc.signalingState === 'stable')) {
+        startVoiceOffer(false).catch(() => {
+          voiceStatus = 'unavailable';
+          renderOverlay();
+        });
+      }
+    }, 1100);
   }
 
   function dismissIncomingRing() {
@@ -285,6 +370,7 @@ window.DarAssist = (function () {
   // Admin can proactively start a session if Mom is online
   async function startHelpFromAdmin() {
     if (!DarState.isAdmin()) return;
+    primeAudioElement();
     init();
     sessionId = 'ast_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
     status = 'active';
@@ -295,8 +381,16 @@ window.DarAssist = (function () {
     helperName = DarState.state.currentUser ? DarState.state.currentUser.name : 'بسام';
     voiceStatus = 'connecting';
     micMuted = false;
+    audioNeedsUnlock = false;
+    offerRetryCount = 0;
+    iceRestartTried = false;
+    micErrorMsg = '';
+    renderOverlay(true);
 
-    await acquireMicrophone(true);
+    await Promise.all([
+      acquireMicrophone(false),
+      waitForSubscribed(3500)
+    ]);
     sendSignal('helper_invite', { helperName });
     saveSessionSetting({ sessionId, status: 'active', helperName, updatedAt: Date.now() });
     renderOverlay(true);
@@ -305,6 +399,8 @@ window.DarAssist = (function () {
 
   async function acceptAdminInviteAsMom(sid, hName) {
     if (!DarState.isMomAccount()) return;
+    primeAudioElement();
+    init();
     sessionId = sid;
     status = 'active';
     role = 'mom';
@@ -312,8 +408,14 @@ window.DarAssist = (function () {
     voiceStatus = 'connecting';
     micMuted = false;
     audioNeedsUnlock = false;
+    micErrorMsg = '';
     ringingSession = null;
-    await acquireMicrophone(true);
+    renderOverlay(true);
+
+    await Promise.all([
+      acquireMicrophone(false),
+      waitForSubscribed(3500)
+    ]);
     sendSignal('mom_ready', { momName: DarState.state.currentUser?.name || 'سرة' });
     startMomStateWatcher();
     broadcastMomState();
@@ -339,6 +441,7 @@ window.DarAssist = (function () {
     voiceStatus = 'off';
     micMuted = false;
     audioNeedsUnlock = false;
+    micErrorMsg = '';
     lastSpotlightId = '';
     hideMomPointer();
     renderOverlay(true);
@@ -366,20 +469,30 @@ window.DarAssist = (function () {
       return;
     }
 
-    // 3) Admin joined Mom's ringing session
-    if (msg.type === 'helper_joined' && DarState.isMomAccount() && status === 'ringing' && (!msg.sessionId || msg.sessionId === sessionId)) {
+    // 3) Admin joined Mom's ringing session -> Mom verifies mic and sends `mom_ready`!
+    if (msg.type === 'helper_joined' && DarState.isMomAccount() && (status === 'ringing' || status === 'active') && (!msg.sessionId || msg.sessionId === sessionId)) {
       status = 'active';
+      role = 'mom';
       helperName = msg.helperName || 'بسام';
+      voiceStatus = 'connecting';
       if (window.DarUI && DarUI.playSound) DarUI.playSound('correct');
       startMomStateWatcher();
       broadcastMomState();
       renderOverlay(true);
+      if (!localStream) await acquireMicrophone(true);
+      sendSignal('mom_ready', { momName: DarState.state.currentUser?.name || momName || 'سرة' });
       return;
     }
 
-    // 4) Mom accepted Admin's proactive invite -> Admin sends voice offer
-    if (msg.type === 'mom_ready' && role === 'helper' && msg.sessionId === sessionId) {
-      startVoiceOffer().catch(() => {});
+    // 4) Mom is ready -> Admin starts WebRTC Voice Offer cleanly!
+    if (msg.type === 'mom_ready' && role === 'helper' && (!msg.sessionId || msg.sessionId === sessionId)) {
+      clearTimeout(offerRetryTimer);
+      offerRetryCount = 0;
+      iceRestartTried = false;
+      startVoiceOffer(false).catch(() => {
+        voiceStatus = 'unavailable';
+        renderOverlay();
+      });
       renderOverlay();
       return;
     }
@@ -391,7 +504,7 @@ window.DarAssist = (function () {
       return;
     }
 
-    // 5) Element-targeted Spotlight & Optional Click (v44 — Accurate across any screen size!)
+    // 5) Element-targeted Spotlight & Optional Click
     if (msg.type === 'target_assist' && role === 'mom') {
       handleTargetAssistOnMom(msg.targetId, msg.expectedTab, Boolean(msg.execute));
       return;
@@ -402,7 +515,7 @@ window.DarAssist = (function () {
       return;
     }
 
-    // 6) Mom -> Helper state mirror (updates dock ONLY if tab/sheet actually changed!)
+    // 6) Mom -> Helper state mirror
     if (msg.type === 'mom_state' && role === 'helper') {
       const nextTab = msg.tab || 'home';
       const nextSheetOpen = Boolean(msg.sheetOpen);
@@ -430,21 +543,62 @@ window.DarAssist = (function () {
 
   // ================= WebRTC 2-Way Live Voice =================
   async function acquireMicrophone(silentFail = true) {
-    if (localStream) return localStream;
+    if (localStream && localStream.getAudioTracks().some(t => t.readyState === 'live')) {
+      return localStream;
+    }
+    if (localStream) {
+      try { localStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      localStream = null;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      voiceStatus = 'unavailable';
+      micErrorMsg = 'المتصفح لا يدعم الميكروفون المباشر';
+      if (!silentFail && window.DarUI) DarUI.toast('⚠️ المتصفح لا يدعم الميكروفون المباشر');
       return null;
     }
     try {
       localStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        },
         video: false
       });
+      localStream.getAudioTracks().forEach(t => { t.enabled = !micMuted; });
+      micErrorMsg = '';
       return localStream;
     } catch (e) {
-      voiceStatus = 'unavailable';
-      if (!silentFail && window.DarUI) DarUI.toast('لم يُسمح بالميكروفون — الإشارة واليد المضيئة شغّالة بدون صوت');
+      micErrorMsg = 'لم يُسمح بالميكروفون';
+      if (!silentFail && window.DarUI) {
+        DarUI.toast('⚠️ اسمح بصلاحية الميكروفون في المتصفح ليصل صوتك — ستبقى قادر تسمع الطرف الآخر 🔊');
+      }
       return null;
+    }
+  }
+
+  function attachAndPlayRemoteAudio(stream) {
+    ensureOverlayDom();
+    remoteStream = stream;
+    const audioEl = document.getElementById('darAssistAudio');
+    if (!audioEl) return;
+    try {
+      audioEl.removeAttribute('src');
+      audioEl.srcObject = stream;
+      audioEl.muted = false;
+      audioEl.volume = 1;
+      const p = audioEl.play();
+      if (p && p.then) {
+        p.then(() => {
+          audioNeedsUnlock = false;
+          renderOverlay();
+        }).catch(() => {
+          audioNeedsUnlock = true;
+          renderOverlay();
+        });
+      }
+    } catch (e) {
+      audioNeedsUnlock = true;
+      renderOverlay();
     }
   }
 
@@ -457,69 +611,112 @@ window.DarAssist = (function () {
     }
     pc = new RTCPeer(RTC_CONFIG);
 
-    if (localStream) {
-      localStream.getTracks().forEach(tr => pc.addTrack(tr, localStream));
+    if (localStream && localStream.getAudioTracks().length) {
+      localStream.getAudioTracks().forEach(tr => pc.addTrack(tr, localStream));
+    } else if (pc.addTransceiver) {
+      // Even if local mic permission was denied, still receive the other party's audio!
+      try { pc.addTransceiver('audio', { direction: 'recvonly' }); } catch (e) {}
     }
 
     pc.onicecandidate = (ev) => {
       if (ev.candidate) {
-        sendSignal('rtc_ice', { candidate: ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate });
+        const cand = ev.candidate.toJSON ? ev.candidate.toJSON() : {
+          candidate: ev.candidate.candidate,
+          sdpMid: ev.candidate.sdpMid,
+          sdpMLineIndex: ev.candidate.sdpMLineIndex
+        };
+        sendSignal('rtc_ice', { candidate: cand });
       }
     };
 
     pc.ontrack = (ev) => {
-      remoteStream = (ev.streams && ev.streams[0]) || new MediaStream([ev.track]);
-      const audioEl = document.getElementById('darAssistAudio');
-      if (audioEl) {
-        audioEl.srcObject = remoteStream;
-        const p = audioEl.play();
-        if (p && p.catch) {
-          p.then(() => {
-            audioNeedsUnlock = false;
-            renderOverlay();
-          }).catch(() => {
-            audioNeedsUnlock = true;
-            renderOverlay();
-          });
-        }
-      }
+      const stream = (ev.streams && ev.streams[0]) || new MediaStream([ev.track]);
+      if (ev.track) ev.track.enabled = true;
+      attachAndPlayRemoteAudio(stream);
       voiceStatus = 'connected';
+      clearTimeout(offerRetryTimer);
       renderOverlay();
     };
 
-    pc.onconnectionstatechange = () => {
+    const handleStateCheck = () => {
       if (!pc) return;
-      const cs = pc.connectionState;
-      if (cs === 'connected') {
+      const cs = pc.connectionState || '';
+      const ics = pc.iceConnectionState || '';
+      if (cs === 'connected' || ics === 'connected' || ics === 'completed') {
         voiceStatus = 'connected';
+        iceRestartTried = false;
+        clearTimeout(offerRetryTimer);
         renderOverlay();
-      } else if (cs === 'failed' || cs === 'disconnected') {
-        voiceStatus = 'unavailable';
-        renderOverlay();
+      } else if (cs === 'failed' || ics === 'failed') {
+        if (role === 'helper' && !iceRestartTried && status === 'active') {
+          iceRestartTried = true;
+          voiceStatus = 'connecting';
+          renderOverlay();
+          startVoiceOffer(true).catch(() => {
+            voiceStatus = 'unavailable';
+            renderOverlay();
+          });
+        } else {
+          voiceStatus = 'unavailable';
+          renderOverlay();
+        }
+      } else if (cs === 'disconnected' || ics === 'disconnected') {
+        setTimeout(() => {
+          if (!pc) return;
+          if ((pc.connectionState === 'disconnected' || pc.iceConnectionState === 'disconnected') && status === 'active') {
+            if (role === 'helper' && !iceRestartTried) {
+              iceRestartTried = true;
+              startVoiceOffer(true).catch(() => {});
+            } else {
+              voiceStatus = 'unavailable';
+              renderOverlay();
+            }
+          }
+        }, 3500);
       }
     };
+
+    pc.onconnectionstatechange = handleStateCheck;
+    pc.oniceconnectionstatechange = handleStateCheck;
 
     return pc;
   }
 
-  async function startVoiceOffer() {
+  async function startVoiceOffer(iceRestart = false) {
+    await waitForSubscribed(2500);
+    if (!localStream) await acquireMicrophone(true);
     const peer = createPeerConnection();
     if (!peer) return;
-    const offer = await peer.createOffer({ offerToReceiveAudio: true });
+    voiceStatus = 'connecting';
+    renderOverlay();
+    const offer = await peer.createOffer({ offerToReceiveAudio: true, iceRestart: Boolean(iceRestart) });
     await peer.setLocalDescription(offer);
-    sendSignal('rtc_offer', { sdp: offer });
+    // Explicit plain object for iOS Safari / WebKit serialization compatibility
+    sendSignal('rtc_offer', { sdp: { type: offer.type, sdp: offer.sdp } });
+
+    clearTimeout(offerRetryTimer);
+    offerRetryTimer = setTimeout(() => {
+      if (role === 'helper' && status === 'active' && voiceStatus !== 'connected' && offerRetryCount < 2) {
+        offerRetryCount++;
+        startVoiceOffer(true).catch(() => {});
+      }
+    }, 4000);
   }
 
   async function handleVoiceOffer(sdp) {
     try {
+      await waitForSubscribed(2500);
       if (!localStream) await acquireMicrophone(true);
       const peer = createPeerConnection();
       if (!peer) return;
-      await peer.setRemoteDescription(new RTCSessionDescription(sdp));
+      voiceStatus = 'connecting';
+      renderOverlay();
+      const desc = typeof sdp === 'object' ? { type: sdp.type || 'offer', sdp: sdp.sdp } : sdp;
+      await peer.setRemoteDescription(new RTCSessionDescription(desc));
       await flushPendingIce();
       const answer = await peer.createAnswer();
       await peer.setLocalDescription(answer);
-      sendSignal('rtc_answer', { sdp: answer });
+      sendSignal('rtc_answer', { sdp: { type: answer.type, sdp: answer.sdp } });
     } catch (e) {
       voiceStatus = 'unavailable';
       renderOverlay();
@@ -529,8 +726,12 @@ window.DarAssist = (function () {
   async function handleVoiceAnswer(sdp) {
     if (!pc) return;
     try {
-      await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-      await flushPendingIce();
+      clearTimeout(offerRetryTimer);
+      const desc = typeof sdp === 'object' ? { type: sdp.type || 'answer', sdp: sdp.sdp } : sdp;
+      if (pc.signalingState === 'have-local-offer') {
+        await pc.setRemoteDescription(new RTCSessionDescription(desc));
+        await flushPendingIce();
+      }
     } catch (e) {}
   }
 
@@ -554,17 +755,17 @@ window.DarAssist = (function () {
   }
 
   function unlockAudioPlayback() {
+    primeAudioElement();
     const audioEl = document.getElementById('darAssistAudio');
-    if (audioEl) {
-      if (remoteStream && audioEl.srcObject !== remoteStream) {
-        audioEl.srcObject = remoteStream;
-      }
+    if (audioEl && remoteStream) {
+      audioEl.removeAttribute('src');
+      audioEl.srcObject = remoteStream;
       audioEl.muted = false;
       audioEl.volume = 1;
       audioEl.play().then(() => {
         audioNeedsUnlock = false;
-        DarUI.toast('🔊 تم فتح صوت بسّام بوضوح يا أمي 💛');
-        renderOverlay();
+        DarUI.toast(role === 'mom' ? '🔊 تم فتح صوت بسّام بوضوح يا أمي 💛' : '🔊 تم فتح صوت الوالدة بوضوح 💛');
+        renderOverlay(true);
       }).catch(() => {
         retryVoice();
       });
@@ -582,21 +783,33 @@ window.DarAssist = (function () {
   }
 
   async function retryVoice() {
+    primeAudioElement();
     voiceStatus = 'connecting';
-    renderOverlay();
+    offerRetryCount = 0;
+    iceRestartTried = false;
+    renderOverlay(true);
     await acquireMicrophone(false);
+    await waitForSubscribed(2500);
     if (role === 'helper') {
-      await startVoiceOffer().catch(() => { voiceStatus = 'unavailable'; });
+      await startVoiceOffer(true).catch(() => { voiceStatus = 'unavailable'; });
     } else if (role === 'mom') {
       sendSignal('mom_ready', { momName });
     }
-    renderOverlay();
+    renderOverlay(true);
   }
 
   function cleanupPeerOnly() {
+    clearTimeout(offerRetryTimer);
+    offerRetryTimer = null;
     pendingIceCandidates = [];
     if (pc) {
-      try { pc.close(); } catch (e) {}
+      try {
+        pc.onicecandidate = null;
+        pc.ontrack = null;
+        pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
+        pc.close();
+      } catch (e) {}
       pc = null;
     }
   }
@@ -609,7 +822,13 @@ window.DarAssist = (function () {
     }
     remoteStream = null;
     const audioEl = document.getElementById('darAssistAudio');
-    if (audioEl) audioEl.srcObject = null;
+    if (audioEl) {
+      try {
+        audioEl.pause();
+        audioEl.srcObject = null;
+        audioEl.removeAttribute('src');
+      } catch (e) {}
+    }
   }
 
   // ================= Mom Element Spotlight & Glowing Hand =================
@@ -797,7 +1016,13 @@ window.DarAssist = (function () {
       aud.id = 'darAssistAudio';
       aud.autoplay = true;
       aud.playsInline = true;
-      aud.className = 'hidden';
+      aud.muted = false;
+      aud.volume = 1;
+      aud.setAttribute('autoplay', '');
+      aud.setAttribute('playsinline', '');
+      aud.setAttribute('webkit-playsinline', '');
+      // IMPORTANT: NEVER use display:none (.hidden) — iOS Safari blocks WebRTC audio on display:none elements!
+      aud.style.cssText = 'position:fixed;bottom:0;left:0;width:1px;height:1px;opacity:0.001;pointer-events:none;z-index:-1;';
       document.body.appendChild(aud);
     }
   }
@@ -809,6 +1034,7 @@ window.DarAssist = (function () {
       voiceStatus,
       micMuted ? '1' : '0',
       audioNeedsUnlock ? '1' : '0',
+      micErrorMsg,
       helperMode,
       mirrorExpanded ? '1' : '0',
       lastSpotlightId,
@@ -896,9 +1122,13 @@ window.DarAssist = (function () {
 
     // Case 4: Mom in ACTIVE live session with Bassam
     if (role === 'mom' && status === 'active') {
-      const voiceBadge = voiceStatus === 'connected'
-        ? (micMuted ? '🔇 المايك مكتوم' : '🎙️ الصوت شغّال — انظري للمربع الذهبي 👆')
-        : voiceStatus === 'connecting' ? '⏳ جاري ربط الصوت...' : '👆 انظري للمربع الذهبي واليد المضيئة';
+      const voiceBadge = audioNeedsUnlock
+        ? '🔊 اضغطي الزر الأصفر لسماع صوت بسام'
+        : voiceStatus === 'connected'
+          ? (micMuted ? '🔇 المايك مكتوم' : (micErrorMsg ? '🔊 تسمعين بسام الآن (المايك مغلق)' : '🎙️ الصوت شغّال — انظري للمربع الذهبي 👆'))
+          : voiceStatus === 'connecting'
+            ? '⏳ جاري ربط الصوت المباشر...'
+            : '⚠️ تعذر ربط الصوت — اضغطي الزر الأصفر';
 
       root.innerHTML = `
         <div class="assist-live-dock mom-dock active">
@@ -907,11 +1137,13 @@ window.DarAssist = (function () {
               <span class="assist-live-dot"></span>
               <div>
                 <div style="font-size:17px;font-weight:800;color:#FFFFFF;">🟢 ${DarState.esc(helperName)} معكِ الآن 💛</div>
-                <div style="font-size:13px;color:#A7F3D0;font-weight:700;">${voiceBadge}</div>
+                <div style="font-size:13px;color:${audioNeedsUnlock ? '#FDE047' : '#A7F3D0'};font-weight:700;">${voiceBadge}</div>
               </div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-sm" style="background:#F59E0B;color:#001233;font-size:14px;font-weight:800;" onclick="DarAssist.unlockAudioPlayback()">🔊 افتحي الصوت</button>
+              <button type="button" class="btn btn-sm" style="background:${audioNeedsUnlock ? '#FACC15' : '#F59E0B'};color:#001233;font-size:14.5px;font-weight:800;${audioNeedsUnlock ? 'box-shadow:0 0 0 3px rgba(250,204,21,0.45);' : ''}" onclick="DarAssist.unlockAudioPlayback()">
+                ${voiceStatus === 'unavailable' ? '🔄 أعيدي الصوت' : '🔊 افتحي الصوت'}
+              </button>
               <button type="button" class="btn btn-sm" style="background:#DC2626;color:#FFFFFF;font-size:14px;font-weight:800;" onclick="DarAssist.endSession()">إنهاء</button>
             </div>
           </div>
@@ -923,9 +1155,13 @@ window.DarAssist = (function () {
     // Case 5: Admin (Bassam) in ACTIVE Mom Screen Mirror Dock (Zero lag!)
     if (role === 'helper' && status === 'active') {
       const tabLbl = momState.tab === 'news' ? '📰 أخبار العائلة' : '🏠 بيتي وطلباتي';
-      const voiceLbl = voiceStatus === 'connected'
-        ? (micMuted ? '🔇 مكتوم' : '🎙️ صوت لايف')
-        : voiceStatus === 'connecting' ? '⏳ ربط الصوت...' : '⚠️ بدون صوت';
+      const voiceLbl = audioNeedsUnlock
+        ? '🔊 اضغط «افتح الصوت» لسماع الوالدة'
+        : voiceStatus === 'connected'
+          ? (micMuted ? '🔇 المايك مكتوم' : (micErrorMsg ? '🔊 تسمع الوالدة (اسمح بالمايك للتحدث)' : '🎙️ صوت مباشر شغّال'))
+          : voiceStatus === 'connecting'
+            ? '⏳ جاري ربط الصوت المباشر...'
+            : '⚠️ الصوت غير متصل — اضغط أعد الصوت';
 
       root.innerHTML = `
         <div class="assist-live-dock helper-dock">
@@ -936,7 +1172,7 @@ window.DarAssist = (function () {
                 <div style="font-size:13px;font-weight:800;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                   🟢 مرآة شاشة الوالدة • ${DarState.esc(tabLbl)}
                 </div>
-                <div style="font-size:11px;color:#A7F3D0;font-weight:700;">
+                <div style="font-size:11px;color:${audioNeedsUnlock ? '#FDE047' : '#A7F3D0'};font-weight:700;">
                   ${voiceLbl}${momState.sheetOpen ? ` • نافذة مفتوحة: ${DarState.esc(momState.sheetTitle || 'تسجيل')}` : ''}
                 </div>
               </div>
@@ -952,9 +1188,14 @@ window.DarAssist = (function () {
           <div class="assist-helper-controls">
             <button type="button" class="assist-ctrl-btn ${helperMode === 'pointer' ? 'active' : ''}" onclick="DarAssist.setHelperMode('pointer')">👆 أشر لها فقط</button>
             <button type="button" class="assist-ctrl-btn ${helperMode === 'remote' ? 'active' : ''}" onclick="DarAssist.setHelperMode('remote')">⚡ أشر واضغط عنها</button>
-            ${voiceStatus === 'unavailable'
-              ? `<button type="button" class="assist-ctrl-btn" onclick="DarAssist.retryVoice()">🎙️ أعد الصوت</button>`
-              : `<button type="button" class="assist-ctrl-btn ${micMuted ? 'warn' : ''}" onclick="DarAssist.toggleMute()">${micMuted ? '🔇 افتح المايك' : '🎙️ كتم المايك'}</button>`}
+            ${audioNeedsUnlock
+              ? `<button type="button" class="assist-ctrl-btn" style="background:#FACC15;color:#001233;border-color:#FDE047;" onclick="DarAssist.unlockAudioPlayback()">🔊 افتح الصوت</button>`
+              : voiceStatus === 'unavailable'
+                ? `<button type="button" class="assist-ctrl-btn" style="background:#F59E0B;color:#001233;" onclick="DarAssist.retryVoice()">🔄 أعد الصوت</button>`
+                : `<button type="button" class="assist-ctrl-btn ${micMuted ? 'warn' : ''}" onclick="DarAssist.toggleMute()">${micMuted ? '🔇 افتح المايك' : '🎙️ كتم المايك'}</button>`}
+            ${voiceStatus === 'connected' && !audioNeedsUnlock
+              ? `<button type="button" class="assist-ctrl-btn" onclick="DarAssist.unlockAudioPlayback()" title="تفعيل مكبر الصوت">🔊 السماعة</button>`
+              : ''}
           </div>
 
           ${mirrorExpanded ? `

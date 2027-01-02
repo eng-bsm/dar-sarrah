@@ -5642,6 +5642,80 @@ body.mom-mode .bottom-nav {
 .br-go-box small { display: block; font-size: 9.5px; color: #CBD5E1; }
 .br-go-box strong { display: block; font-size: 15px; color: #FDE68A; margin-top: 2px; }
 
+.br-combo-chip.fever {
+  background: linear-gradient(135deg, #FEF08A, #F97316);
+  box-shadow: 0 0 12px rgba(251, 146, 60, 0.9);
+  transform: scale(1.08);
+}
+.br-power-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.br-shield-pill {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.94), rgba(2, 132, 199, 0.94));
+  border: 1.5px solid #FDE68A;
+  border-radius: 999px;
+  padding: 3px 11px;
+  display: none;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.45);
+}
+.br-shield-pill.show { display: flex; }
+.br-rank-gap {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  border-radius: 11px;
+  padding: 6px 9px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #A7F3D0;
+}
+.br-btn-wa {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: none;
+  background: linear-gradient(135deg, #22C55E 0%, #15803D 100%);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 900;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.mom-post-manage-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mom-post-manage-btn {
+  flex: 1;
+  padding: 11px 12px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  border: 1.5px solid rgba(0, 31, 94, 0.18);
+  background: #F8FAFC;
+  color: #001F5E;
+  font-family: inherit;
+}
+.mom-post-manage-btn.danger {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #B91C1C;
+}
+
 .br-pad-bar { width: 100%; display: none; grid-template-columns: repeat(4, 1fr); gap: 7px; direction: ltr; }
 .br-pad-bar.show { display: grid; }
 .br-pad-btn {
